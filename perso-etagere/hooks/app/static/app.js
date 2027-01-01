@@ -25,7 +25,7 @@ let arreterCamera, niveau = history.state?.p || 0, moi = null, biblio = null, de
 const ecran = { q: '', type: 'tout', resultats: null, tri: 'ajout', cible: null, avec: 0, ami: 0, avecAmi: 0, amiVue: 'avoir' }, positions = {};
 
 async function api(chemin, methode = 'GET', corps) {
-  let r, d;
+  let r, d; if (methode !== 'GET') trouvailles.clear();
   try {
     r = await fetch('/api/' + chemin, { method: methode, headers: corps === undefined ? {} : { 'Content-Type': 'application/json' }, body: corps === undefined ? undefined : JSON.stringify(corps) });
     d = await r.json();
@@ -352,22 +352,42 @@ window.retourAppli = () => { if (feuille.open) { fermer(); return true; } return
 
 // --- Recherche --------------------------------------------------------------
 let attenteRecherche, tourRecherche = 0;
+const trouvailles = new Map(); // recherches récentes, oubliées dès qu'on range quelque chose
 async function chercher() {
   const n = ++tourRecherche, zone = $('#res'), q = ecran.q.trim(); if (!zone) return;
   const montrer = (rs, entete = '') => { ecran.resultats = rs; poser(zone, entete + `<div class="rangs">${rs.map((r, i) => `<div><button class="ligne plein" style="text-align:left" data-a="resultat" data-n="${i}">${couv(r, 'c52')}<span class="plein"><strong>${E(r.titre)}</strong>${r.role || r.createur ? `<span class="sub">${E(r.role || r.createur)}</span><br>` : ''}<span style="font-size:14px">${nature(r)}</span></span></button>${boutonAjout(r, i)}</div>`).join('')}</div>`); };
   const tout = m => { montrer(m.pers ? m.films.filter(f => ecran.type === 'tout' || f.type === ecran.type) : m.rs, q ? rangGens(m) : '<h2>En ce moment</h2>'); if (q) zone.insertAdjacentHTML('beforeend', ecran.resultats.length ? manuel : vide('Aucun résultat', 'Essaie avec moins de mots ou un autre titre.') + manuel); };
   ecran.montrerTout = () => tout(ecran.memoire);
   const manuel = '<div class="vide" style="padding:16px"><span>Tu ne trouves pas ?</span><button class="bt petit" data-a="manuel">Créer la fiche à la main</button></div>';
+  const attente = oui => $('.cherche', vue)?.classList.toggle('charge', oui);
+  attente(false);
   if (q.length === 1) return;
-  if (ecran.memoire?.cle === q + ecran.type) { tout(ecran.memoire); scrollTo(0, positions[location.hash] || 0); return; }
-  try {
-    const e = encodeURIComponent(q), [rs, gens] = await Promise.all([api(`recherche?q=${e}&type=${ecran.type}`), q && ecran.type !== 'livre' ? api('personnes?q=' + e).catch(() => []) : []]);
-    const m = { cle: q + ecran.type, rs, gens, pers: 0 };
+  const type = ecran.type, cle = q + type;
+  if (ecran.memoire?.cle !== cle && trouvailles.has(cle)) ecran.memoire = trouvailles.get(cle);
+  if (ecran.memoire?.cle === cle) { tout(ecran.memoire); scrollTo(0, positions[location.hash] || 0); return; }
+  const e = encodeURIComponent(q), actuel = () => n === tourRecherche, m = { cle, rs: [], gens: [], pers: 0 }, erreurs = [], parts = [];
+  // Les livres arrivent plus tard : ils ne passent pas devant les bons résultats déjà sous les yeux.
+  const joindre = rs => { const fixes = m.rs.slice(0, 3).filter(r => r.score >= 3.2); m.rs = [...fixes, ...[...m.rs.slice(fixes.length), ...rs].sort((x, y) => (y.score || 0) - (x.score || 0))]; };
+  const montrerPart = () => { if (actuel() && (m.rs.length || m.pers || m.gens.length)) { ecran.memoire = m; tout(m); } };
+  attente(true);
+  if (type !== 'livre') parts.push((async () => {
+    const [rs, gens] = await Promise.all([api(`recherche?q=${e}&type=${type === 'tout' ? 'video' : type}`), q ? api('personnes?q=' + e).catch(() => []) : []]);
+    joindre(rs); m.gens = gens;
     // le nom complet d'une personne, sans titre qui lui ressemble : ses films d'abord
     if (gens[0]?.exact && !rs.some(r => net(r.titre).startsWith(net(q)))) { m.films = await api('personnes/' + gens[0].id).catch(() => null); if (m.films) m.pers = gens[0].id; }
-    if (n !== tourRecherche) return;
-    ecran.memoire = m; tout(m);
-  } catch (err) { if (n !== tourRecherche) return; zone.innerHTML = `<p class="vide">${E(err.message)}</p>`; }
+    montrerPart();
+  })());
+  if (q && (type === 'tout' || type === 'livre')) parts.push((async () => {
+    await new Promise(r => setTimeout(r, 250)); // attend la fin de la frappe : le nombre de recherches de livres par jour est limité
+    if (!actuel()) return;
+    joindre(await api(`recherche?q=${e}&type=livre`)); montrerPart();
+  })());
+  await Promise.all(parts.map(p => p.catch(err => erreurs.push(err))));
+  if (!actuel()) return;
+  attente(false);
+  if (erreurs.length && !m.rs.length && !m.pers) { zone.innerHTML = `<p class="vide">${E(erreurs[0].message)}</p>`; return; }
+  ecran.memoire = m; tout(m);
+  if (!erreurs.length) { if (trouvailles.size > 40) trouvailles.clear(); trouvailles.set(cle, m); }
 }
 const rangGens = m => m.gens?.length ? `<div class="puces" style="margin-bottom:8px"><button class="bt petit bord" data-a="personne" data-id="0" aria-pressed="${!m.pers}">Titres</button>${m.gens.map(p => `<button class="bt petit bord" data-a="personne" data-id="${p.id}" aria-pressed="${m.pers === p.id}">${p.image ? `<img class="av p" src="/img/${E(p.image)}" alt="">` : ''}${E(p.nom)}</button>`).join('')}</div>` : '';
 async function identifiant(r) { if (!r.id) r.id = (await api('oeuvres', 'POST', { type: r.type, source: r.source, source_id: r.source_id, ...(r.source === 'manuel' && { titre: r.titre, annee: r.annee, createur: r.createur }) })).id; return r.id; }
@@ -635,7 +655,7 @@ document.addEventListener('submit', async e => {
 });
 document.addEventListener('input', e => {
   const t = e.target;
-  if (t.id === 'q') { ecran.q = t.value; clearTimeout(attenteRecherche); attenteRecherche = setTimeout(() => { positions[location.hash] = 0; chercher(); }, 350); }
+  if (t.id === 'q') { ecran.q = t.value; clearTimeout(attenteRecherche); attenteRecherche = setTimeout(() => { positions[location.hash] = 0; chercher(); }, 220); }
   if (t.id === 'note') { $('.etoiles .pts').style.setProperty('--n', t.value); $('#ntxt').textContent = +t.value ? t.value.replace('.', ',') : ''; }
   if (t.id === 'aj-note') { aj.note = +t.value; $('.etoiles .pts', feuille).style.setProperty('--n', t.value); $('#aj-ntxt').textContent = aj.note ? t.value.replace('.', ',') : ''; }
   if (t.id === 'progres') $('#pc').textContent = t.value + ' %';

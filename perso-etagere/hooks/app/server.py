@@ -23,7 +23,7 @@ VERSION = hashlib.sha256(b"".join(f.read_bytes() for f in sorted(STATIC.glob("*.
 
 essais_ip, essais_compte = Limite(30, 900), Limite(8, 900)
 mails_adresse, mails_ip, mails_total = Limite(3, 3600), Limite(10, 3600), Limite(90, JOUR)  # sous la limite des offres gratuites
-essais_code, recherches = Limite(10, 900), Limite(120, 60)
+essais_code, recherches = Limite(10, 900), Limite(400, 60)
 ROUTES = []
 
 
@@ -344,7 +344,7 @@ def recherche(req, con):
         try:
             if type_ == "livre" or not c["tmdb"]:
                 return []
-            groupes = [f(c["tmdb"]) for t, f in (("film", sources.tendances), ("serie", sources.tendances_series)) if type_ in (t, "tout")]
+            groupes = [f(c["tmdb"]) for t, f in (("film", sources.tendances), ("serie", sources.tendances_series)) if type_ in (t, "video", "tout")]
             return marquer(con, req.moi, [dict(x) for i in range(12) for g in groupes for x in g[i:i + 1]])
         except sources.Indisponible:
             return []
@@ -353,7 +353,7 @@ def recherche(req, con):
         r = sources.isbn(c["google"], code)
         return marquer(con, req.moi, [dict(r)] if r else [])
     groupes, erreurs = [], []
-    futurs = [sources.pool.submit(f, c["tmdb"], q) for t, f in (("film", sources.films), ("serie", sources.series)) if type_ in (t, "tout")]
+    futurs = [sources.pool.submit(f, c["tmdb"], q) for t, f in (("film", sources.films), ("serie", sources.series)) if type_ in (t, "video", "tout")]
     for obtenir in [f.result for f in futurs] + ([lambda: sources.livres(c["google"], q)] if type_ in ("livre", "tout") else []):
         try:
             groupes.append(obtenir())

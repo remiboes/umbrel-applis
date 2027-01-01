@@ -80,3 +80,4 @@ dialog video{width:100%;border-radius:16px;background:#000;aspect-ratio:4/3;obje
 @keyframes part{to{transform:translateX(calc(var(--s,1)*-12%));opacity:0}}@keyframes arrive{from{transform:translateX(calc(var(--s,1)*12%));opacity:0}}
 @media(prefers-reduced-motion:reduce){::view-transition-group(*),::view-transition-old(*),::view-transition-new(*){animation:none!important}}
 ::view-transition{background:var(--fond)}
+.cherche.charge .i:first-child{animation:bat .7s .35s infinite alternate}@keyframes bat{to{opacity:.25}}

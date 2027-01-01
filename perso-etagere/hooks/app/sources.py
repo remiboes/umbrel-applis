@@ -1,7 +1,7 @@
 """Infos et images : TMDB pour les films, Google Books et Open Library pour les livres."""
 import html, json, math, os, re, threading, time
 import urllib.error, urllib.request
-from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import FIRST_COMPLETED, ThreadPoolExecutor, wait
 from urllib.parse import quote, urlencode
 
 from base import DATA, Erreur, simple
@@ -15,7 +15,7 @@ GB_IMG = os.environ.get("GB_IMG_URL", "https://books.google.com/books")
 AGENT = "Etagere/1.0 (application personnelle)"
 OL_CHAMPS = "key,title,author_name,first_publish_year,cover_i,number_of_pages_median,edition_count,editions,editions.title,editions.cover_i"
 
-pool = ThreadPoolExecutor(12)
+pool = ThreadPoolExecutor(24)
 _memoire, _verrou = {}, threading.Lock()
 
 
@@ -199,8 +199,16 @@ def _livres_ol(q):
 
 def livres(cle, q):
     taches = [pool.submit(_livres_google, cle, q, langRestrict="fr"), pool.submit(_livres_ol, q)]
+    # Open Library met souvent plusieurs secondes : passé ce délai, on se contente de ce qu'on a. Sa réponse, gardée en mémoire, servira ensuite.
+    attente, debut = set(taches), time.monotonic()
+    while attente:
+        faits, attente = wait(attente, timeout=max(0, 1.5 - (time.monotonic() - debut)) or .1, return_when=FIRST_COMPLETED)
+        if time.monotonic() - debut >= 1.5 and any(t.done() and not t.exception() and t.result() for t in taches):
+            break
     trouves, pannes = [], 0
     for t in taches:
+        if not t.done():
+            continue
         try:
             trouves += t.result()
         except Indisponible:
@@ -241,7 +249,7 @@ def classer(groupes, q):
         return texte + min(connu, 3) + 1 - rang / 20
     notes = [(note(r, i), -i, r) for g in groupes for i, r in enumerate(g)]
     notes.sort(key=lambda x: x[:2], reverse=True)
-    return [{k: v for k, v in r.items() if k not in ("votes", "editions", "vo")} for *_, r in notes]
+    return [{**{k: v for k, v in r.items() if k not in ("votes", "editions", "vo")}, "score": round(n, 2)} for n, _, r in notes]
 
 
 def isbn(cle, code):
