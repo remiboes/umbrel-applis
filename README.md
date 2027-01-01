@@ -3,8 +3,9 @@
 Boutique communautaire Umbrel. Pour l'utiliser : App Store > Community App Stores, puis coller l'adresse de ce dépôt.
 
 - **Étagère** (`perso-etagere`) : films, séries et livres, avec des comptes, des listes partagées, la recherche sur TMDB, Google Books et Open Library, et les e-mails de vérification. Clés et service d'e-mail se règlent dans l'appli. Désinstaller l'appli efface ses données.
+- **ADE** (`perso-ade`) : emploi du temps de la fac à partir d'un lien d'agenda ICS, avec le cours du moment, la semaine et les examens. Le lien se colle dans l'appli et reste sur le serveur.
 
-Pour publier une mise à jour : modifier le code dans `perso-etagere/hooks/app/` (umbrelOS recopie `hooks/` à chaque mise à jour), puis augmenter `version` dans `umbrel-app.yml`.
+Pour publier une mise à jour : modifier le code dans le dossier `hooks/app/` de l'appli (umbrelOS recopie `hooks/` à chaque mise à jour), puis augmenter `version` dans `umbrel-app.yml`.
 
 Appli Android d'Étagère : code dans `perso-etagere/android/`, construite avec `construire.sh`. La clé de signature n'est pas dans ce dépôt ; sans elle, une nouvelle version ne peut pas remplacer l'ancienne.
 

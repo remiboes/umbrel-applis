@@ -1,0 +1,29 @@
+manifestVersion: 1
+id: perso-ade
+storage:
+  dataRoot: data
+category: productivity
+name: ADE
+icon: https://raw.githubusercontent.com/remiboes/umbrel-applis/main/perso-ade/hooks/app/static/icon-512.png
+version: "0.1.0"
+tagline: Ton emploi du temps de la fac, en clair
+description: >-
+  Affiche le cours du moment, la semaine et les examens à partir du lien d'agenda (ICS) de ton emploi du temps, par exemple celui que donne « Générer URL » sur le site ADE de ta fac. L'appli relit ce lien toutes les heures et garde la dernière version, même sans réseau.
+
+
+  Le mot de passe affiché par Umbrel est le code d'installation : il sert à la première ouverture, puis si tu oublies le tien.
+releaseNotes: >-
+  Première version.
+developer: Perso
+website: https://github.com/remiboes/umbrel-applis
+dependencies: []
+repo: https://github.com/remiboes/umbrel-applis
+support: https://github.com/remiboes/umbrel-applis/issues
+port: 4876
+gallery: []
+path: ""
+defaultUsername: ""
+defaultPassword: ""
+deterministicPassword: true
+submitter: Perso
+submission: https://github.com/remiboes/umbrel-applis
