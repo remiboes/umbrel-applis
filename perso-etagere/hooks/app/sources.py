@@ -2,6 +2,7 @@
 import html, json, math, os, re, threading, time
 import urllib.error, urllib.request
 from concurrent.futures import ThreadPoolExecutor
+from datetime import date, timedelta
 from urllib.parse import quote, urlencode
 
 from base import DATA, Erreur, simple
@@ -92,13 +93,21 @@ def tendances_series(cle):
     return [_serie(f) for f in tmdb(cle, "/trending/tv/week").get("results", [])[:12]]
 
 
+def _sorties(f):
+    """Dates d'un film : cinéma et VOD en France, sinon la première date mondiale."""
+    fr = next((p.get("release_dates") or [] for p in (f.get("release_dates") or {}).get("results") or [] if p.get("iso_3166_1") == "FR"), [])
+    par = {t: min((d["release_date"][:10] for d in fr if d.get("type") == t and d.get("release_date")), default="") for t in (2, 3, 4)}
+    r = {"cinema": par[3] or par[2], "vod": par[4]}
+    return r if any(r.values()) else {**r, "monde": f.get("release_date") or ""}
+
+
 def film(cle, ident):
-    f = tmdb(cle, f"/movie/{ident}", append_to_response="credits,recommendations,watch/providers")
+    f = tmdb(cle, f"/movie/{ident}", append_to_response="credits,recommendations,watch/providers,release_dates")
     o, gens = _film(f), f.get("credits") or {}
     ou = (((f.get("watch/providers") or {}).get("results") or {}).get("FR") or {})
     o["createur"] = ", ".join(c["name"] for c in gens.get("crew", []) if c.get("job") == "Director")[:200]
     o["resume"] = (f.get("overview") or "")[:5000]
-    o["infos"] = {"anime": o["anime"], "fond": "tmdbf" + f["backdrop_path"] if f.get("backdrop_path") else "", "vo": f.get("original_title") or "", "duree": f.get("runtime") or 0,
+    o["infos"] = {"anime": o["anime"], "fond": "tmdbf" + f["backdrop_path"] if f.get("backdrop_path") else "", "vo": f.get("original_title") or "", "duree": f.get("runtime") or 0, "sorties": _sorties(f),
                   "genres": [g["name"] for g in f.get("genres", [])],
                   "acteurs": [c["name"] for c in gens.get("cast", [])[:6]],
                   "ou": [p["provider_name"] for p in ou.get("flatrate", [])[:6]],
@@ -120,6 +129,22 @@ def tendances_animes(cle):
     return [_serie(x) for x in f.get("results", [])[:20]]
 
 
+def _episodes_dates(cle, ident, dernier, suivant):
+    """[date, saison, épisode] de la saison en cours de diffusion, du mois passé jusqu'au dernier épisode annoncé."""
+    depuis, dates = str(date.today() - timedelta(days=35)), {}
+    for e in (dernier, suivant):
+        if e.get("season_number") and (e.get("air_date") or "") >= depuis:
+            dates[e["season_number"], e["episode_number"]] = e["air_date"]
+    for s in sorted({s for s, _ in dates}):
+        try:
+            for e in tmdb(cle, f"/tv/{ident}/season/{s}").get("episodes") or []:
+                if (e.get("air_date") or "") >= depuis and e.get("episode_number"):
+                    dates[s, e["episode_number"]] = e["air_date"]
+        except Indisponible:
+            pass  # il reste au moins le prochain épisode
+    return sorted([d, s, n] for (s, n), d in dates.items())[:400]
+
+
 def serie(cle, ident):
     f = tmdb(cle, f"/tv/{ident}", append_to_response="credits,recommendations,watch/providers")
     o, gens = _serie(f), f.get("credits") or {}
@@ -135,7 +160,7 @@ def serie(cle, ident):
                   "saisons": [[s["season_number"], min(s.get("episode_count") or 0, 2000)] for s in f.get("seasons") or []
                               if s.get("season_number") and s.get("episode_count")],  # sans la saison 0, les bonus
                   "dernier": [dernier["season_number"], dernier["episode_number"]] if dernier.get("season_number") else None,
-                  "prochain": suivant.get("air_date") or "", "terminee": f.get("status") in ("Ended", "Canceled"),
+                  "prochain": suivant.get("air_date") or "", "avenir": _episodes_dates(cle, ident, dernier, suivant), "terminee": f.get("status") in ("Ended", "Canceled"),
                   "proches": [_serie(x) for x in (f.get("recommendations") or {}).get("results", [])[:10]]}
     return o
 

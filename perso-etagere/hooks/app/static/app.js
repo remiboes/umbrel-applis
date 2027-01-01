@@ -13,7 +13,7 @@ const ICONES = {
   share: '<circle cx="9" cy="8" r="3.5"/><path d="M2.5 19.5c.7-3.5 3.2-5.5 6.5-5.5s5.8 2 6.5 5.5M18 7v6M15 10h6"/>', more: '<path d="M5 12h.01M12 12h.01M19 12h.01"/>',
 };
 ICONES.tele = '<rect x="3.5" y="7" width="17" height="12" rx="2"/><path d="M8 3l4 4 4-4"/>';
-ICONES.filtre = '<path d="M4 7h16M7 12h10M10 17h4"/>'; ICONES.biblio = '<path d="M5 4v16M9.5 4v16M14 4.6l4.8 15"/><path d="M3 20h18"/>';
+ICONES.cal = '<rect x="4" y="5" width="16" height="15" rx="3"/><path d="M4 10h16M8.500 3v4M15.500 3v4"/>'; ICONES.filtre = '<path d="M4 7h16M7 12h10M10 17h4"/>'; ICONES.biblio = '<path d="M5 4v16M9.5 4v16M14 4.6l4.8 15"/><path d="M3 20h18"/>';
 const ic = n => `<svg class="i" viewBox="0 0 24 24" aria-hidden="true">${ICONES[n]}</svg>`;
 const COULEURS = ['#c93a12', '#2743c9', '#0f6e56', '#8a2a6b', '#8a5a00', '#3d4250'];
 const jourIso = (d = new Date()) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
@@ -205,14 +205,44 @@ const boutonAjout = (r, n) => {
   return `<button class="bt petit ajout ${la ? 'la' : ''}" data-a="ajout" data-n="${n}" aria-label="${la ? (ecran.cible ? 'Enlever de la liste' : texte + ', modifier') : 'Ajouter'} : ${E(r.titre)}">${la ? ic('check') + texte : 'Ajouter'}</button>`;
 };
 
+// --- Sorties -----------------------------------------------------------------
+const cap = s => s[0].toUpperCase() + s.slice(1), jourPlus = n => { const d = new Date(); d.setDate(d.getDate() + n); return jourIso(d); };
+const enDate = (j, f) => new Date(j + 'T12:00').toLocaleDateString('fr-FR', f);
+/** « Aujourd'hui », « Demain », « Vendredi », puis la date. */
+const nomJour = j => j === jourIso() ? "Aujourd'hui" : j === jourPlus(1) ? 'Demain' : cap(enDate(j, { weekday: 'long' }));
+const jourEntier = j => enDate(j, { ...(j <= jourPlus(1) && j >= jourIso() && { weekday: 'long' }), day: 'numeric', month: 'long', ...(j.slice(0, 4) !== jourIso().slice(0, 4) && { year: 'numeric' }) });
+const jourCourt = j => j <= jourPlus(1) ? nomJour(j) : j < jourPlus(7) ? `${nomJour(j)} ${+j.slice(8)}` : jourEntier(j);
+const quoi = o => o.quoi === 'episode' ? o.nombre > 1 ? `Saison ${o.saison}, ${o.nombre} épisodes` : episode([o.saison, o.episode]) : { cinema: 'Au cinéma', vod: 'En VOD', monde: 'Date mondiale, pas encore de date en France' }[o.quoi];
+const sortieTuile = o => `<div class="tuile"><a class="ligne plein" href="${lienFiche(o)}">${couv(o, 'c52')}<span class="plein"><strong>${E(o.titre)}</strong><br><span class="sub">${quoi(o)}</span><br><span style="font-size:14px" class="${sorte(o)}"><b>${TYPES[sorte(o)].nom}</b></span></span></a></div>`;
+const journeeSorties = (j, os) => `<section class="pile"><h2 class="jour">${nomJour(j)} <span class="sub">${jourEntier(j)}</span></h2>${os.length ? os.map(sortieTuile).join('') : '<p class="sub">Rien de prévu ce jour-là.</p>'}</section>`;
+function agenda(os) {
+  const jours = [...new Set(os.map(o => o.date))].filter(j => j >= jourIso());
+  return jours.length ? jours.map(j => journeeSorties(j, os.filter(o => o.date === j))).join('') : vide('Aucune date annoncée', 'Les prochains épisodes de tes séries et les films que tu veux voir s’afficheront ici dès que leur date est connue.');
+}
+function calendrier(os) {
+  const m = ecran.mois ||= jourIso().slice(0, 7), [a, mo] = m.split('-').map(Number), debut = new Date(a, mo - 1, 1), vides = (debut.getDay() + 6) % 7, nb = new Date(a, mo, 0).getDate();
+  const par = {}; os.forEach(o => (par[o.date] ||= []).push(o));
+  const jours = Array.from({ length: nb }, (_, k) => `${m}-${String(k + 1).padStart(2, '0')}`);
+  const choisi = ecran.jour?.startsWith(m) ? ecran.jour : ecran.jour = m === jourIso().slice(0, 7) ? jourIso() : jours.find(j => par[j]) || jours[0];
+  return `<div class="entre"><button class="rond" data-a="mois" data-v="-1" aria-label="Mois précédent">${ic('back')}</button><h2>${cap(debut.toLocaleDateString('fr-FR', { month: 'long', year: 'numeric' }))}</h2><button class="rond suivant" data-a="mois" data-v="1" aria-label="Mois suivant">${ic('back')}</button></div>
+    <div class="cal">${['L', 'M', 'M', 'J', 'V', 'S', 'D'].map(x => `<small aria-hidden="true">${x}</small>`).join('')}${'<i></i>'.repeat(vides)}${jours.map(j => { const t = [...new Map((par[j] || []).map(o => [o.id, o])).values()]; return `<button data-a="jour-cal" data-v="${j}" aria-pressed="${j === choisi}" ${j === jourIso() ? 'class="auj"' : ''} aria-label="${enDate(j, { weekday: 'long', day: 'numeric', month: 'long' })}${t.length ? ', ' + pluriel(t.length, 'sortie') : ''}">${+j.slice(8)}<span class="mini-c">${t.length > 2 ? couv(t[0], 'muet') + `<b>+${t.length - 1}</b>` : t.map(o => couv(o, 'muet')).join('')}</span></button>`; }).join('')}</div>
+    ${journeeSorties(choisi, par[choisi] || [])}`;
+}
+
 // --- Écrans -----------------------------------------------------------------
 const PAGES = {
+  async sorties(mode) {
+    const mois = mode === 'mois', t = ecran.sorties ||= 'tout', os = (await api('sorties')).filter(o => t === 'tout' || sorte(o) === t);
+    return `<div class="ligne"><button class="rond" data-a="retour" aria-label="Retour">${ic('back')}</button><h1 class="plein">Sorties</h1><button class="rond" data-a="onglet" data-v="/sorties${mois ? '' : '/mois'}" aria-label="${mois ? 'Voir en liste' : 'Voir le mois'}">${ic(mois ? 'list' : 'cal')}</button></div>
+      <div class="segment">${[['tout', 'Tout'], ['serie', 'Séries'], ['anime', 'Animés'], ['film', 'Films']].map(([k, l]) => `<button data-a="sorties-type" data-v="${k}" aria-pressed="${k === t}">${l}</button>`).join('')}</div>${mois ? calendrier(os) : agenda(os)}`;
+  },
   '': async () => {
-    const [b, ls, am] = await Promise.all([maBiblio(true), api('listes'), api('amis')]);
+    const [b, ls, am, so] = await Promise.all([maBiblio(true), api('listes'), api('amis'), api('sorties').catch(() => [])]);
     const avec = am.amis.find(a => a.id === ecran.avec), pour = o => !avec || o.avec.includes(avec.id);
     const voir = b.filter(aVoir).filter(pour), animes = b.filter(range('anime', 'envie')).filter(pour), films = b.filter(range('film', 'envie')).filter(pour), cours = b.filter(o => o.statut === 'encours' && !aJour(o)).filter(pour).sort((x, y) => y.maj - x.maj), series = b.filter(range('serie', 'envie')).filter(pour), lire = b.filter(range('livre', 'envie'));
     const o = voir.find(x => x.id === ecran.hero) || voir[Math.floor(Math.random() * voir.length)];
     ecran.hero = o?.id; ecran.heros = o;
+    const bientot = so.filter((x, k) => x.date >= jourIso() && so.findIndex(y => y.id === x.id && y.date >= jourIso()) === k && (!avec || b.some(y => y.id === x.id && pour(y)))).slice(0, 12);
     if (b.some(x => x.type === 'serie' && x.statut !== 'envie')) window.EtagereAndroid?.notifications?.(); // demandé une seule fois par l'appli
     const soir = new Date().getHours() < 5 || new Date().getHours() >= 17 ? 'Ce soir' : "Aujourd'hui", fond = o && grande(o);
     const duree = o?.duree ? `${Math.floor(o.duree / 60)} h ${String(o.duree % 60).padStart(2, '0')}` : '';
@@ -224,6 +254,7 @@ const PAGES = {
     ${!window.EtagereAndroid || EtagereAndroid.reglerNotifications ? '' : `<a class="avis-conf" href="/etagere.apk?v=4"><span class="plein"><b>Nouvelle version de l’appli</b><br>Pour être prévenu quand un épisode sort. Ouvre ensuite le fichier téléchargé.</span><b>Installer</b></a>`}
     ${moi.admin && (!moi.reglages.tmdb || !moi.reglages.mail) ? `<a class="avis-conf" href="#/reglages"><span class="plein"><b>Termine l'installation</b><br>Il reste ${[!moi.reglages.tmdb && 'la recherche de films et de séries', !moi.reglages.mail && "l'envoi d'e-mails"].filter(Boolean).join(' et ')} à activer.</span><b>Ouvrir</b></a>` : ''}
     ${cours.length ? `<section class="pile">${avec ? '<h2>Reprendre</h2>' : lienTitre('Reprendre', 'collection/tout-encours')}${cours.slice(0, avec ? 50 : 4).map(reprise).join('')}</section>` : ''}
+    ${bientot.length ? `<section class="pile">${lienTitre('Bientôt', 'sorties')}<div class="defile">${bientot.map(o => `<a class="carte" href="${lienFiche(o)}">${couv(o)}<strong>${E(o.titre)}</strong><span class="sub">${jourCourt(o.date)}</span></a>`).join('')}</div></section>` : ''}
     ${am.nouveau.length ? `<section class="pile"><h2>Ajouté par tes amis</h2><div class="defile">${am.nouveau.map(o => `<a class="carte" href="${lienFiche(o)}"><span class="pose">${couv(o)}<span class="par">${avatar({ id: o.par, nom: o.nom })}</span></span><strong>${E(o.titre)}</strong></a>`).join('')}</div></section>` : ''}
     ${series.length ? `<section class="pile">${avec ? `<h2>Séries à voir avec ${E(avec.nom)}</h2>` : lienTitre('Séries à voir', 'collection/serie-envie')}<div class="defile">${cartes(series.slice(0, 15))}</div></section>` : ''}
     ${animes.length ? `<section class="pile">${avec ? `<h2>Animés à voir avec ${E(avec.nom)}</h2>` : lienTitre('Animés à voir', 'collection/anime-envie')}<div class="defile">${cartes(animes.slice(0, 15))}</div></section>` : ''}
@@ -383,7 +414,7 @@ async function afficher(garder) {
   const suite = aFaire, placer = () => {
   if (n !== tour) return;
   vue.className = !connecte || libre ? 'seul' : ''; if (garder) poser(vue, html); else vue.innerHTML = html;
-  const actif = { '': 0, collection: 1, fiche: 1, rechercher: 2, listes: 3, liste: 3, ajouter: 3, ami: 4, profil: 4, reglages: 4 }[page];
+  const actif = { '': 0, sorties: 0, collection: 1, fiche: 1, rechercher: 2, listes: 3, liste: 3, ajouter: 3, ami: 4, profil: 4, reglages: 4 }[page];
   const nav = $('#nav'); nav.hidden = !connecte || !!libre;
   poser(nav, [['home', 'Accueil', ''], ['biblio', 'Collection', 'collection'], ['plus', 'Ajouter', 'rechercher'], ['list', 'Listes', 'listes'], ['user', 'Profil', 'profil']].map(([i, l, h], k) => `<a href="#/${h}" aria-label="${l}" title="${l}" ${k === actif ? 'aria-current="page"' : ''} ${k === 2 ? 'class="central"' : ''}><i>${ic(i)}</i></a>`).join(''));
   suite.forEach(f => f());
@@ -762,6 +793,9 @@ const ACTIONS = {
   'retour-liste': b => niveau > 0 ? history.back() : aller(b.dataset.v, true),
   classer: () => classer(dernierEtat),
   'aj-statut': b => { aj.statut = aj.statut === b.dataset.v && !aj.avant ? null : b.dataset.v; if (!aj.touche) cocherAmis(); feuilleClasser(); if (aj.statut === 'encours') return chargerAvancee(); },
+  'sorties-type': b => { ecran.sorties = b.dataset.v; return rafraichir(); },
+  mois: b => { const [a, m] = ecran.mois.split('-').map(Number), d = new Date(a, m - 1 + +b.dataset.v, 1); ecran.mois = jourIso(d).slice(0, 7); return rafraichir(); },
+  'jour-cal': b => { ecran.jour = b.dataset.v; return rafraichir(); },
   'aj-ami': b => { const a = +b.dataset.id; aj.touche = true; aj.avec.has(a) ? aj.avec.delete(a) : aj.avec.add(a); aj.statut ||= 'envie'; feuilleClasser(); },
   'aj-jour': b => { aj.jour = b.dataset.v || null; feuilleClasser(); },
   'aj-liste': b => { const l = +b.dataset.id; aj.choisies.has(l) ? aj.choisies.delete(l) : aj.choisies.add(l); feuilleClasser(); },

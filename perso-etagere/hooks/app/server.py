@@ -421,14 +421,15 @@ def annoncer(con, oeuvre_id, avant, infos):
             con.execute("UPDATE suivis SET statut='encours', maj=? WHERE compte=? AND oeuvre=?", (t, s["compte"], oeuvre_id))
 
 
-NEUVES = """FROM nouveautes n WHERE n.compte=? AND n.quand>? AND EXISTS(SELECT 1 FROM suivis s WHERE s.compte=n.compte AND s.oeuvre=n.oeuvre AND s.statut='encours')
+# Saison 0 : la sortie d'un film à voir, « épisode » 1 au cinéma et 2 en VOD.
+NEUVES = """FROM nouveautes n WHERE n.compte=? AND n.quand>? AND EXISTS(SELECT 1 FROM suivis s WHERE s.compte=n.compte AND s.oeuvre=n.oeuvre AND s.statut=CASE n.saison WHEN 0 THEN 'envie' ELSE 'encours' END)
             AND NOT EXISTS(SELECT 1 FROM episodes e WHERE e.compte=n.compte AND e.oeuvre=n.oeuvre AND e.saison=n.saison AND e.episode=n.episode)"""
 
 
 @route("GET", "/api/nouveautes")
 def nouveautes(req, con):
     """Lu régulièrement par l'appli Android, qui en fait des notifications."""
-    return [dict(n) for n in con.execute("SELECT n.id,n.oeuvre,n.saison,n.episode,n.nombre,(SELECT titre FROM oeuvres WHERE id=n.oeuvre) titre " + NEUVES + " ORDER BY n.id",
+    return [dict(n) for n in con.execute("SELECT n.id,n.oeuvre,n.saison,n.episode,n.nombre,(SELECT titre FROM oeuvres WHERE id=n.oeuvre) titre " + NEUVES + " AND n.saison>0 ORDER BY n.id",
                                          (req.moi, time.time() - 7 * JOUR))]
 
 
@@ -475,12 +476,12 @@ def lire_notifications(req, con):
     neuves = con.execute("SELECT n.*,(SELECT titre FROM oeuvres WHERE id=n.oeuvre) titre " + NEUVES + " AND n.id>? ORDER BY n.id",
                          (req.moi, time.time() - 7 * JOUR, a["lu"])).fetchall() if a else []
     if not neuves:
-        return [{"titre": "Étagère", "texte": "Tu seras prévenu ici quand un épisode sort.", "lien": "/", "sujet": "essai"}] if a else []
+        return [{"titre": "Étagère", "texte": "Tu seras prévenu ici quand un épisode ou un film que tu attends sort.", "lien": "/", "sujet": "essai"}] if a else []
     con.execute("UPDATE abonnements SET lu=? WHERE session=?", (neuves[-1]["id"], req.session))
     if len(neuves) > 3:
-        return [{"titre": f"Nouveaux épisodes pour {len(neuves)} séries", "texte": ", ".join(n["titre"] for n in neuves)[:300], "lien": "/", "sujet": "groupe"}]
+        return [{"titre": f"{len(neuves)} nouveautés pour toi" if any(not n["saison"] for n in neuves) else f"Nouveaux épisodes pour {len(neuves)} séries", "texte": ", ".join(n["titre"] for n in neuves)[:300], "lien": "/", "sujet": "groupe"}]
     return [{"titre": n["titre"], "lien": f"/#/fiche/{n['oeuvre']}", "sujet": f"serie-{n['oeuvre']}", "texte":
-             f"{n['nombre']} nouveaux épisodes, à partir de la saison {n['saison']}, épisode {n['episode']}" if n["nombre"] > 1
+             ("Ton film à voir est sorti au cinéma" if n["episode"] == 1 else "Ton film à voir est disponible en VOD") if not n["saison"] else f"{n['nombre']} nouveaux épisodes, à partir de la saison {n['saison']}, épisode {n['episode']}" if n["nombre"] > 1
              else f"Saison {n['saison']}, épisode {n['episode']} est sorti"} for n in neuves]
 
 
@@ -509,10 +510,26 @@ def prevenir():
                 print(f"Notification refusée par {urlsplit(url).hostname} : code {code}", file=sys.stderr, flush=True)
 
 
+def annoncer_films():
+    """Un film « à voir » sort aujourd'hui, ou est sorti ces 3 derniers jours : une annonce au cinéma, puis une en VOD."""
+    auj, avant = str(date.today()), str(date.fromtimestamp(time.time() - 3 * JOUR))
+    with base() as con:
+        for f in con.execute("""SELECT s.compte,s.oeuvre,s.ajoute,o.infos,(SELECT episode FROM nouveautes n WHERE n.compte=s.compte AND n.oeuvre=s.oeuvre AND n.saison=0) deja
+                                FROM suivis s JOIN oeuvres o ON o.id=s.oeuvre WHERE s.statut='envie' AND o.type='film' AND o.infos LIKE '%"sorties"%'""").fetchall():
+            sorties, ajoute = json.loads(f["infos"]).get("sorties", {}), str(date.fromtimestamp(f["ajoute"]))
+            for quoi, cle in ((2, "vod"), (1, "cinema")):
+                d = sorties.get(cle) or ""
+                if avant <= d <= auj and d > ajoute and quoi > (f["deja"] or 0):
+                    con.execute("DELETE FROM nouveautes WHERE compte=? AND oeuvre=?", (f["compte"], f["oeuvre"]))
+                    con.execute("INSERT INTO nouveautes(compte,oeuvre,saison,episode,nombre,quand) VALUES(?,?,0,?,1,?)", (f["compte"], f["oeuvre"], quoi, time.time()))
+                    break
+
+
 def guetter():
     while True:
         time.sleep(PAUSE_PUSH)
         try:
+            annoncer_films()
             prevenir()
         except Exception as err:  # noqa: BLE001 : ce fil ne doit jamais s'arrêter
             print(f"Notifications : {type(err).__name__}", file=sys.stderr, flush=True)
@@ -728,6 +745,23 @@ def bibliotheque(req, con):
              "jour": o["jour"]} for o in con.execute("""SELECT o.*, s.statut,s.note,s.favori,s.progres,s.ajoute,s.maj smaj,
                 (SELECT max(jour) FROM vues v WHERE v.compte=s.compte AND v.oeuvre=s.oeuvre) jour
                 FROM suivis s JOIN oeuvres o ON o.id=s.oeuvre WHERE s.compte=? ORDER BY s.maj DESC""", (req.moi,))]
+
+
+@route("GET", "/api/sorties")
+def sorties(req, con):
+    """Calendrier : épisodes des séries suivies, films à voir, et début de saison des séries à voir."""
+    r, depuis = [], str(date.fromtimestamp(time.time() - 35 * JOUR))
+    for o in con.execute("""SELECT o.*,s.statut FROM suivis s JOIN oeuvres o ON o.id=s.oeuvre WHERE s.compte=? AND (o.type='serie' OR o.type='film' AND s.statut='envie')
+                            AND (o.infos LIKE '%"avenir"%' OR o.infos LIKE '%"sorties"%')""", (req.moi,)):
+        i, jours = json.loads(o["infos"]), {}
+        for d, s, e in i.get("avenir", []):
+            if d >= depuis:
+                jours.setdefault((d, s), []).append(e)
+        for (d, s), es in jours.items():
+            if o["statut"] != "envie" or es[0] == 1:
+                r.append({**brut(o), "date": d, "quoi": "episode", "saison": s, "episode": es[0], "nombre": len(es)})
+        r += [{**brut(o), "date": d, "quoi": q} for q, d in i.get("sorties", {}).items() if d and d >= depuis]
+    return sorted(r, key=lambda x: (x["date"], x["titre"]))
 
 
 # --- Listes ---------------------------------------------------------------
@@ -1054,16 +1088,19 @@ def completer():
 
 
 def veiller():
-    """Toutes les 3 heures, cherche les nouveaux épisodes des séries en cours ou vues. Une fois par semaine si la série est terminée."""
+    """Toutes les 3 heures, cherche les nouveaux épisodes et les dates de sortie.
+    Une série en cours ou vue : toutes les 5 heures au moins, ou une fois par semaine si elle est terminée. Une série ou un film récent à voir : chaque jour."""
     while True:
         with base() as con:
             cle = reglage(con, "tmdb")
-            ids = con.execute("""SELECT source_id FROM oeuvres o WHERE type='serie' AND source='tmdb'
-                AND maj<CASE WHEN infos LIKE '%"terminee": true%' THEN ? ELSE ? END
-                AND EXISTS(SELECT 1 FROM suivis WHERE oeuvre=o.id AND statut IN('encours','fini'))""", (time.time() - 7 * JOUR, time.time() - 5 * 3600)).fetchall() if cle else []
+            ids = con.execute("""SELECT type,source_id FROM oeuvres o WHERE source='tmdb' AND (
+                type='serie' AND (maj<CASE WHEN infos LIKE '%"terminee": true%' THEN :semaine WHEN EXISTS(SELECT 1 FROM suivis WHERE oeuvre=o.id AND statut<>'envie') THEN :heures ELSE :jour END
+                    OR infos NOT LIKE '%"avenir"%') AND EXISTS(SELECT 1 FROM suivis WHERE oeuvre=o.id)
+                OR type='film' AND (annee IS NULL OR annee>=:annee) AND (maj<:jour OR infos NOT LIKE '%"sorties"%') AND EXISTS(SELECT 1 FROM suivis WHERE oeuvre=o.id AND statut='envie'))""",
+                {"semaine": time.time() - 7 * JOUR, "heures": time.time() - 5 * 3600, "jour": time.time() - 22 * 3600, "annee": date.today().year - 1}).fetchall() if cle else []
         for i in ids:
             try:
-                complet = sources.serie(cle, i["source_id"])
+                complet = sources.details({"tmdb": cle}, i["type"], "tmdb", i["source_id"])
             except (Erreur, sources.Indisponible):
                 continue
             with base() as con:
