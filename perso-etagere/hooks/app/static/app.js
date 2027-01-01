@@ -24,6 +24,13 @@ const net = s => String(s || '').normalize('NFD').replace(/\p{M}/gu, '').toLower
 let arreterCamera, niveau = history.state?.p || 0, moi = null, biblio = null, dernierEtat = null, retourArriere = true;
 const ecran = { q: '', type: 'tout', resultats: null, tri: 'ajout', cible: null, avec: 0, ami: 0, avecAmi: 0, amiVue: 'avoir' }, positions = {};
 
+/** Le serveur a été mis à jour pendant que la page restait ouverte : on la recharge, une fois par version, sans couper une saisie. */
+const VERSION = document.currentScript?.src.split('?v=')[1] || ''; let neuve = '';
+function recharger() {
+  if (!neuve || neuve === VERSION || feuille.open || /^(INPUT|TEXTAREA)$/.test(document.activeElement?.tagName) || sessionStorage.version === neuve) return false;
+  sessionStorage.version = neuve; location.reload(); return true;
+}
+document.addEventListener('visibilitychange', () => { if (!document.hidden && moi?.id) api('moi').then(recharger, () => {}); });
 async function api(chemin, methode = 'GET', corps) {
   let r, d; if (methode !== 'GET') trouvailles.clear();
   try {
@@ -34,6 +41,7 @@ async function api(chemin, methode = 'GET', corps) {
     throw new Error(methode === 'GET' ? "Le serveur est injoignable pour l'instant." : "Hors connexion : ce changement n'a pas été enregistré.");
   }
   horsLigne(!!r.headers.get('X-Hors-Ligne'));
+  if (!r.headers.get('X-Hors-Ligne')) neuve = r.headers.get('X-Version') || '';
   if (r.ok) return d;
   if (r.status === 401 && moi?.id && chemin !== 'connexion') { await oublierLocal(); moi = await api('moi'); aller('/'); afficher(); }
   throw new Error(d.erreur || 'Une erreur est survenue.');
@@ -204,6 +212,7 @@ const PAGES = {
         : `<div><span>${soir}${avec ? ' avec ' + E(avec.nom) : ''}</span><h1>${avec ? "Rien à voir ensemble pour l'instant" : 'On regarde quoi ?'}</h1></div><a class="bt clair" href="#/rechercher${avec ? '/' + avec.id : ''}">${ic('plus')}Ajouter un film</a>`}</div></section>
     ${am.amis.length ? rangAmis(am.amis, avec?.id || 0, 'avec', `<button data-a="avec" data-id="0" aria-pressed="${!avec}">${avatar(moi)}Moi</button>`) : ''}
     ${demandes(am.demandes)}
+    ${!window.EtagereAndroid || EtagereAndroid.reglerNotifications ? '' : `<a class="avis-conf" href="/etagere.apk?v=4"><span class="plein"><b>Nouvelle version de l’appli</b><br>Pour être prévenu quand un épisode sort. Ouvre ensuite le fichier téléchargé.</span><b>Installer</b></a>`}
     ${moi.admin && (!moi.reglages.tmdb || !moi.reglages.mail) ? `<a class="avis-conf" href="#/reglages"><span class="plein"><b>Termine l'installation</b><br>Il reste ${[!moi.reglages.tmdb && 'la recherche de films et de séries', !moi.reglages.mail && "l'envoi d'e-mails"].filter(Boolean).join(' et ')} à activer.</span><b>Ouvrir</b></a>` : ''}
     ${cours.length ? `<section class="pile"><h2>Reprendre</h2>${cours.slice(0, 4).map(reprise).join('')}</section>` : ''}
     ${am.nouveau.length ? `<section class="pile"><h2>Ajouté par tes amis</h2><div class="defile">${am.nouveau.map(o => `<a class="carte" href="${lienFiche(o)}"><span class="pose">${couv(o)}<span class="par">${avatar({ id: o.par, nom: o.nom })}</span></span><strong>${E(o.titre)}</strong></a>`).join('')}</div></section>` : ''}
@@ -287,12 +296,9 @@ const PAGES = {
   },
 
   async profil() {
-    const [b, am] = await Promise.all([maBiblio(true), api('amis')]), an = String(new Date().getFullYear()), notes = b.filter(o => o.type === 'film' && o.note);
-    const cette = t => b.filter(o => sorte(o) === t && o.statut === 'fini' && o.jour?.startsWith(an)).length;
+    const am = await api('amis');
     return `<div class="ligne">${avatar(moi)}<div class="plein"><h1>${E(moi.nom)}</h1><p class="sub" style="overflow-wrap:anywhere">${E(moi.email)}</p></div></div>
     <section class="pile"><h2>Mes amis</h2>${demandes(am.demandes)}${rangAmis(am.amis)}${am.amis.length ? '<p class="sub">Touche un ami pour voir vos titres en commun ou le retirer.</p>' : '<p class="sub">Ajoute un ami pour garder en commun les titres à voir ensemble et ceux que vous avez vus.</p>'}</section>
-    <div class="deux">${[['Films vus', b.filter(range('film', 'fini')).length], [`Films en ${an}`, cette('film')], ['Séries vues', b.filter(range('serie', 'fini')).length], ['Séries en cours', b.filter(range('serie', 'encours')).length], ...(b.some(o => o.anime) ? [['Animés vus', b.filter(range('anime', 'fini')).length], ['Animés en cours', b.filter(range('anime', 'encours')).length]] : []), ['Livres lus', b.filter(range('livre', 'fini')).length], [`Livres en ${an}`, cette('livre')]].map(([l, n]) => `<div class="compteur"><strong>${n}</strong>${l}</div>`).join('')}</div>
-    ${notes.length ? `<p class="sub">Ta note moyenne pour les films : <b>${(notes.reduce((t, o) => t + o.note, 0) / notes.length).toFixed(1).replace('.', ',')} sur 5</b></p>` : ''}
     <div class="rangs">${moi.admin ? '<a href="#/reglages"><strong class="plein">Réglages de l’appli</strong></a>' : ''}${!window.EtagereAndroid ? '' : EtagereAndroid.reglerNotifications ? '<button data-a="notifs"><strong class="plein">Notifications</strong></button>' : '<a href="/etagere.apk?v=4"><span class="plein"><strong>Mettre à jour l’appli Android</strong><span class="sub">Pour être prévenu des nouveaux épisodes</span></span></a>'}<button data-a="compte"><strong class="plein">Prénom et mot de passe</strong></button><a href="/api/exporter" download><strong class="plein">Télécharger mes données</strong></a><button data-a="credits"><strong class="plein">À propos</strong></button>${moi.admin ? '' : '<button data-a="supprimer-compte" class="danger"><strong class="plein" style="color:var(--err)">Supprimer mon compte</strong></button>'}</div>
     <button class="bt" data-a="sortir">Me déconnecter</button>`;
   },
@@ -364,7 +370,7 @@ async function afficher(garder) {
   let html;
   try { html = await f(arg); } catch (err) { html = vide('Impossible d’afficher cette page', E(err.message), '<button class="bt fort" data-a="recharger">Réessayer</button>') + (page ? '<a class="lien" style="align-self:center" href="#/">Accueil</a>' : ''); }
   clearTimeout(attente);
-  if (n !== tour || html === null) return;
+  if (n !== tour || html === null || !garder && recharger()) return;
   const suite = aFaire, placer = () => {
   if (n !== tour) return;
   vue.className = !connecte || libre ? 'seul' : ''; if (garder) poser(vue, html); else vue.innerHTML = html;

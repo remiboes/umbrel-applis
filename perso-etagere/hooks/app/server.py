@@ -1101,6 +1101,7 @@ class Requete(BaseHTTPRequestHandler):
             if acces == "admin" and not self.compte["admin"]:
                 raise Erreur("Réservé à la personne qui gère l'appli.", 403)
             r = f(self, con, *trouve.groups())
+        self.entetes["X-Version"] = VERSION
         self.repondre(200, r)
 
     def fichier(self):
