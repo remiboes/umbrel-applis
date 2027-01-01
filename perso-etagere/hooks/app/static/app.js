@@ -13,7 +13,7 @@ const ICONES = {
   share: '<circle cx="9" cy="8" r="3.5"/><path d="M2.5 19.5c.7-3.5 3.2-5.5 6.5-5.5s5.8 2 6.5 5.5M18 7v6M15 10h6"/>', more: '<path d="M5 12h.01M12 12h.01M19 12h.01"/>',
 };
 ICONES.tele = '<rect x="3.5" y="7" width="17" height="12" rx="2"/><path d="M8 3l4 4 4-4"/>';
-ICONES.biblio = '<path d="M5 4v16M9.5 4v16M14 4.6l4.8 15"/><path d="M3 20h18"/>'; ICONES.tri = '<path d="M4 7h16M7 12h10M10 17h4"/>';
+ICONES.filtre = '<path d="M4 7h16M7 12h10M10 17h4"/>'; ICONES.biblio = '<path d="M5 4v16M9.5 4v16M14 4.6l4.8 15"/><path d="M3 20h18"/>';
 const ic = n => `<svg class="i" viewBox="0 0 24 24" aria-hidden="true">${ICONES[n]}</svg>`;
 const COULEURS = ['#c93a12', '#2743c9', '#0f6e56', '#8a2a6b', '#8a5a00', '#3d4250'];
 const jourIso = (d = new Date()) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
@@ -125,27 +125,58 @@ const avecQui = o => o.statut === 'fini' ? o.ensemble : o.avec;
 const episode = ([s, e]) => `Saison ${s}, épisode ${e}`;
 const barre = n => `<span class="barre" role="img" aria-label="${n} %"><i style="width:${n}%"></i></span>`;
 /** Où on en est, en quelques mots. */
-const ouEnEst = o => o.type === 'serie' && o.suivi?.total ? o.suivi.suite ? episode(o.suivi.suite) : 'À jour' : o.type === 'livre' ? o.pages && o.progres ? `Encore ${Math.round(o.pages * (100 - o.progres) / 100)} pages environ` : E(o.createur) : 'À finir';
-const reprise = o => `<div class="tuile"><a class="ligne plein" href="${lienFiche(o)}">${couv(o, 'c52')}<span class="plein pile" style="gap:8px"><span><strong>${E(o.titre)}</strong><br><span class="sub">${ouEnEst(o)}</span></span>${o.type === 'livre' ? barre(o.progres) : o.suivi?.total ? barre(Math.round(100 * o.suivi.vus / o.suivi.total)) : ''}</span></a>${o.type === 'livre' ? '' : `<button class="bt petit clair2" data-a="${o.suivi?.suite ? 'episode-suivant' : 'terminer'}" data-id="${o.id}" aria-label="${o.suivi?.suite ? episode(o.suivi.suite) + ' vu' : 'Terminé'} : ${E(o.titre)}">${ic('check')}Vu</button>`}</div>`;
+const heures = m => m < 60 ? `${m} min` : `${Math.floor(m / 60)} h ${String(m % 60).padStart(2, '0')}`;
+/** Avancement d'un film ou d'un livre : en minutes ou en pages quand on connaît le total, sinon en pourcentage. */
+const total = o => (o.type === 'livre' ? o.pages : o.duree) || 100;
+const posTexte = (o, v) => o.type === 'livre' ? o.pages ? `page ${v} sur ${o.pages}` : `${v} %` : o.duree ? `${heures(v)} sur ${heures(o.duree)}` : `${v} %`;
+function champPos(o, progres, id) {
+  const max = total(o), v = Math.round(max * progres / 100);
+  return o.type === 'livre' && o.pages ? `<label class="page">Page <input type="number" inputmode="numeric" id="${id}" data-max="${max}" min="0" max="${max}" value="${v || ''}" placeholder="0"> sur ${max}</label>`
+    : `<label class="champ"><span id="${id}-t">${posTexte(o, v)}</span><input type="range" id="${id}" data-max="${max}" min="0" max="${max}" step="1" value="${v}" style="accent-color:var(--${o.type});height:36px"></label>`;
+}
+const ouEnEst = o => o.type === 'serie' && o.suivi?.total ? o.suivi.suite ? episode(o.suivi.suite) : 'À jour' : o.type === 'livre' ? o.pages && o.progres ? `Encore ${Math.round(o.pages * (100 - o.progres) / 100)} pages environ` : E(o.createur) : o.duree && o.progres ? `Encore ${heures(Math.round(o.duree * (100 - o.progres) / 100))}` : 'À finir';
+const reprise = o => `<div class="tuile"><a class="ligne plein" href="${lienFiche(o)}">${couv(o, 'c52')}<span class="plein pile" style="gap:8px"><span><strong>${E(o.titre)}</strong><br><span class="sub">${ouEnEst(o)}</span></span>${o.type === 'livre' || o.progres ? barre(Math.round(o.progres)) : o.suivi?.total ? barre(Math.round(100 * o.suivi.vus / o.suivi.total)) : ''}</span></a>${o.type === 'livre' ? '' : `<button class="bt petit clair2" data-a="${o.suivi?.suite ? 'episode-suivant' : 'terminer'}" data-id="${o.id}" aria-label="${o.suivi?.suite ? episode(o.suivi.suite) + ' vu' : 'Terminé'} : ${E(o.titre)}">${ic('check')}Vu</button>`}</div>`;
 const VERBES = { tout: ['Envies', 'En cours', 'Terminés'], film: ['À voir', 'En cours', 'Vus'], serie: ['À voir', 'En cours', 'Vues'], anime: ['À voir', 'En cours', 'Vus'], livre: ['À lire', 'En cours', 'Lus'] };
-const TRIS = { ajout: 'Récents', titre: 'Titre', auteur: 'Auteur', note: 'Note', annee: 'Année' },
-  TRIS_LONGS = { ajout: 'Ajoutés ou vus récemment', titre: 'Titre, de A à Z', auteur: 'Auteur ou réalisateur', note: 'Mieux notés d’abord', annee: 'Année, du plus récent au plus ancien' };
+const TRIS = { ajout: 'Récents', titre: 'Titre', auteur: 'Auteur', note: 'Note', annee: 'Année' };
 /** Nom de famille du premier auteur ou réalisateur. */
 const famille = o => { const n = net(o.createur.split(',')[0]).split(' '); return `${n.at(-1)} ${n.join(' ')}`.trim(); };
 const SOLO = -1, aVoir = o => o.type === 'film' && o.statut === 'envie'; // films proposés sur l'accueil, animés compris
 async function collection(arg = '') {
   const [b, am] = await Promise.all([maBiblio(true), api('amis')]), [t, s] = arg.split('-'), type = TYPES[t] ? t : 'tout', st = ['envie', 'encours', 'fini'].includes(s) ? s : '';
-  if (ecran.rayon !== 'collection') Object.assign(ecran, { rayon: 'collection', ami: 0, favoris: false, filtre: '' });
+  if (ecran.rayon !== 'collection') Object.assign(ecran, { rayon: 'collection', ...SANS_FILTRE, filtre: '' });
+  ecran.genres ||= [];
   if (ecran.ami !== SOLO && !am.amis.some(a => a.id === ecran.ami)) ecran.ami = 0;
-  const duType = b.filter(o => type === 'tout' || sorte(o) === type), tous = duType.filter(o => !st || o.statut === st), lien = (ty, x) => `/collection/${ty}${x ? '-' + x : ''}`;
-  apres(() => remplirRayon(b, tous, type));
+  const duType = b.filter(o => type === 'tout' || sorte(o) === type), lien = (ty, x) => `/collection/${ty}${x ? '-' + x : ''}`;
+  if (type === 'anime' || type === 'livre') ecran.anim = '';
+  ecran.genres = ecran.genres.filter(g => duType.some(o => o.genres.includes(g)));
+  ecran.col = { b, duType, type, st, amis: am.amis, lien };
+  apres(remplirRayon);
   if (!b.length) return titre('Collection') + vide('Ta collection est vide', 'Cherche un film, une série ou un livre, puis choisis où le ranger.', `<a class="bt fort" href="#/rechercher">${ic('plus')}Ajouter un titre</a>`);
-  return `${titre('Collection')}<div class="cherche"><label>${ic('search')}<input id="filtre" type="search" enterkeyhint="search" autocomplete="off" spellcheck="false" aria-label="Chercher dans ta collection" placeholder="Titre, auteur, acteur, genre" value="${E(ecran.filtre)}"></label></div>
-  <div class="pile" id="filtres" style="gap:14px"><div class="segment cinq">${[['tout', 'Tout'], ['film', 'Films'], ['serie', 'Séries'], ['anime', 'Animés'], ['livre', 'Livres']].map(([k, l]) => `<button data-a="onglet" data-v="${lien(k, st)}" aria-pressed="${k === type}">${l}</button>`).join('')}</div>
-    <div class="puces">${['envie', 'encours', 'fini'].map((k, i) => `<button class="bt petit" data-a="onglet" data-v="${lien(type, k === st ? '' : k)}" aria-pressed="${k === st}">${VERBES[type][i]} <span class="nb">${duType.filter(o => o.statut === k).length}</span></button>`).join('')}</div>
-    <div class="puces"><button class="bt petit bord" data-a="trier" id="tri">${ic('tri')}Tri : ${TRIS[ecran.tri].toLowerCase()}</button><button class="bt petit bord" data-a="favoris" aria-pressed="${!!ecran.favoris}">${ic('heart')}Favoris</button>${am.amis.length ? `<button class="bt petit bord" data-a="filtre-ami" data-id="${SOLO}" aria-pressed="${ecran.ami === SOLO}">${ic('user')}En solo</button>` : ''}${am.amis.map(a => `<button class="bt petit bord" data-a="filtre-ami" data-id="${a.id}" aria-pressed="${ecran.ami === a.id}">${avatar(a, 'p')}Avec ${E(a.nom)}</button>`).join('')}</div></div>
+  return `${titre('Collection')}<div class="cherche"><label>${ic('search')}<input id="filtre" type="search" enterkeyhint="search" autocomplete="off" spellcheck="false" aria-label="Chercher dans ta collection" placeholder="Titre, auteur, genre" value="${E(ecran.filtre)}"></label><button class="rond filtrer" id="filtrer" data-garde data-a="filtrer" aria-label="Filtrer et trier"></button></div>
+  <div class="pile" id="filtres" style="gap:16px"><div class="segment cinq">${[['tout', 'Tout'], ['film', 'Films'], ['serie', 'Séries'], ['anime', 'Animés'], ['livre', 'Livres']].map(([k, l]) => `<button data-a="onglet" data-v="${lien(k, st)}" aria-pressed="${k === type}">${l}</button>`).join('')}</div>
+    <div class="etats" id="etats" data-garde></div><div class="puces" id="actifs" data-garde hidden></div></div>
   <div id="grille" data-garde aria-live="polite"></div>`;
 }
+const SANS_FILTRE = { anim: '', genres: [], ami: 0, favoris: false };
+/** Le titre passe-t-il les filtres choisis ? « sauf » en ignore un, pour savoir ce qu'il proposerait. */
+const passe = (o, sauf) => (!ecran.favoris || o.favori) && (!ecran.anim || (ecran.anim === 'oui') === (!!o.anime || o.genres.includes('Animation')))
+  && (!ecran.ami || (ecran.ami === SOLO ? !avecQui(o).length : avecQui(o).includes(ecran.ami))) && (sauf === 'genres' || ecran.genres.every(g => o.genres.includes(g)));
+const filtresActifs = () => [ecran.anim && ['anim', '', ecran.anim === 'oui' ? 'Animation' : 'Sans animation'], ...ecran.genres.map(g => ['genre', g, g]),
+  ecran.ami && ['qui', 0, ecran.ami === SOLO ? 'En solo' : 'Avec ' + ecran.col.amis.find(a => a.id === ecran.ami)?.nom], ecran.favoris && ['favoris', '', 'Favoris']].filter(Boolean);
+function feuilleFiltres() {
+  const { duType, st, type, amis } = ecran.col, duRayon = duType.filter(o => !st || o.statut === st), n = duRayon.filter(o => passe(o)).length, compte = {};
+  duRayon.filter(o => passe(o, 'genres') && ecran.genres.every(g => o.genres.includes(g))).forEach(o => o.genres.forEach(g => { if (g !== 'Animation') compte[g] = (compte[g] || 0) + 1; }));
+  const gs = [...new Set([...ecran.genres, ...Object.keys(compte).sort((x, y) => compte[y] - compte[x] || x.localeCompare(y, 'fr'))])], vus = ecran.tousGenres ? gs : gs.slice(0, Math.max(6, ecran.genres.length));
+  const puce = (a, v, l, oui) => `<button class="bt petit bord" data-a="${a}" data-v="${E(v)}" aria-pressed="${!!oui}">${l}</button>`, bloc = (t, h) => `<div class="pile" style="gap:10px"><b>${t}</b>${h}</div>`;
+  ouvrir(`<div class="pile choix" style="gap:20px"><div class="entre"><h2>Filtrer et trier</h2>${filtresActifs().length ? '<button class="lien" data-a="sans-filtre">Tout effacer</button>' : `<button class="rond" data-a="fermer" aria-label="Fermer">${ic('x')}</button>`}</div>
+    ${type === 'anime' || type === 'livre' ? '' : bloc('Animation', `<div class="segment">${[['', 'Peu importe'], ['oui', 'Seulement'], ['non', 'Sans']].map(([k, l]) => `<button data-a="anim" data-v="${k}" aria-pressed="${ecran.anim === k}">${l}</button>`).join('')}</div>`)}
+    ${gs.length ? bloc('Genre', `<div class="puces libre">${vus.map(g => puce('genre', g, E(g), ecran.genres.includes(g))).join('')}${gs.length > vus.length ? puce('tous-genres', '', 'Tous les genres') : ''}</div>`) : ''}
+    ${amis.length ? bloc(st === 'fini' ? 'Vu avec' : 'Avec', `<div class="puces libre">${[{ id: 0, nom: 'Peu importe' }, { id: SOLO, nom: 'En solo' }, ...amis].map(a => puce('qui', a.id, E(a.nom), ecran.ami === a.id)).join('')}</div>`) : ''}
+    ${bloc('Trier par', `<div class="puces libre">${Object.entries(TRIS).map(([k, l]) => puce('tri', k, l, ecran.tri === k)).join('')}</div>`)}
+    <div class="ligne" style="gap:10px"><button class="bt bord" data-a="favoris" aria-pressed="${!!ecran.favoris}">${ic('heart')}Favoris</button><button class="bt fort plein" data-a="fermer">${n ? `Voir ${pluriel(n, 'titre')}` : 'Aucun titre'}</button></div></div>`, true);
+}
+/** Après un changement de filtre : la page derrière suit, et la feuille si elle est ouverte. */
+const refiltrer = () => { ecran.dessiner(); if (feuille.open) feuilleFiltres(); };
 
 function champRecherche() {
   apres(chercher);
@@ -239,7 +270,7 @@ const PAGES = {
     ${st ? `<button class="tuile" style="text-align:left" data-a="classer">${ic('check')}<span class="plein"><span class="sub">Rangé dans</span><br><strong>${nomStatut(o.type, st)}${communs.length ? ', avec ' + E(noms(communs.map(a => a.nom))) : ''}</strong></span>${communs.length ? avatars(communs) : ''}<span class="lien">Modifier</span></button>` : `<button class="bt fort" data-a="classer">${ic('plus')}Ajouter</button>`}
     ${serie && i.saisons?.length ? blocEpisodes(o, communs) : ''}
     ${st === 'encours' && !(serie && i.saisons?.length) && film ? `<button class="bt" data-a="terminer" data-id="${o.id}">${ic('check')}J'ai fini</button>` : ''}
-    ${st === 'encours' && !film ? `<label class="champ">Où en es-tu ? <span class="livre" id="pc">${s.progres} %</span><input type="range" id="progres" min="0" max="100" step="1" value="${s.progres}" style="accent-color:var(--livre);height:36px"></label>` : ''}
+    ${st === 'encours' && !serie ? `<section class="pile" style="gap:10px"><h2>Où en es-tu ?</h2>${champPos({ type: o.type, pages: i.pages, duree: i.duree }, s.progres, 'progres')}</section>` : ''}
     ${st === 'fini' ? `<section class="pile"><h2>Ta note</h2><div class="ligne"><div class="etoiles">${pts(s.note || 0)}<input type="range" id="note" min="0" max="5" step="0.5" value="${s.note || 0}" aria-label="Ta note sur 5"></div><b id="ntxt">${s.note ? String(s.note).replace('.', ',') : ''}</b></div>
       ${s.avis ? `<p class="resume">${E(s.avis)}</p>` : ''}<div class="puces libre"><button class="bt petit bord" data-a="avis">${s.avis ? 'Modifier ton avis' : 'Écrire un avis'}</button><button class="bt petit bord" data-a="date">${o.vues.length ? (film ? `Je l’ai revu${serie ? 'e' : ''}` : 'Je l’ai relu') : 'Ajouter une date'}</button></div>
       ${o.vues.map(v => `<div class="entre"><span>${film ? serie ? 'Vue' : 'Vu' : 'Lu'} le ${dateFr(v.jour)}${v.lieu ? `<span class="sub"> ${{ cinema: 'au cinéma', maison: 'à la maison', ailleurs: 'ailleurs' }[v.lieu] || E(v.lieu)}</span>` : ''}</span><button class="rond nu" data-a="oter-date" data-id="${v.id}" aria-label="Supprimer cette date">${ic('x')}</button></div>`).join('')}</section>` : ''}
@@ -416,17 +447,40 @@ const majBoutons = () => $$('[data-a=ajout]', vue).forEach(b => { const t = docu
 async function classer(r) {
   const o = r.id ? await api('oeuvres/' + r.id) : null, listes = o ? o.listes : await api('listes'), avant = o?.suivi || null, amis = o ? o.amis : (await api('amis')).amis.map(a => ({ id: a.id, nom: a.nom, vu: null }));
   const dedans = new Set(listes.filter(l => l.dedans).map(l => l.id));
-  aj = { r, avant, listes, dedans, choisies: new Set(dedans), note: avant?.note || 0, jour: null, statut: avant ? avant.statut : dedans.size ? null : 'envie', amis };
+  aj = { r, avant, listes, dedans, choisies: new Set(dedans), note: avant?.note || 0, jour: null, statut: avant ? avant.statut : dedans.size ? null : 'envie', amis,
+    infos: o?.infos, progres: avant?.progres || 0, vu: o?.infos.suivi?.episodes?.at(-1) || null };
   cocherAmis(); if (amis.some(a => a.id === ecran.avecAmi) && location.hash.startsWith('#/rechercher/')) { aj.avec.add(ecran.avecAmi); aj.statut ||= 'envie'; }
   feuilleClasser();
 }
 /** Amis cochés au départ : ceux avec qui le titre est déjà en commun dans ce statut. */
 const cocherAmis = () => { aj.avec = new Set(aj.amis.filter(a => aj.statut === 'fini' ? a.vu === 1 : a.vu !== null).map(a => a.id)); };
+/** « En cours » : où on en est. Les épisodes et le nombre de pages demandent la fiche complète. */
+async function chargerAvancee() {
+  const ici = aj; if (ici.infos || ici.r.source === 'manuel') return;
+  ici.infos = (await api('oeuvres/' + await identifiant(ici.r))).infos;
+  if (aj === ici && feuille.open && $('.choix', feuille)) feuilleClasser();
+}
+function avancee() {
+  const i = aj.infos, { r, vu } = aj;
+  if (!i && r.source !== 'manuel') return '<p class="sub">Un instant...</p>';
+  if (r.type !== 'serie') return champPos({ type: r.type, pages: i?.pages, duree: i?.duree }, aj.progres, 'aj-pos');
+  const dispo = (i?.saisons || []).filter(([s]) => sortis(i, s).length); if (!dispo.length) return '';
+  return `<div class="deux choix-ep"><select id="aj-saison" aria-label="Saison"><option value="0" ${vu ? '' : 'selected'}>Pas commencé</option>${dispo.map(([s]) => `<option value="${s}" ${vu?.[0] === s ? 'selected' : ''}>Saison ${s}</option>`).join('')}</select>${vu ? `<select id="aj-ep-${vu[0]}" aria-label="Épisode">${sortis(i, vu[0]).map(([, e]) => `<option value="${e}" ${vu[1] === e ? 'selected' : ''}>Épisode ${e}</option>`).join('')}</select>` : ''}</div>${vu ? '<p class="sub">Les épisodes d’avant seront cochés aussi.</p>' : ''}`;
+}
+/** Coche tout jusqu'au dernier épisode vu, et décoche ce qui vient après. */
+async function enregistrerEpisodes(id, avec) {
+  if (!aj.vuTouche) return null;
+  const { infos: i, vu } = aj, deja = i.suivi?.episodes || [], cles = new Set(deja.map(x => x.join('-'))), avant = ([s, e]) => vu && (s < vu[0] || (s === vu[0] && e <= vu[1]));
+  const plus = i.saisons.flatMap(([s]) => sortis(i, s)).filter(x => avant(x) && !cles.has(x.join('-'))), moins = deja.filter(x => !avant(x));
+  if (moins.length) await api(`oeuvres/${id}/episodes`, 'PUT', { episodes: moins, vu: false });
+  return plus.length ? api(`oeuvres/${id}/episodes`, 'PUT', { episodes: plus, avec }) : null;
+}
 function feuilleClasser() {
   const avec = aj.amis.filter(a => aj.avec.has(a.id)).map(a => E(a.nom)), chez = { film: { envie: 'films à voir', encours: 'films en cours', fini: 'films vus' }, serie: { envie: 'séries à voir', encours: 'séries en cours', fini: 'séries vues' }, livre: { envie: 'livres à lire', encours: 'livres en cours', fini: 'livres lus' } }[aj.r.type][aj.statut];
   const { r, avant } = aj, dejaFini = avant?.statut === 'fini', jourLibre = aj.jour && aj.jour !== jourIso();
   ouvrir(`<div class="pile choix" style="gap:16px"><div class="ligne">${couv(r, 'c52')}<span class="plein"><h2>${E(r.titre)}</h2><span class="sub">${nature(r)}</span></span><button class="rond" data-a="fermer" aria-label="Fermer">${ic('x')}</button></div>
   <div class="segment">${STATUTS[r.type].map(([k, l]) => `<button data-a="aj-statut" data-v="${k}" aria-pressed="${aj.statut === k}">${l}</button>`).join('')}</div>
+  ${aj.statut === 'encours' ? (h => h && `<div class="pile" style="gap:10px"><b>${r.type === 'serie' ? 'Dernier épisode vu' : 'Où en es-tu ?'}</b>${h}</div>`)(avancee()) : ''}
   ${aj.statut === 'fini' ? `<div class="pile" style="gap:6px"><b>Ta note</b><div class="ligne"><div class="etoiles">${pts(aj.note)}<input type="range" id="aj-note" min="0" max="5" step="0.5" value="${aj.note}" aria-label="Ta note sur 5"></div><b id="aj-ntxt">${aj.note ? String(aj.note).replace('.', ',') : ''}</b></div></div>
     ${dejaFini ? '' : `<div class="pile" style="gap:8px"><b>Quand ?</b><div class="puces libre"><button class="bt petit" data-a="aj-jour" data-v="${jourIso()}" aria-pressed="${aj.jour === jourIso()}">Aujourd'hui</button><label class="bt petit datech ${jourLibre ? 'choisi' : ''}">${jourLibre ? dateFr(aj.jour) : 'Autre date'}<input type="date" id="aj-date" max="${jourIso()}" value="${aj.jour || ''}" aria-label="Autre date"></label><button class="bt petit" data-a="aj-jour" data-v="" aria-pressed="${!aj.jour}">Je ne sais plus</button></div></div>`}` : ''}
   ${aj.amis.length ? `<div class="pile" style="gap:12px"><b>Avec qui ?</b><div class="gens">${aj.amis.map(a => `<button data-a="aj-ami" data-id="${a.id}" aria-pressed="${aj.avec.has(a.id)}">${avatar(a)}${E(a.nom)}</button>`).join('')}</div>${avec.length ? `<p class="sub">Rangé aussi dans les ${chez} de ${noms(avec)}.</p>` : ''}</div>` : ''}
@@ -434,9 +488,9 @@ function feuilleClasser() {
   <button class="bt fort" data-a="aj-valider" ${aj.statut || aj.choisies.size || aj.dedans.size ? '' : 'disabled'}>${avant ? 'Enregistrer' : avec.length > 1 ? `Ajouter pour nous ${avec.length + 1}` : avec.length ? `Ajouter pour ${avec[0]} et moi` : 'Ajouter'}</button></div>`, true);
 }
 async function validerClassement() {
-  const { r, avant, statut, note, jour, listes, dedans, choisies, amis, avec } = aj, id = await identifiant(r);
+  let { statut } = aj; const { r, avant, note, jour, listes, dedans, choisies, amis, avec } = aj, id = await identifiant(r);
   const plus = [...choisies].filter(l => !dedans.has(l)), moins = [...dedans].filter(l => !choisies.has(l));
-  if (statut) await suivre(id, { statut, ...(statut === 'fini' && { note: note || null, ...(jour && { jour }) }) });
+  if (statut) await suivre(id, { statut, ...(statut === 'fini' && { note: note || null, ...(jour && { jour }) }), ...(statut === 'encours' && r.type !== 'serie' && { progres: aj.progres }) });
   for (const l of plus) await api(`listes/${l}/oeuvres/${id}`, 'PUT', {});
   for (const l of moins) await api(`listes/${l}/oeuvres/${id}`, 'DELETE');
   const vu = statut === 'fini', avecMoi = amis.filter(a => avec.has(a.id));
@@ -444,6 +498,7 @@ async function validerClassement() {
     if (avec.has(a.id)) { if (statut && (a.vu === null || !!a.vu !== vu || (statut === 'encours' && avant?.statut !== statut))) await api(`amis/${a.id}/oeuvres/${id}`, 'PUT', { vu, encours: statut === 'encours', ...(vu && jour && { jour }) }); }
     else if (a.vu !== null && (!vu || a.vu === 1)) await api(`amis/${a.id}/oeuvres/${id}`, 'DELETE');
   }
+  if (statut === 'encours' && r.type === 'serie' && (await enregistrerEpisodes(id, avecMoi.map(a => a.id)))?.fini) statut = 'fini';
   const maj = async st => { r.statut = st; majBoutons(); if (location.hash === '#/fiche/' + id) await rafraichir(); };
   fermer(); await maj(statut || r.statut || null);
   const ou = [statut && statut !== avant?.statut && nomStatut(r.type, statut), ...listes.filter(l => plus.includes(l.id)).map(l => l.nom)].filter(Boolean);
@@ -513,7 +568,8 @@ function trouver(b, q) {
   const rang = o => { const t = net(o.titre), c = net(o.createur), tout = `${t} ${c} ${o.annee || ''} ${net(o.mots)} ${net(TYPES[sorte(o)].nom)}`; return !mots.every(m => (' ' + tout).includes(' ' + m)) ? 0 : t.startsWith(net(q)) ? 4 : mots.every(m => (' ' + t).includes(' ' + m)) ? 3 : mots.every(m => (' ' + c).includes(' ' + m)) ? 2 : 1; };
   return b.map(o => [rang(o), o]).filter(x => x[0]).sort((x, y) => y[0] - x[0] || x[1].titre.localeCompare(y[1].titre, 'fr')).map(x => x[1]);
 }
-function remplirRayon(b, tous, type) {
+function remplirRayon() {
+  const { b, duType, type, st, lien } = ecran.col;
   const g = $('#grille'); if (!g) return; const neuf = !g.childNodes.length;
   const tris = { ajout: (x, y) => (y.jour || '').localeCompare(x.jour || '') || y.ajoute - x.ajoute, note: (x, y) => (y.note || 0) - (x.note || 0), titre: (x, y) => x.titre.localeCompare(y.titre, 'fr'), annee: (x, y) => (y.annee || 0) - (x.annee || 0),
     auteur: (x, y) => !x.createur - !y.createur || famille(x).localeCompare(famille(y), 'fr') || (x.annee || 0) - (y.annee || 0) };
@@ -524,8 +580,12 @@ function remplirRayon(b, tous, type) {
       g.className = 'pile'; poser(g, `<p class="sub">${rs.length ? pluriel(rs.length, 'titre') + ' dans ta collection' : `Rien dans ta collection pour « ${E(q)} ».`}</p>${rs.length ? `<div class="rangs">${rs.slice(0, 100).map(o => `<a href="${lienFiche(o)}">${couv(o, 'c52')}<span class="plein"><strong>${E(o.titre)}</strong>${o.createur ? `<span class="sub">${E(o.createur)}</span><br>` : ''}<span style="font-size:14px">${nature(o)}</span></span><span class="sub">${nomStatut(o.type, o.statut)}</span></a>`).join('')}</div>` : ''}<button class="bt" data-a="chercher-ailleurs">${ic('plus')}Chercher un nouveau titre</button>`);
       return;
     }
-    const rs = tous.filter(o => (!ecran.favoris || o.favori) && (!ecran.ami || (ecran.ami === SOLO ? !avecQui(o).length : avecQui(o).includes(ecran.ami)))).sort(tris[ecran.tri]);
-    g.className = rs.length ? 'grille' : ''; poser(g, rs.length ? cartes(rs, type === 'tout', ecran.tri === 'auteur') : vide('Aucun titre ici', ecran.favoris ? 'Touche le cœur sur une fiche pour l’ajouter aux favoris.' : 'Enlève un filtre, ou ajoute un titre.', `<a class="bt" href="#/rechercher">${ic('plus')}Ajouter un titre</a>`));
+    const ok = duType.filter(o => passe(o)), rs = ok.filter(o => !st || o.statut === st).sort(tris[ecran.tri]), actifs = filtresActifs();
+    poser($('#etats'), [['', 'Tout'], ...['envie', 'encours', 'fini'].map((k, i) => [k, VERBES[type][i]])].map(([k, l]) => `<button data-a="onglet" data-v="${lien(type, k)}" aria-pressed="${k === st}">${l}${k ? ` <span>${ok.filter(o => o.statut === k).length}</span>` : ''}</button>`).join(''));
+    poser($('#filtrer'), ic('filtre') + (actifs.length ? `<b>${actifs.length}</b>` : ''));
+    $('#actifs').hidden = !actifs.length;
+    poser($('#actifs'), actifs.map(([a, v, l]) => `<button class="bt petit actif" data-a="${a}" data-v="${E(v)}" aria-label="Enlever le filtre ${E(l)}">${E(l)}${ic('x')}</button>`).join('') + (actifs.length > 1 ? '<button class="bt petit bord" data-a="sans-filtre">Tout effacer</button>' : ''));
+    g.className = rs.length ? 'grille' : ''; poser(g, rs.length ? cartes(rs, type === 'tout', ecran.tri === 'auteur') : vide('Aucun titre ici', actifs.length ? 'Aucun ne correspond à tous tes filtres.' : 'Ajoute un titre pour commencer.', actifs.length ? '<button class="bt" data-a="sans-filtre">Enlever les filtres</button>' : `<a class="bt" href="#/rechercher">${ic('plus')}Ajouter un titre</a>`));
   };
   $('#filtre').oninput = e => { ecran.filtre = e.target.value; dessiner(); }; ecran.dessiner = dessiner; dessiner(); if (neuf) scrollTo(0, positions[location.hash] || 0);
 }
@@ -541,9 +601,14 @@ const ACTIONS = {
   fermer, recharger: () => location.reload(),
   retour: () => niveau > 0 ? history.back() : aller('/', true),
   type: b => { ecran.type = b.dataset.v; $$('[data-a=type]').forEach(x => x.setAttribute('aria-pressed', x === b)); chercher(); },
-  trier: () => ouvrir(`${tete('Trier')}<div class="rangs">${Object.keys(TRIS).map(k => `<button data-a="tri" data-v="${k}"><strong class="plein">${TRIS_LONGS[k]}</strong>${ecran.tri === k ? ic('check') : ''}</button>`).join('')}</div>`),
-  tri: b => { ecran.tri = b.dataset.v; fermer(); $('#tri').innerHTML = `${ic('tri')}Tri : ${TRIS[ecran.tri].toLowerCase()}`; ecran.dessiner(); },
-  favoris: b => { ecran.favoris = !ecran.favoris; b.setAttribute('aria-pressed', ecran.favoris); ecran.dessiner(); },
+  filtrer: () => { ecran.tousGenres = false; feuilleFiltres(); },
+  'tous-genres': () => { ecran.tousGenres = true; feuilleFiltres(); },
+  'sans-filtre': () => { Object.assign(ecran, SANS_FILTRE); refiltrer(); },
+  anim: b => { ecran.anim = b.dataset.v; refiltrer(); },
+  genre: b => { const g = b.dataset.v; ecran.genres = ecran.genres.includes(g) ? ecran.genres.filter(x => x !== g) : [...ecran.genres, g]; refiltrer(); },
+  qui: b => { ecran.ami = +b.dataset.v; refiltrer(); },
+  tri: b => { ecran.tri = b.dataset.v; refiltrer(); },
+  favoris: () => { ecran.favoris = !ecran.favoris; refiltrer(); },
   'chercher-ailleurs': () => { ecran.q = ecran.filtre.trim(); ecran.type = 'tout'; aller('/rechercher'); },
   scanner,
   resultat: async b => aller('/fiche/' + await identifiant(ecran.resultats[b.dataset.n])),
@@ -558,7 +623,7 @@ const ACTIONS = {
   onglet: b => { history.replaceState({ p: niveau }, '', '#' + b.dataset.v); return rafraichir(); },
   'retour-liste': b => niveau > 0 ? history.back() : aller(b.dataset.v, true),
   classer: () => classer(dernierEtat),
-  'aj-statut': b => { aj.statut = aj.statut === b.dataset.v && !aj.avant ? null : b.dataset.v; if (!aj.touche) cocherAmis(); feuilleClasser(); },
+  'aj-statut': b => { aj.statut = aj.statut === b.dataset.v && !aj.avant ? null : b.dataset.v; if (!aj.touche) cocherAmis(); feuilleClasser(); if (aj.statut === 'encours') return chargerAvancee(); },
   'aj-ami': b => { const a = +b.dataset.id; aj.touche = true; aj.avec.has(a) ? aj.avec.delete(a) : aj.avec.add(a); aj.statut ||= 'envie'; feuilleClasser(); },
   'aj-jour': b => { aj.jour = b.dataset.v || null; feuilleClasser(); },
   'aj-liste': b => { const l = +b.dataset.id; aj.choisies.has(l) ? aj.choisies.delete(l) : aj.choisies.add(l); feuilleClasser(); },
@@ -584,7 +649,6 @@ const ACTIONS = {
   saison: async b => { const s = +b.dataset.v, oui = b.dataset.oui === '1', vus = new Set(dernierEtat.infos.suivi.episodes.map(x => x.join('-'))); await cocher(dernierEtat, sortis(dernierEtat.infos, s).filter(x => vus.has(x.join('-')) !== oui), oui, amisEpisodes()); },
   'ep-avec': b => { ecran.sansAmis = b.getAttribute('aria-pressed') === 'true' ? dernierEtat.id : 0; b.setAttribute('aria-pressed', !ecran.sansAmis); },
   renvoyer: async () => { await api('inscription', 'POST', ecran.inscription); dire('E-mail renvoyé'); },
-  'filtre-ami': b => { ecran.ami = ecran.ami === +b.dataset.id ? 0 : +b.dataset.id; $$('[data-a=filtre-ami]').forEach(x => x.setAttribute('aria-pressed', +x.dataset.id === ecran.ami)); ecran.dessiner(); },
   'ami-vue': b => { ecran.amiVue = b.dataset.v; return rafraichir(); },
   'ajouter-ami': () => ouvrir(`${tete('Ajouter un ami')}<p style="margin-bottom:16px">Vous verrez seulement les titres que vous mettez en commun.</p>${formulaire('ami', mail(), "Envoyer l'invitation")}<button class="bt" style="width:100%;margin-top:12px" data-a="lien-ami">Partager un lien</button>`),
   async 'lien-ami'() {
@@ -669,12 +733,15 @@ document.addEventListener('input', e => {
   if (t.id === 'q') { ecran.q = t.value; clearTimeout(attenteRecherche); attenteRecherche = setTimeout(() => { positions[location.hash] = 0; chercher(); }, 220); }
   if (t.id === 'note') { $('.etoiles .pts').style.setProperty('--n', t.value); $('#ntxt').textContent = +t.value ? t.value.replace('.', ',') : ''; }
   if (t.id === 'aj-note') { aj.note = +t.value; $('.etoiles .pts', feuille).style.setProperty('--n', t.value); $('#aj-ntxt').textContent = aj.note ? t.value.replace('.', ',') : ''; }
-  if (t.id === 'progres') $('#pc').textContent = t.value + ' %';
+  if ((t.id === 'progres' || t.id === 'aj-pos') && t.type === 'range') { const r = t.id === 'progres' ? dernierEtat : aj.r, i = (t.id === 'progres' ? dernierEtat : aj).infos || {}; $(`#${t.id}-t`).textContent = posTexte({ type: r.type, pages: i.pages, duree: i.duree }, +t.value); }
+  if (t.id === 'aj-pos' && t.validity.valid) aj.progres = 100 * t.value / t.dataset.max;
 });
 document.addEventListener('change', async e => {
   const t = e.target;
   if (t.id === 'note') tenter(async () => { await suivre(dernierEtat.id, { note: +t.value || null }); });
-  if (t.id === 'progres') tenter(async () => { await suivre(dernierEtat.id, { progres: +t.value }); if (+t.value === 100) { await classer(dernierEtat); aj.statut = 'fini'; feuilleClasser(); } });
+  if (t.id === 'aj-saison') { aj.vu = +t.value ? [+t.value, 1] : null; aj.vuTouche = true; feuilleClasser(); }
+  if (t.id.startsWith('aj-ep-')) { aj.vu = [aj.vu[0], +t.value]; aj.vuTouche = true; feuilleClasser(); }
+  if (t.id === 'progres' && t.validity.valid) tenter(async () => { const p = 100 * t.value / t.dataset.max; await suivre(dernierEtat.id, { progres: p }); if (p === 100) { await classer(dernierEtat); aj.statut = 'fini'; feuilleClasser(); } });
   if (t.id === 'aj-date' && t.value && t.checkValidity()) { aj.jour = t.value; feuilleClasser(); }
   if (t.id === 'autre-jour' && t.value && t.checkValidity()) tenter(() => noterJour(t.value));
   if (t.id === 'ouvert') tenter(async () => { moi = await api('reglages', 'PUT', { inscriptions: t.checked }); });

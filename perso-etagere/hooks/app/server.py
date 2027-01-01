@@ -493,7 +493,10 @@ def suivre(req, con, ident):
     if "favori" in d:
         s["favori"] = int(d["favori"] is True)
     if "progres" in d:
-        s["progres"] = entier(d, "progres", 0, 100, 0)
+        p = d["progres"]
+        if isinstance(p, bool) or not isinstance(p, (int, float)) or not 0 <= p <= 100:
+            raise Erreur("L'avancement va de 0 à 100.")
+        s["progres"] = round(p, 2)  # assez fin pour retrouver la page exacte
     if "statut" in d:
         if d["statut"] not in STATUTS:
             raise Erreur("Ce statut n'existe pas.")
@@ -583,9 +586,17 @@ def supprimer_vue(req, con, ident):
     return {}
 
 
+_GENRES = {"Adventure": "Aventure", "War": "Guerre", "Politics": "Politique", "Kids": "Enfants", "Reality": "Téléréalité", "News": "Actualités"}
+
+
+def genres(liste):
+    """TMDB nomme autrement les genres des séries (« Action & Adventure ») : on les ramène à ceux des films."""
+    return list(dict.fromkeys(_GENRES.get(g, g) for x in liste for g in x.split(" & ")))
+
+
 def apercu(o):
     i = json.loads(o["infos"])
-    return {"fond": i.get("fond", ""), "duree": i.get("duree", 0), "pages": i.get("pages", 0),
+    return {"fond": i.get("fond", ""), "duree": i.get("duree", 0), "pages": i.get("pages", 0), "genres": genres(i.get("genres", [])),
             "mots": " ".join([i.get("vo") or "", *i.get("acteurs", []), *i.get("genres", [])])}  # pour chercher dans sa collection
 
 
