@@ -97,3 +97,4 @@ img,a{-webkit-user-drag:none}.menu>*{min-height:56px}.menu .danger{color:var(--e
 .cal{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px;text-align:center}.cal small{color:var(--sub);font-size:13px;padding-bottom:4px}.cal button{height:60px;border-radius:14px;display:flex;flex-direction:column;align-items:center;padding-top:5px;gap:3px;font-size:14px;font-weight:600}.cal .auj{background:var(--doux)}.cal [aria-pressed=true]{background:var(--encre);color:var(--fond)}
 .mini-c{display:flex;align-items:center}.mini-c .couv{width:19px;height:28px;border-radius:4px;box-shadow:0 0 0 1.5px var(--fond)}.mini-c .couv+.couv{margin-left:-7px}.mini-c b{font-size:11px;margin-left:3px}
 .invisible{position:absolute;opacity:0;width:1px;height:1px}label.bt:focus-within{outline:3px solid var(--encre);outline-offset:2px}
+button.tuile{text-align:left;padding-left:18px}
