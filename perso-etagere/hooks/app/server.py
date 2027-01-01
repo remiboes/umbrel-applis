@@ -990,6 +990,8 @@ def partager(req, con, ident, quoi):
         con.execute("UPDATE suivis SET statut=?,maj=? WHERE compte=? AND oeuvre=?", (statut, t, c["id"], o["id"]))
     if vu and o["type"] == "serie" and not (s and s["statut"] == "fini"):
         cocher(con, c["id"], o["id"], diffuses(json.loads(o["infos"])))
+    elif statut == "encours" and o["type"] == "serie":  # commencée ensemble : l'ami en est au même point, sans perdre ce qu'il a déjà coché
+        con.execute("INSERT OR IGNORE INTO episodes SELECT ?,oeuvre,saison,episode FROM episodes WHERE compte=? AND oeuvre=?", (c["id"], req.moi, o["id"]))
     if vu and le and not con.execute("SELECT 1 FROM vues WHERE compte=? AND oeuvre=? AND jour=?", (c["id"], o["id"], le)).fetchone():
         con.execute("INSERT INTO vues(compte,oeuvre,jour) VALUES(?,?,?)", (c["id"], o["id"], le))
     con.execute("""INSERT INTO partages VALUES(?,?,?,?,?,?,?,?) ON CONFLICT(a,b,oeuvre) DO UPDATE SET vu=excluded.vu, jour=coalesce(excluded.jour,jour)""",

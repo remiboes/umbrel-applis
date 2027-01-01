@@ -473,15 +473,15 @@ function avancee() {
   if (!i && r.source !== 'manuel') return '<p class="sub">Un instant...</p>';
   if (r.type !== 'serie') return champPos({ type: r.type, pages: i?.pages, duree: i?.duree }, aj.progres, 'aj-pos');
   const dispo = (i?.saisons || []).filter(([s]) => sortis(i, s).length); if (!dispo.length) return '';
-  return `<div class="deux choix-ep"><select id="aj-saison" aria-label="Saison"><option value="0" ${vu ? '' : 'selected'}>Pas commencé</option>${dispo.map(([s]) => `<option value="${s}" ${vu?.[0] === s ? 'selected' : ''}>Saison ${s}</option>`).join('')}</select>${vu ? `<select id="aj-ep-${vu[0]}" aria-label="Épisode">${sortis(i, vu[0]).map(([, e]) => `<option value="${e}" ${vu[1] === e ? 'selected' : ''}>Épisode ${e}</option>`).join('')}</select>` : ''}</div>${vu ? '<p class="sub">Les épisodes d’avant seront cochés aussi.</p>' : ''}`;
+  return `<div class="deux choix-ep"><select id="aj-saison" aria-label="Saison"><option value="0" ${vu ? '' : 'selected'}>Pas commencé</option>${dispo.map(([s]) => `<option value="${s}" ${vu?.[0] === s ? 'selected' : ''}>Saison ${s}</option>`).join('')}</select>${vu ? `<select id="aj-ep-${vu[0]}" aria-label="Épisode">${sortis(i, vu[0]).map(([, e]) => `<option value="${e}" ${vu[1] === e ? 'selected' : ''}>Épisode ${e}</option>`).join('')}</select>` : ''}</div>${vu ? `<p class="sub">Les épisodes d’avant seront cochés aussi${aj.avec.size ? ', pour toi et ' + E(noms(aj.amis.filter(a => aj.avec.has(a.id)).map(a => a.nom))) : ''}.</p>` : ''}`;
 }
 /** Coche tout jusqu'au dernier épisode vu, et décoche ce qui vient après. */
-async function enregistrerEpisodes(id, avec) {
+async function enregistrerEpisodes(id) {
   if (!aj.vuTouche) return null;
   const { infos: i, vu } = aj, deja = i.suivi?.episodes || [], cles = new Set(deja.map(x => x.join('-'))), avant = ([s, e]) => vu && (s < vu[0] || (s === vu[0] && e <= vu[1]));
   const plus = i.saisons.flatMap(([s]) => sortis(i, s)).filter(x => avant(x) && !cles.has(x.join('-'))), moins = deja.filter(x => !avant(x));
   if (moins.length) await api(`oeuvres/${id}/episodes`, 'PUT', { episodes: moins, vu: false });
-  return plus.length ? api(`oeuvres/${id}/episodes`, 'PUT', { episodes: plus, avec }) : null;
+  return plus.length ? api(`oeuvres/${id}/episodes`, 'PUT', { episodes: plus }) : null;
 }
 function feuilleClasser() {
   const avec = aj.amis.filter(a => aj.avec.has(a.id)).map(a => E(a.nom)), chez = { film: { envie: 'films à voir', encours: 'films en cours', fini: 'films vus' }, serie: { envie: 'séries à voir', encours: 'séries en cours', fini: 'séries vues' }, livre: { envie: 'livres à lire', encours: 'livres en cours', fini: 'livres lus' } }[aj.r.type][aj.statut];
@@ -501,12 +501,12 @@ async function validerClassement() {
   if (statut) await suivre(id, { statut, ...(statut === 'fini' && { note: note || null, ...(jour && { jour }) }), ...(statut === 'encours' && r.type !== 'serie' && { progres: aj.progres }) });
   for (const l of plus) await api(`listes/${l}/oeuvres/${id}`, 'PUT', {});
   for (const l of moins) await api(`listes/${l}/oeuvres/${id}`, 'DELETE');
+  if (statut === 'encours' && r.type === 'serie' && (await enregistrerEpisodes(id))?.fini) statut = 'fini';
   const vu = statut === 'fini', avecMoi = amis.filter(a => avec.has(a.id));
   for (const a of amis) {
-    if (avec.has(a.id)) { if (statut && (a.vu === null || !!a.vu !== vu || (statut === 'encours' && avant?.statut !== statut))) await api(`amis/${a.id}/oeuvres/${id}`, 'PUT', { vu, encours: statut === 'encours', ...(vu && jour && { jour }) }); }
+    if (avec.has(a.id)) { if (statut && (a.vu === null || !!a.vu !== vu || (statut === 'encours' && (r.type === 'serie' || avant?.statut !== statut)))) await api(`amis/${a.id}/oeuvres/${id}`, 'PUT', { vu, encours: statut === 'encours', ...(vu && jour && { jour }) }); }
     else if (a.vu !== null && (!vu || a.vu === 1)) await api(`amis/${a.id}/oeuvres/${id}`, 'DELETE');
   }
-  if (statut === 'encours' && r.type === 'serie' && (await enregistrerEpisodes(id, avecMoi.map(a => a.id)))?.fini) statut = 'fini';
   const maj = async st => { r.statut = st; majBoutons(); if (!/^#\/(rechercher|ajouter)/.test(location.hash)) await rafraichir(); };
   fermer(); await maj(statut || r.statut || null);
   const ou = [statut && statut !== avant?.statut && nomStatut(r.type, statut), ...listes.filter(l => plus.includes(l.id)).map(l => l.nom)].filter(Boolean);

@@ -90,3 +90,4 @@ dialog video{width:100%;border-radius:16px;background:#000;aspect-ratio:4/3;obje
 .neuf{color:var(--serie);margin-right:4px}
 @media(pointer:coarse){body{-webkit-touch-callout:none;-webkit-user-select:none;user-select:none}input,textarea,.texte,.resume{-webkit-touch-callout:default;-webkit-user-select:text;user-select:text}}
 img,a{-webkit-user-drag:none}.menu>*{min-height:56px}.menu .danger{color:var(--err)}
+.deux{display:grid;grid-template-columns:1fr 1fr;gap:10px}
