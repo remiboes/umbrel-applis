@@ -1,7 +1,7 @@
 """Infos et images : TMDB pour les films, Google Books et Open Library pour les livres."""
 import html, json, math, os, re, threading, time
 import urllib.error, urllib.request
-from concurrent.futures import FIRST_COMPLETED, ThreadPoolExecutor, wait
+from concurrent.futures import ThreadPoolExecutor
 from urllib.parse import quote, urlencode
 
 from base import DATA, Erreur, simple
@@ -189,7 +189,7 @@ def _ol(d):
 def _livres_google(cle, q, **plus):
     if not cle:
         return []
-    return [_google(v) for v in lire(f"{GB}/volumes?{urlencode({'q': q, 'maxResults': 20, 'printType': 'books', 'country': 'FR', 'key': cle, **plus})}").get("items", [])]
+    return [{**_google(v), "avis": (v.get("volumeInfo") or {}).get("ratingsCount") or 0} for v in lire(f"{GB}/volumes?{urlencode({'q': q, 'maxResults': 20, 'printType': 'books', 'country': 'FR', 'key': cle, **plus})}").get("items", [])]
 
 
 def _livres_ol(q):
@@ -198,31 +198,22 @@ def _livres_ol(q):
 
 
 def livres(cle, q):
-    taches = [pool.submit(_livres_google, cle, q, langRestrict="fr"), pool.submit(_livres_ol, q)]
-    # Open Library met souvent plusieurs secondes : passé ce délai, on se contente de ce qu'on a. Sa réponse, gardée en mémoire, servira ensuite.
-    attente, debut = set(taches), time.monotonic()
-    while attente:
-        faits, attente = wait(attente, timeout=max(0, 1.5 - (time.monotonic() - debut)) or .1, return_when=FIRST_COMPLETED)
-        if time.monotonic() - debut >= 1.5 and any(t.done() and not t.exception() and t.result() for t in taches):
-            break
-    trouves, pannes = [], 0
-    for t in taches:
-        if not t.done():
-            continue
-        try:
-            trouves += t.result()
-        except Indisponible:
-            pannes += 1
-    if not trouves and pannes:
-        raise Indisponible("livres")
-    vus, garde = {}, []
+    """Google Books suffit quand il répond. Open Library, plus lent, ne sert que de secours : pas de clé, quota dépassé, panne ou aucun résultat."""
+    trouves = []
+    try:
+        trouves = _livres_google(cle, q, langRestrict="fr")
+        if cle and len(trouves) < 3:  # livre pas traduit
+            trouves += _livres_google(cle, q)
+    except Indisponible:
+        pass
+    if not trouves:
+        trouves = _livres_ol(q)
+    vus, garde = set(), []
     for l in trouves:
         k = (simple(l["titre"].partition(" : ")[0]), simple(l["createur"].partition(",")[0]))
         if l["titre"] and k not in vus:
-            vus[k] = l
+            vus.add(k)
             garde.append(l)
-        elif k in vus:  # même livre dans les deux catalogues : on garde le nombre d'éditions
-            vus[k]["editions"] = max(vus[k].get("editions", 0), l.get("editions", 0))
     return garde[:20]
 
 
@@ -245,11 +236,12 @@ def classer(groupes, q):
             texte = 2.5
         else:
             texte = 0
-        connu = math.log10(1 + r.get("votes", 0)) * .7 if r["type"] != "livre" else math.log10(1 + r.get("editions", 0)) * 1.2
+        connu = math.log10(1 + r.get("votes", 0)) * .7 if r["type"] != "livre" else \
+            max(1.5 if r["source"] == "google" else 0, math.log10(1 + max(r.get("editions", 0), r.get("avis", 0))) * 1.2)
         return texte + min(connu, 3) + 1 - rang / 20
     notes = [(note(r, i), -i, r) for g in groupes for i, r in enumerate(g)]
     notes.sort(key=lambda x: x[:2], reverse=True)
-    return [{**{k: v for k, v in r.items() if k not in ("votes", "editions", "vo")}, "score": round(n, 2)} for n, _, r in notes]
+    return [{**{k: v for k, v in r.items() if k not in ("votes", "editions", "avis", "vo")}, "score": round(n, 2)} for n, _, r in notes]
 
 
 def isbn(cle, code):
