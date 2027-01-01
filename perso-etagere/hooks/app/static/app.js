@@ -13,7 +13,7 @@ const ICONES = {
   share: '<circle cx="9" cy="8" r="3.5"/><path d="M2.5 19.5c.7-3.5 3.2-5.5 6.5-5.5s5.8 2 6.5 5.5M18 7v6M15 10h6"/>', more: '<path d="M5 12h.01M12 12h.01M19 12h.01"/>',
 };
 ICONES.tele = '<rect x="3.5" y="7" width="17" height="12" rx="2"/><path d="M8 3l4 4 4-4"/>';
-ICONES.moins = '<path d="M5 12h14"/>'; ICONES.filtre = '<path d="M4 7h16M7 12h10M10 17h4"/>'; ICONES.biblio = '<path d="M5 4v16M9.5 4v16M14 4.6l4.8 15"/><path d="M3 20h18"/>';
+ICONES.filtre = '<path d="M4 7h16M7 12h10M10 17h4"/>'; ICONES.biblio = '<path d="M5 4v16M9.5 4v16M14 4.6l4.8 15"/><path d="M3 20h18"/>';
 const ic = n => `<svg class="i" viewBox="0 0 24 24" aria-hidden="true">${ICONES[n]}</svg>`;
 const COULEURS = ['#c93a12', '#2743c9', '#0f6e56', '#8a2a6b', '#8a5a00', '#3d4250'];
 const jourIso = (d = new Date()) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
@@ -481,13 +481,33 @@ function avancee() {
   if (!i && r.source !== 'manuel') return '<p class="sub">Un instant...</p>';
   if (r.type !== 'serie') return champPos({ type: r.type, pages: i?.pages, duree: i?.duree }, aj.progres, 'aj-pos');
   const dispo = (i?.saisons || []).filter(([s]) => sortis(i, s).length); if (!dispo.length) return '';
-  const n = vu ? sortis(i, vu[0]).length : 0, aussi = aj.amis.filter(a => aj.avec.has(a.id)).map(a => a.nom), bouton = (sens, l, non) => `<button class="rond gros" data-a="aj-pas" data-v="${sens}" aria-label="${l}" ${non ? 'disabled' : ''}>${ic(sens > 0 ? 'plus' : 'moins')}</button>`;
-  return `${dispo.length > 1 ? `<div class="puces">${dispo.map(([s]) => `<button class="bt petit" data-a="aj-saison" data-v="${s}" aria-pressed="${vu?.[0] === s}">Saison ${s}</button>`).join('')}</div>` : ''}
-    <div class="ou-ep"><div class="entre">${bouton(-1, 'Épisode précédent', !vu)}${vu ? `<label><span>Épisode</span><input id="aj-ep" type="number" inputmode="numeric" min="1" max="${n}" value="${vu[1]}" aria-label="Numéro du dernier épisode vu"><span>sur ${n}</span></label>` : '<b>Pas encore commencé</b>'}${bouton(1, 'Épisode suivant', vu && vu[0] === dispo.at(-1)[0] && vu[1] >= n)}</div>
-      ${vu && n > 1 ? `<input type="range" id="aj-glisse" min="1" max="${n}" value="${vu[1]}" aria-label="Dernier épisode vu" style="--p:${100 * (vu[1] - 1) / (n - 1)}%">` : ''}</div>
-    ${vu && (vu[1] > 1 || vu[0] !== dispo[0][0]) ? `<p class="sub">Tout ce qui précède sera coché${aussi.length ? ', pour toi et ' + E(noms(aussi)) : ''}.</p>` : aussi.length && vu ? `<p class="sub">Coché aussi pour ${E(noms(aussi))}.</p>` : ''}`;
+  const aussi = aj.amis.filter(a => aj.avec.has(a.id)).map(a => a.nom), pour = aussi.length ? `, pour toi et ${E(noms(aussi))}` : '';
+  return `<div class="roues" id="roues" data-garde></div><p class="sub">${!vu ? 'Tu commenceras au premier épisode.' : vu[1] > 1 || vu[0] !== dispo[0][0] ? `Tout ce qui précède sera coché${pour}.` : `Cet épisode sera coché${pour}.`}</p>`;
 }
-function dernierVu(s, e) { aj.vu = s ? [s, Math.max(1, Math.min(e, sortis(aj.infos, s).length))] : null; aj.vuTouche = true; feuilleClasser(); $('.puces [data-a=aj-saison][aria-pressed=true]', feuille)?.scrollIntoView({ block: 'nearest', inline: 'center' }); }
+/** La roulette : deux colonnes qui défilent, le choix est la ligne du milieu. */
+const CRAN = 54;
+function roue(nom, choix, k, change) {
+  const r = document.createElement('div'); r.className = 'roue'; r.tabIndex = 0; r.setAttribute('role', 'group'); r.setAttribute('aria-label', nom);
+  r.innerHTML = choix.map((l, n) => `<button type="button" tabindex="-1" ${n === k ? 'aria-current="true"' : ''}>${l}</button>`).join('');
+  let ici = k;
+  r.addEventListener('scroll', () => {
+    const n = Math.max(0, Math.min(choix.length - 1, Math.round(r.scrollTop / CRAN))); if (n === ici || !r.isConnected) return;
+    r.children[ici].removeAttribute('aria-current'); r.children[ici = n].setAttribute('aria-current', 'true'); change(n);
+  }, { passive: true });
+  r.onclick = e => { const n = [...r.children].indexOf(e.target); if (n >= 0) r.scrollTo({ top: n * CRAN, behavior: 'smooth' }); };
+  r.onkeydown = e => { const d = { ArrowDown: 1, ArrowUp: -1 }[e.key]; if (d) { e.preventDefault(); r.scrollTo({ top: (ici + d) * CRAN }); } };
+  r.placer = () => { r.scrollTop = k * CRAN; };
+  return r;
+}
+let attenteRoue;
+function remplirRoues() {
+  const z = $('#roues', feuille); if (!z || z.childNodes.length) return;
+  const i = aj.infos, ss = i.saisons.map(x => x[0]).filter(s => sortis(i, s).length);
+  const note = vu => { aj.vu = vu; aj.vuTouche = true; clearTimeout(attenteRoue); attenteRoue = setTimeout(() => { if (feuille.open && $('#roues', feuille) === z) feuilleClasser(); }, 150); };
+  const episodes = () => { const r = aj.vu ? roue('Épisode', sortis(i, aj.vu[0]).map(([, e]) => `Épisode ${e}`), aj.vu[1] - 1, n => note([aj.vu[0], n + 1])) : document.createElement('div'); z.children[1]?.remove(); z.append(r); r.placer?.(); };
+  const r = roue('Saison', ['Pas commencé', ...ss.map(s => `Saison ${s}`)], aj.vu ? ss.indexOf(aj.vu[0]) + 1 : 0, n => { note(n ? [ss[n - 1], 1] : null); episodes(); });
+  z.append(r); r.placer(); episodes();
+}
 /** Coche tout jusqu'au dernier épisode vu, et décoche ce qui vient après. */
 async function enregistrerEpisodes(id) {
   if (!aj.vuTouche) return null;
@@ -507,6 +527,7 @@ function feuilleClasser() {
   ${aj.amis.length ? `<div class="pile" style="gap:12px"><b>Avec qui ?</b><div class="gens">${aj.amis.map(a => `<button data-a="aj-ami" data-id="${a.id}" aria-pressed="${aj.avec.has(a.id)}">${avatar(a)}${E(a.nom)}</button>`).join('')}</div>${avec.length ? `<p class="sub">Rangé aussi dans les ${chez} de ${noms(avec)}.</p>` : ''}</div>` : ''}
   <div class="pile" style="gap:8px"><b>Dans une liste</b><div class="puces libre">${aj.listes.map(l => `<button class="bt petit bord" data-a="aj-liste" data-id="${l.id}" aria-pressed="${aj.choisies.has(l.id)}">${aj.choisies.has(l.id) ? ic('check') : ''}${E(l.nom)}</button>`).join('')}<button class="bt petit bord" data-a="nouvelle-liste">${ic('plus')}Nouvelle liste</button></div></div>
   <button class="bt fort" data-a="aj-valider" ${aj.statut || aj.choisies.size || aj.dedans.size ? '' : 'disabled'}>${avant ? 'Enregistrer' : avec.length > 1 ? `Ajouter pour nous ${avec.length + 1}` : avec.length ? `Ajouter pour ${avec[0]} et moi` : 'Ajouter'}</button></div>`, true);
+  remplirRoues();
 }
 async function validerClassement() {
   let { statut } = aj; const { r, avant, note, jour, listes, dedans, choisies, amis, avec } = aj, id = await identifiant(r);
@@ -741,14 +762,6 @@ const ACTIONS = {
   'retour-liste': b => niveau > 0 ? history.back() : aller(b.dataset.v, true),
   classer: () => classer(dernierEtat),
   'aj-statut': b => { aj.statut = aj.statut === b.dataset.v && !aj.avant ? null : b.dataset.v; if (!aj.touche) cocherAmis(); feuilleClasser(); if (aj.statut === 'encours') return chargerAvancee(); },
-  'aj-saison': b => dernierVu(+b.dataset.v, 1),
-  'aj-pas': b => { // passe d'une saison à l'autre au bout ; avant le premier épisode, « pas commencé »
-    const pas = +b.dataset.v, ss = aj.infos.saisons.map(x => x[0]).filter(s => sortis(aj.infos, s).length), k = aj.vu ? ss.indexOf(aj.vu[0]) : -1, e = aj.vu ? aj.vu[1] + pas : 0;
-    if (!aj.vu) return dernierVu(ss[0], 1);
-    if (e < 1) return k > 0 ? dernierVu(ss[k - 1], Infinity) : dernierVu(null);
-    if (e > sortis(aj.infos, aj.vu[0]).length) return dernierVu(ss[k + 1], 1);
-    dernierVu(aj.vu[0], e);
-  },
   'aj-ami': b => { const a = +b.dataset.id; aj.touche = true; aj.avec.has(a) ? aj.avec.delete(a) : aj.avec.add(a); aj.statut ||= 'envie'; feuilleClasser(); },
   'aj-jour': b => { aj.jour = b.dataset.v || null; feuilleClasser(); },
   'aj-liste': b => { const l = +b.dataset.id; aj.choisies.has(l) ? aj.choisies.delete(l) : aj.choisies.add(l); feuilleClasser(); },
@@ -859,13 +872,11 @@ document.addEventListener('input', e => {
   if (t.id === 'note') { $('.etoiles .pts').style.setProperty('--n', t.value); $('#ntxt').textContent = +t.value ? t.value.replace('.', ',') : ''; }
   if (t.id === 'aj-note') { aj.note = +t.value; $('.etoiles .pts', feuille).style.setProperty('--n', t.value); $('#aj-ntxt').textContent = aj.note ? t.value.replace('.', ',') : ''; }
   if ((t.id === 'progres' || t.id === 'aj-pos') && t.type === 'range') { const r = t.id === 'progres' ? dernierEtat : aj.r, i = (t.id === 'progres' ? dernierEtat : aj).infos || {}; $(`#${t.id}-t`).textContent = posTexte({ type: r.type, pages: i.pages, duree: i.duree }, +t.value); }
-  if (t.id === 'aj-glisse') { $('#aj-ep').value = t.value; t.style.setProperty('--p', `${100 * (t.value - 1) / (t.max - 1)}%`); }
   if (t.id === 'aj-pos' && t.validity.valid) aj.progres = 100 * t.value / t.dataset.max;
 });
 document.addEventListener('change', async e => {
   const t = e.target;
   if (t.id === 'note') tenter(async () => { await suivre(dernierEtat.id, { note: +t.value || null }); });
-  if (t.id === 'aj-ep' || t.id === 'aj-glisse') dernierVu(aj.vu[0], Math.round(+t.value) || 1);
   if (t.id === 'progres' && t.validity.valid) tenter(async () => { const p = 100 * t.value / t.dataset.max; await suivre(dernierEtat.id, { progres: p }); if (p === 100) { await classer(dernierEtat); aj.statut = 'fini'; feuilleClasser(); } });
   if (t.id === 'aj-date' && t.value && t.checkValidity()) { aj.jour = t.value; feuilleClasser(); }
   if (t.id === 'autre-jour' && t.value && t.checkValidity()) tenter(() => noterJour(t.value));
