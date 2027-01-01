@@ -92,7 +92,7 @@ const rangAmis = (amis, actif, action, avant = '') => `<div class="gens">${avant
 const demandes = ds => ds.map(d => `<div class="tuile">${avatar(d)}<span class="plein"><strong>${E(d.nom)} veut être ton ami</strong><br><span class="sub" style="overflow-wrap:anywhere">${E(d.email)}</span></span><button class="rond" data-a="refuser-ami" data-id="${d.id}" aria-label="Refuser">${ic('x')}</button><button class="rond actif" data-a="accepter-ami" data-id="${d.id}" aria-label="Accepter">${ic('check')}</button></div>`).join('');
 const boutonsNoms = ns => `<div class="puces libre">${ns.map(n => `<button class="bt petit bord" data-a="nom">${E(n)}</button>`).join('')}</div>`;
 const lienFiche = o => `#/fiche/${o.id}`;
-const cartes = (os, types) => os.map(o => `<a class="carte" href="${lienFiche(o)}">${couv(o)}<strong>${E(o.titre)}</strong>${o.note ? pts(o.note) : o.type === 'serie' && o.statut === 'encours' && o.suivi?.total ? `<span class="sub">${ouEnEst(o)}</span>` : types ? `<span class="sub">${TYPES[o.type].nom}</span>` : ''}</a>`).join('');
+const cartes = (os, types, auteurs) => os.map(o => `<a class="carte" href="${lienFiche(o)}">${couv(o)}<strong>${E(o.titre)}</strong>${auteurs ? `<span class="sub">${E(o.createur.split(',')[0] || 'Auteur inconnu')}</span>` : o.note ? pts(o.note) : o.type === 'serie' && o.statut === 'encours' && o.suivi?.total ? `<span class="sub">${ouEnEst(o)}</span>` : types ? `<span class="sub">${TYPES[o.type].nom}</span>` : ''}</a>`).join('');
 const titre = (t, droite = '') => `<div class="entre"><h1>${t}</h1>${droite}</div>`;
 const lienTitre = (t, h) => `<div class="entre"><h2>${t}</h2><a class="lien" href="#/${h}">Tout voir</a></div>`;
 const vide = (t, p, action = '') => `<div class="vide"><h2>${t}</h2><p>${p}</p>${action}</div>`;
@@ -123,7 +123,9 @@ const barre = n => `<span class="barre" role="img" aria-label="${n} %"><i style=
 const ouEnEst = o => o.type === 'serie' && o.suivi?.total ? o.suivi.suite ? episode(o.suivi.suite) : 'À jour' : o.type === 'livre' ? o.pages && o.progres ? `Encore ${Math.round(o.pages * (100 - o.progres) / 100)} pages environ` : E(o.createur) : 'À finir';
 const reprise = o => `<div class="tuile"><a class="ligne plein" href="${lienFiche(o)}">${couv(o, 'c52')}<span class="plein pile" style="gap:8px"><span><strong>${E(o.titre)}</strong><br><span class="sub">${ouEnEst(o)}</span></span>${o.type === 'livre' ? barre(o.progres) : o.suivi?.total ? barre(Math.round(100 * o.suivi.vus / o.suivi.total)) : ''}</span></a>${o.type === 'livre' ? '' : `<button class="bt petit clair2" data-a="${o.suivi?.suite ? 'episode-suivant' : 'terminer'}" data-id="${o.id}" aria-label="${o.suivi?.suite ? episode(o.suivi.suite) + ' vu' : 'Terminé'} : ${E(o.titre)}">${ic('check')}Vu</button>`}</div>`;
 const VERBES = { tout: ['Envies', 'En cours', 'Terminés'], film: ['À voir', 'En cours', 'Vus'], serie: ['À voir', 'En cours', 'Vues'], livre: ['À lire', 'En cours', 'Lus'] };
-const TRIS = { ajout: 'Récents', note: 'Mieux notés', titre: 'De A à Z', annee: 'Année' };
+const TRIS = { ajout: 'Récents', note: 'Mieux notés', titre: 'De A à Z', auteur: 'Auteur', annee: 'Année' };
+/** Nom de famille du premier auteur ou réalisateur. */
+const famille = o => { const n = net(o.createur.split(',')[0]).split(' '); return `${n.at(-1)} ${n.join(' ')}`.trim(); };
 async function collection(arg = '') {
   const [b, am] = await Promise.all([maBiblio(true), api('amis')]), [t, s] = arg.split('-'), type = TYPES[t] ? t : 'tout', st = ['envie', 'encours', 'fini'].includes(s) ? s : '';
   if (ecran.rayon !== 'collection') Object.assign(ecran, { rayon: 'collection', ami: 0, favoris: false, filtre: '' });
@@ -505,7 +507,8 @@ function trouver(b, q) {
 }
 function remplirRayon(b, tous, type) {
   const g = $('#grille'); if (!g) return; const neuf = !g.childNodes.length;
-  const tris = { ajout: (x, y) => (y.jour || '').localeCompare(x.jour || '') || y.ajoute - x.ajoute, note: (x, y) => (y.note || 0) - (x.note || 0), titre: (x, y) => x.titre.localeCompare(y.titre, 'fr'), annee: (x, y) => (y.annee || 0) - (x.annee || 0) };
+  const tris = { ajout: (x, y) => (y.jour || '').localeCompare(x.jour || '') || y.ajoute - x.ajoute, note: (x, y) => (y.note || 0) - (x.note || 0), titre: (x, y) => x.titre.localeCompare(y.titre, 'fr'), annee: (x, y) => (y.annee || 0) - (x.annee || 0),
+    auteur: (x, y) => !x.createur - !y.createur || famille(x).localeCompare(famille(y), 'fr') || (x.annee || 0) - (y.annee || 0) };
   const dessiner = () => {
     const q = ecran.filtre.trim(); $('#filtres').hidden = !!net(q);
     if (net(q)) {
@@ -514,7 +517,7 @@ function remplirRayon(b, tous, type) {
       return;
     }
     const rs = tous.filter(o => (!ecran.favoris || o.favori) && (!ecran.ami || o.avec.includes(ecran.ami))).sort(tris[ecran.tri]);
-    g.className = rs.length ? 'grille' : ''; poser(g, rs.length ? cartes(rs, type === 'tout') : vide('Aucun titre ici', ecran.favoris ? 'Touche le cœur sur une fiche pour l’ajouter aux favoris.' : 'Enlève un filtre, ou ajoute un titre.', `<a class="bt" href="#/rechercher">${ic('plus')}Ajouter un titre</a>`));
+    g.className = rs.length ? 'grille' : ''; poser(g, rs.length ? cartes(rs, type === 'tout', ecran.tri === 'auteur') : vide('Aucun titre ici', ecran.favoris ? 'Touche le cœur sur une fiche pour l’ajouter aux favoris.' : 'Enlève un filtre, ou ajoute un titre.', `<a class="bt" href="#/rechercher">${ic('plus')}Ajouter un titre</a>`));
   };
   $('#filtre').oninput = e => { ecran.filtre = e.target.value; dessiner(); }; ecran.dessiner = dessiner; dessiner(); if (neuf) scrollTo(0, positions[location.hash] || 0);
 }
@@ -530,7 +533,7 @@ const ACTIONS = {
   fermer, recharger: () => location.reload(),
   retour: () => niveau > 0 ? history.back() : aller('/', true),
   type: b => { ecran.type = b.dataset.v; $$('[data-a=type]').forEach(x => x.setAttribute('aria-pressed', x === b)); chercher(); },
-  trier: () => ouvrir(`${tete('Trier')}<div class="rangs">${Object.entries(TRIS).map(([k, l]) => `<button data-a="tri" data-v="${k}"><strong class="plein">${l}</strong>${ecran.tri === k ? ic('check') : ''}</button>`).join('')}</div>`),
+  trier: () => ouvrir(`${tete('Trier')}<div class="rangs">${Object.entries(TRIS).map(([k, l]) => `<button data-a="tri" data-v="${k}"><strong class="plein">${k === 'auteur' ? 'Auteur ou réalisateur' : l}</strong>${ecran.tri === k ? ic('check') : ''}</button>`).join('')}</div>`),
   tri: b => { ecran.tri = b.dataset.v; fermer(); $('#tri').innerHTML = ic('tri') + TRIS[ecran.tri]; ecran.dessiner(); },
   favoris: b => { ecran.favoris = !ecran.favoris; b.setAttribute('aria-pressed', ecran.favoris); ecran.dessiner(); },
   'chercher-ailleurs': () => { ecran.q = ecran.filtre.trim(); ecran.type = 'tout'; aller('/rechercher'); },
