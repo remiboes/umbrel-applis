@@ -1,0 +1,7 @@
+<resources>
+  <color name="encre">#17181c</color>
+  <style name="Theme" parent="@android:style/Theme.DeviceDefault.DayNight">
+    <item name="android:windowActionBar">false</item>
+    <item name="android:windowNoTitle">true</item>
+  </style>
+</resources>

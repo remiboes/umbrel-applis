@@ -16,10 +16,10 @@ COULEURS = ("#c93a12", "#2743c9", "#0f6e56", "#8a2a6b", "#8a5a00", "#3d4250")
 STATUTS = ("envie", "encours", "fini")
 TYPES = {".html": "text/html; charset=utf-8", ".css": "text/css; charset=utf-8", ".js": "text/javascript; charset=utf-8",
          ".png": "image/png", ".svg": "image/svg+xml", ".woff2": "font/woff2", ".wasm": "application/wasm",
-         ".webmanifest": "application/manifest+json", ".json": "application/json"}
+         ".webmanifest": "application/manifest+json", ".json": "application/json", ".apk": "application/vnd.android.package-archive"}
 
 essais_ip, essais_compte = Limite(30, 900), Limite(8, 900)
-mails_adresse, mails_ip, mails_total = Limite(3, 3600), Limite(10, 3600), Limite(200, JOUR)
+mails_adresse, mails_ip, mails_total = Limite(3, 3600), Limite(10, 3600), Limite(90, JOUR)  # sous la limite des offres gratuites
 essais_code, recherches = Limite(10, 900), Limite(120, 60)
 ROUTES = []
 

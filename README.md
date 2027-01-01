@@ -13,6 +13,8 @@ L'adresse se termine par `:8443/films/`. Pour fermer l'accès : `tailscale funne
 
 Pour publier une mise à jour : modifier le code dans `perso-films/hooks/app/` (umbrelOS recopie `hooks/` à chaque mise à jour), puis augmenter `version` dans `umbrel-app.yml`.
 
+Appli Android d'Étagère : code dans `perso-etagere/android/`, construite avec `construire.sh`. La clé de signature n'est pas dans ce dépôt ; sans elle, une nouvelle version ne peut pas remplacer l'ancienne.
+
 Ce produit utilise l'API TMDB mais n'est ni approuvé ni certifié par TMDB. Lecteur de codes-barres : zxing-wasm (MIT).
 
 Polices Big Shoulders Display, Instrument Sans et Schibsted Grotesk : SIL Open Font License 1.1.

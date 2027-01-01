@@ -5,7 +5,7 @@ self.addEventListener('install', e => e.waitUntil(caches.open(V).then(c => c.add
 self.addEventListener('activate', e => e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k.startsWith('etagere') && ![V, IMG, DATA].includes(k)).map(k => caches.delete(k)))).then(() => self.clients.claim())));
 self.addEventListener('fetch', e => {
   const u = new URL(e.request.url);
-  if (e.request.method !== 'GET' || u.origin !== location.origin || u.pathname === '/api/exporter' || u.pathname === '/api/recherche') return;
+  if (e.request.method !== 'GET' || u.origin !== location.origin || u.pathname === '/api/exporter' || u.pathname === '/api/recherche' || u.pathname === '/etagere.apk') return;
   const api = u.pathname.startsWith('/api/'), img = u.pathname.startsWith('/img/');
   e.respondWith((async () => {
     const c = await caches.open(img ? IMG : api ? DATA : V), cle = e.request.mode === 'navigate' ? '/' : e.request;

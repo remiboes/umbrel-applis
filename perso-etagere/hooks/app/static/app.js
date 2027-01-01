@@ -162,7 +162,7 @@ const PAGES = {
     return `<div class="ligne">${avatar(moi)}<div class="plein"><h1>${E(moi.nom)}</h1><p class="sub" style="overflow-wrap:anywhere">${E(moi.email)}</p></div></div>
     <div class="deux">${[['Films vus', b.filter(RAYONS.vus[1]).length], ['Livres lus', b.filter(RAYONS.lus[1]).length], [`Films en ${an}`, cette('film')], [`Livres en ${an}`, cette('livre')]].map(([l, n]) => `<div class="compteur"><strong>${n}</strong>${l}</div>`).join('')}</div>
     ${notes.length ? `<p class="sub">Ta note moyenne pour les films : <b>${(notes.reduce((t, o) => t + o.note, 0) / notes.length).toFixed(1).replace('.', ',')} sur 5</b></p>` : ''}
-    <div class="rangs">${moi.admin ? '<a href="#/reglages"><strong class="plein">Réglages de l’appli</strong></a>' : ''}<button data-a="compte"><strong class="plein">Prénom et mot de passe</strong></button><button data-a="importer"><strong class="plein">Importer depuis Films vus</strong></button><a href="/api/exporter" download><strong class="plein">Télécharger mes données</strong></a><button data-a="credits"><strong class="plein">À propos</strong></button>${moi.admin ? '' : '<button data-a="supprimer-compte" class="danger"><strong class="plein" style="color:var(--err)">Supprimer mon compte</strong></button>'}</div>
+    <div class="rangs">${/Android/.test(navigator.userAgent) && !window.EtagereAndroid ? '<a href="/etagere.apk" download><strong class="plein">Installer l’appli Android</strong></a>' : ''}${moi.admin ? '<a href="#/reglages"><strong class="plein">Réglages de l’appli</strong></a>' : ''}<button data-a="compte"><strong class="plein">Prénom et mot de passe</strong></button><button data-a="importer"><strong class="plein">Importer depuis Films vus</strong></button><a href="/api/exporter" download><strong class="plein">Télécharger mes données</strong></a><button data-a="credits"><strong class="plein">À propos</strong></button>${moi.admin ? '' : '<button data-a="supprimer-compte" class="danger"><strong class="plein" style="color:var(--err)">Supprimer mon compte</strong></button>'}</div>
     <button class="bt" data-a="sortir">Me déconnecter</button><input type="file" id="fichier" accept=".json,application/json" hidden>`;
   },
 
@@ -354,10 +354,11 @@ const ACTIONS = {
   'fin-liste-oui': async () => { await api('listes/' + dernierEtat.id, 'DELETE'); fermer(); aller('/listes', true); },
   async inviter() {
     const r = await api(`listes/${dernierEtat.id}/lien`, 'POST', {}), lien = `${r.adresse || location.origin}/#/rejoindre/${r.jeton}`;
-    ouvrir(`${tete('Inviter')}<div class="pile"><p>Envoie ce lien à la personne de ton choix. Toute personne qui a le lien peut rejoindre la liste pendant 14 jours.</p><input readonly aria-label="Lien d'invitation" value="${E(lien)}" style="font:inherit;min-height:52px;border-radius:14px;border:1px solid var(--trait);background:var(--doux);color:inherit;padding:0 16px;width:100%"><button class="bt fort" data-a="partager">${navigator.share ? 'Partager le lien' : 'Copier le lien'}</button></div>`);
+    ouvrir(`${tete('Inviter')}<div class="pile"><p>Envoie ce lien à la personne de ton choix. Toute personne qui a le lien peut rejoindre la liste pendant 14 jours.</p><input readonly aria-label="Lien d'invitation" value="${E(lien)}" style="font:inherit;min-height:52px;border-radius:14px;border:1px solid var(--trait);background:var(--doux);color:inherit;padding:0 16px;width:100%"><button class="bt fort" data-a="partager">${navigator.share || window.EtagereAndroid ? 'Partager le lien' : 'Copier le lien'}</button></div>`);
   },
   async partager() {
     const i = $('input', feuille);
+    if (window.EtagereAndroid) return EtagereAndroid.partager(`Rejoins ma liste « ${dernierEtat.nom} » sur Étagère : ${i.value}`);
     if (navigator.share) return navigator.share({ title: dernierEtat.nom, text: `Rejoins ma liste « ${dernierEtat.nom} » sur Étagère`, url: i.value }).catch(() => {});
     i.select(); try { await navigator.clipboard.writeText(i.value); } catch { document.execCommand('copy'); } dire('Lien copié');
   },
