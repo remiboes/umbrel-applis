@@ -1,0 +1,23 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<title>Films vus</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex">
+<meta name="theme-color" content="#3a0713">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="style.css">
+</head>
+<body class="connexion">
+<form id="connexion" method="post" action="login">
+  <h1>Films vus</h1>
+  <p>Entre le mot de passe de l'appli pour voir ta liste.</p>
+  <input type="text" name="username" value="films" autocomplete="username" hidden>
+  <label>Mot de passe<input id="motdepasse" type="password" autocomplete="current-password" required autofocus></label>
+  <p id="erreur" role="alert" hidden></p>
+  <button class="primary" type="submit">Se connecter</button>
+</form>
+<script src="login.js"></script>
+</body>
+</html>

@@ -40,7 +40,7 @@ main h2 small{font:400 15px "Instrument Sans",system-ui,sans-serif;color:var(--d
 footer{background:var(--encre);padding-top:22px;padding-bottom:calc(22px + env(safe-area-inset-bottom,0px));display:flex;flex-wrap:wrap;gap:12px 24px;align-items:center;justify-content:space-between;color:var(--doux);font-size:15px}
 footer p{margin:0}
 nav{display:flex;flex-wrap:wrap;gap:8px}
-nav a,nav label{background:none;text-decoration:none;display:inline-flex;align-items:center;position:relative}
+nav a,nav label,nav button{background:none;text-decoration:none;display:inline-flex;align-items:center;position:relative}
 nav input{position:absolute;inset:0;opacity:0;width:100%;cursor:pointer}
 dialog{width:min(520px,100%);max-width:100%;max-height:100dvh;margin:auto;padding:0;border:0;border-radius:10px;background:var(--ecran);color:var(--encre);color-scheme:light;overscroll-behavior:contain}
 dialog::backdrop{background:#160207cc}
@@ -75,3 +75,7 @@ fieldset input:checked+span{background:#0b7a6a;border-color:#0b7a6a;color:#fff}
   #bilan{flex-basis:100%}
 }
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
+.connexion{justify-content:center;align-items:center;padding:24px 16px}
+.connexion form{width:min(400px,100%);background:var(--ecran);color:var(--encre);color-scheme:light;border-radius:10px}
+.connexion form h1{font-size:40px}.connexion form p{margin:0}
+.connexion :focus-visible{outline-color:#0b7a6a}

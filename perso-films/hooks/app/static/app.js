@@ -15,10 +15,10 @@ async function appel(chemin, methode = 'GET', corps) {
   try {
     r = await fetch('api/' + chemin, { method: methode, redirect: 'manual', ...(corps !== undefined && { headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(corps) }) });
   } catch { throw new Error('Serveur injoignable. Vérifie ta connexion.'); }
-  if (r.type === 'opaqueredirect' || r.status === 401) throw new Error('Ta session Umbrel a expiré. Recharge la page pour te reconnecter.');
+  if (r.type === 'opaqueredirect' || r.status === 401) throw new Error('Ta session a expiré. Recharge la page pour te reconnecter.');
   const d = await r.json().catch(() => null);
   if (!r.ok || d === null) throw new Error(d?.erreur || 'Le serveur a répondu par une erreur.');
-  return { d, horsLigne: r.headers.has('X-Hors-Ligne') };
+  return { d, horsLigne: r.headers.has('X-Hors-Ligne'), publique: r.headers.get('X-Acces') === 'public' };
 }
 const serveur = {
   lister: () => appel('films'),
@@ -49,8 +49,9 @@ function etat(msg) { $('etat').hidden = !msg; $('etat').textContent = msg || '';
 
 async function charger() {
   try {
-    const { d, horsLigne } = await api.lister();
+    const { d, horsLigne, publique } = await api.lister();
     films = d;
+    $('deconnexion').hidden = !publique || horsLigne;
     etat(horsLigne ? 'Hors connexion : tu peux consulter ta liste, pas la modifier.' : '');
     afficher();
   } catch (e) { etat(e.message); }
@@ -194,6 +195,15 @@ $('restaurer').addEventListener('change', async ev => {
     await charger();
     toast(`${r.ajoutes} ajouté(s), ${r.ignores} déjà présent(s)`);
   } catch (e) { toast(e.message); }
+});
+$('deconnexion').addEventListener('click', async () => {
+  try {
+    const r = await fetch('logout', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' });
+    if (!r.ok) throw 0;
+    // Efface aussi la copie hors connexion de ta liste.
+    if (window.caches) for (const k of await caches.keys()) if (k.startsWith('films-vus-')) await caches.delete(k);
+    location.reload();
+  } catch { toast('Déconnexion impossible. Vérifie ta connexion.'); }
 });
 document.addEventListener('visibilitychange', () => { if (!document.hidden && !$('fiche').open && !DEMO) charger(); });
 

@@ -13,7 +13,12 @@ services:
     environment:
       DATA_DIR: /data
       PORT: "8080"
+      PUBLIC_PORT: "8081"
+      APP_PASSWORD: ${APP_PASSWORD}
       PYTHONDONTWRITEBYTECODE: "1"
+    ports:
+      # Accès protégé par mot de passe, pour Tailscale Funnel. Joignable seulement depuis l'Umbrel.
+      - "127.0.0.1:4874:8081"
     volumes:
       # Le code est dans hooks/ car umbrelOS recopie ce dossier à chaque mise à jour.
       - ${APP_DATA_DIR}/hooks/app:/app:ro

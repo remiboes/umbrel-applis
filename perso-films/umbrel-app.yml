@@ -4,11 +4,15 @@ storage:
   dataRoot: data
 category: media
 name: Films vus
-version: "0.1.0"
+version: "0.2.0"
 tagline: Le carnet des films que tu as regardés
 description: >-
   Note les films que tu as vus, avec la date, ta note et ton avis, depuis ton téléphone ou ton PC. Tout reste sur ton Umbrel.
-releaseNotes: ""
+
+
+  Le mot de passe affiché par Umbrel sert seulement à l'accès depuis Internet, avec Tailscale Funnel.
+releaseNotes: >-
+  Ajoute un accès protégé par mot de passe, pour ouvrir l'appli hors de chez toi avec Tailscale Funnel.
 developer: Perso
 website: https://github.com/remiboes/umbrel-applis
 dependencies: []
@@ -19,5 +23,6 @@ gallery: []
 path: ""
 defaultUsername: ""
 defaultPassword: ""
+deterministicPassword: true
 submitter: Perso
 submission: https://github.com/remiboes/umbrel-applis

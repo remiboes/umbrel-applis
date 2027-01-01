@@ -1,5 +1,5 @@
 // Réseau d'abord ; la dernière copie ne sert que si le serveur est injoignable.
-const CACHE = 'films-vus-1';
+const CACHE = 'films-vus-2';
 const FICHIERS = ['./', 'style.css', 'affiches.js', 'app.js', 'manifest.webmanifest', 'icon.svg', 'icon-192.png', 'fonts/big-shoulders.woff2', 'fonts/big-shoulders-ext.woff2', 'fonts/instrument-sans.woff2', 'api/films'];
 self.addEventListener('install', e => e.waitUntil(caches.open(CACHE).then(c => c.addAll(FICHIERS)).then(() => self.skipWaiting())));
 self.addEventListener('activate', e => e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k.startsWith('films-vus-') && k !== CACHE).map(k => caches.delete(k)))).then(() => self.clients.claim())));

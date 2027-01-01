@@ -1,5 +1,5 @@
 """Films vus : petit serveur web sans dépendance (Python + SQLite)."""
-import csv, io, json, os, re, sqlite3
+import csv, hashlib, hmac, io, json, os, re, secrets, sqlite3, threading, time
 from contextlib import closing
 from datetime import date, datetime, timezone
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -9,6 +9,11 @@ from urllib.parse import urlsplit
 STATIC = Path(__file__).resolve().parent / "static"
 DATA = Path(os.environ.get("DATA_DIR", "data"))
 PORT = int(os.environ.get("PORT", "8080"))
+# Second port, pour l'accès depuis Internet : il exige toujours APP_PASSWORD.
+PUBLIC_PORT = int(os.environ.get("PUBLIC_PORT", "0"))
+PASSWORD = os.environ.get("APP_PASSWORD", "")
+COOKIE = "__Secure-films"
+SESSION = 180 * 24 * 3600
 MAX_BODY = 10 * 1024 * 1024
 FIELDS = ("titre", "annee", "realisateur", "vu_le", "note", "lieu", "avis")
 LIEUX = ("cinema", "maison", "ailleurs")
@@ -95,7 +100,26 @@ def insert(con, film):
         [film[f] for f in FIELDS] + [now]).lastrowid
 
 
+def session_key():
+    """Clé de signature des sessions. Supprimer session.key déconnecte tout le monde."""
+    path = DATA / "session.key"
+    try:
+        with open(os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600), "w") as file:
+            file.write(secrets.token_hex(32))
+    except FileExistsError:
+        pass
+    key = path.read_text().strip()
+    if len(key) < 64:
+        raise SystemExit("session.key est abîmé : supprime ce fichier puis relance l'appli.")
+    return key.encode() + PASSWORD.encode()
+
+
+def sign(expires):
+    return hmac.new(KEY, str(expires).encode(), hashlib.sha256).hexdigest()
+
+
 class Handler(BaseHTTPRequestHandler):
+    public = False
     server_version = "FilmsVus"
     sys_version = ""
     protocol_version = "HTTP/1.1"
@@ -109,15 +133,19 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("Content-Length", str(len(body)))
         self.send_header("Cache-Control", "no-cache")
         self.send_header("X-Content-Type-Options", "nosniff")
+        self.send_header("Referrer-Policy", "no-referrer")
+        # Une requête par connexion : un corps non lu ne peut pas passer pour la suivante.
+        self.send_header("Connection", "close")
         self.send_header("Content-Security-Policy",
-                         "default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'")
+                         "default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; "
+                         "base-uri 'none'; form-action 'self'; frame-ancestors 'none'")
         for key, value in headers.items():
             self.send_header(key.replace("_", "-"), value)
         self.end_headers()
         if self.command != "HEAD":
             self.wfile.write(body)
 
-    def body(self):
+    def body(self, limit=MAX_BODY):
         # Exiger du JSON empêche un autre site d'écrire ici depuis le navigateur.
         if self.headers.get_content_type() != "application/json":
             raise Invalid("Le serveur attend du JSON.")
@@ -125,35 +153,61 @@ class Handler(BaseHTTPRequestHandler):
             size = int(self.headers.get("Content-Length", ""))
         except ValueError:
             raise Invalid("Requête incomplète.") from None
-        if not 0 <= size <= MAX_BODY:
-            raise Invalid("Fichier trop gros (10 Mo maximum).")
+        if not 0 <= size <= limit:
+            raise Invalid("Envoi trop gros (10 Mo maximum).")
         raw = self.rfile.read(size)
-        self.consumed = True
         try:
             return json.loads(raw)
         except ValueError:
             raise Invalid("JSON illisible.") from None
 
     def handle_request(self):
-        self.consumed = self.command in ("GET", "HEAD", "DELETE")
         path = urlsplit(self.path).path
         try:
-            if path.startswith("/api/"):
+            if self.public and path in ("/login", "/logout"):
+                self.session(path)
+            elif self.public and not self.logged_in() and path.startswith("/api/"):
+                self.reply(401, {"erreur": "Connexion nécessaire."})
+            elif self.public and not self.logged_in() and path in ("", "/", "/index.html"):
+                self.reply(401, (STATIC / "login.html").read_bytes(), TYPES[".html"])
+            elif path.startswith("/api/"):
                 self.api(path)
             elif self.command in ("GET", "HEAD"):
                 self.static(path)
             else:
-                self.close_connection = True
                 self.reply(405, {"erreur": "Méthode non autorisée."})
         except Invalid as err:
-            self.close_connection |= not self.consumed
             self.reply(400, {"erreur": str(err)})
         except sqlite3.Error as err:
             self.log_error("Base de données : %s", err)
-            self.close_connection |= not self.consumed
             self.reply(500, {"erreur": "La base de données n'a pas répondu."})
 
     do_GET = do_HEAD = do_POST = do_PUT = do_DELETE = handle_request
+
+    def logged_in(self):
+        for part in self.headers.get("Cookie", "").split(";"):
+            name, _, value = part.strip().partition("=")
+            expires, _, signature = value.partition(".")
+            if (name == COOKIE and re.fullmatch(r"[0-9]{1,12}", expires) and re.fullmatch(r"[0-9a-f]{64}", signature)
+                    and hmac.compare_digest(signature, sign(expires)) and int(expires) > time.time()):
+                return True
+        return False
+
+    def session(self, path):
+        if self.command != "POST":
+            return self.reply(405, {"erreur": "Méthode non autorisée."})
+        data = self.body(4096)
+        # Pas de Path : le cookie reste limité au chemin de l'appli (par exemple /films).
+        flags = "Secure; HttpOnly; SameSite=Lax"
+        if path == "/logout":
+            return self.reply(200, {"ok": True}, Set_Cookie=f"{COOKIE}=; Max-Age=0; {flags}")
+        given = data.get("motdepasse") if isinstance(data, dict) else None
+        if not isinstance(given, str) or not hmac.compare_digest(
+                given.strip().encode(errors="replace"), PASSWORD.encode()):
+            time.sleep(1)
+            return self.reply(401, {"erreur": "Mot de passe incorrect."})
+        expires = int(time.time()) + SESSION
+        self.reply(200, {"ok": True}, Set_Cookie=f"{COOKIE}={expires}.{sign(expires)}; Max-Age={SESSION}; {flags}")
 
     def api(self, path):
         get = self.command in ("GET", "HEAD")
@@ -163,7 +217,7 @@ class Handler(BaseHTTPRequestHandler):
                 con.execute("SELECT 1 FROM films LIMIT 1")
                 return self.reply(200, {"ok": True})
             if path == "/api/films" and get:
-                return self.reply(200, all_films(con))
+                return self.reply(200, all_films(con), X_Acces="public" if self.public else "local")
             if path == "/api/films" and self.command == "POST":
                 new_id = insert(con, clean(self.body()))
                 row = dict(con.execute("SELECT * FROM films WHERE id=?", (new_id,)).fetchone())
@@ -194,7 +248,6 @@ class Handler(BaseHTTPRequestHandler):
                 writer.writerows([f[k] for k in FIELDS] for f in all_films(con))
                 return self.reply(200, out.getvalue().encode("utf-8-sig"), "text/csv; charset=utf-8",
                                   Content_Disposition=self.filename("csv"))
-        self.close_connection = True
         self.reply(404, {"erreur": "Adresse inconnue."})
 
     def restore(self, con):
@@ -233,7 +286,16 @@ class Handler(BaseHTTPRequestHandler):
         pass
 
 
+class PublicHandler(Handler):
+    public = True
+
+
 if __name__ == "__main__":
     init()
-    print(f"Films vus écoute sur le port {PORT}", flush=True)
+    if PUBLIC_PORT:
+        if len(PASSWORD) < 16:
+            raise SystemExit("PUBLIC_PORT demande un APP_PASSWORD d'au moins 16 caractères.")
+        KEY = session_key()
+        threading.Thread(target=ThreadingHTTPServer(("", PUBLIC_PORT), PublicHandler).serve_forever, daemon=True).start()
+    print(f"Films vus écoute sur le port {PORT}" + (f", accès public sur {PUBLIC_PORT}" if PUBLIC_PORT else ""), flush=True)
     ThreadingHTTPServer(("", PORT), Handler).serve_forever()
