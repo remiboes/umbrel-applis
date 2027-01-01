@@ -5,15 +5,15 @@ storage:
 category: media
 name: Étagère
 icon: https://raw.githubusercontent.com/remiboes/umbrel-applis/main/perso-etagere/hooks/app/static/icon-512.png
-version: "0.3.0"
-tagline: Tes films et tes livres, seul ou à plusieurs
+version: "0.4.0"
+tagline: Tes films, séries et livres, seul ou à plusieurs
 description: >-
-  Garde les films à voir et déjà vus, les livres à lire, en cours et lus. Partage des listes, votez et laissez l'appli choisir. Les affiches, résumés et auteurs se remplissent tout seuls.
+  Garde les films et les séries à voir, en cours et déjà vus, les livres à lire, en cours et lus. Partage des listes, votez et laissez l'appli choisir. Les affiches, résumés et auteurs se remplissent tout seuls.
 
 
   Le mot de passe affiché par Umbrel est le code d'installation : il sert une seule fois, pour créer le premier compte.
 releaseNotes: >-
-  Amis et titres en commun, nouvel accueil, listes en grandes affiches et nouveau logo.
+  Les séries arrivent, avec le suivi des épisodes. « En cours » pour les films et les séries. Les e-mails refusés s'affichent dans les réglages.
 developer: Perso
 website: https://github.com/remiboes/umbrel-applis
 dependencies: []

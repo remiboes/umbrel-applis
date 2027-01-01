@@ -12,6 +12,7 @@ const ICONES = {
   heart: '<path d="M12 20s-7.5-4.6-7.5-10A4.2 4.2 0 0112 7.5 4.2 4.2 0 0119.5 10c0 5.4-7.5 10-7.5 10z"/>',
   share: '<circle cx="9" cy="8" r="3.5"/><path d="M2.5 19.5c.7-3.5 3.2-5.5 6.5-5.5s5.8 2 6.5 5.5M18 7v6M15 10h6"/>', more: '<path d="M5 12h.01M12 12h.01M19 12h.01"/>',
 };
+ICONES.tele = '<rect x="3.5" y="7" width="17" height="12" rx="2"/><path d="M8 3l4 4 4-4"/>';
 const ic = n => `<svg class="i" viewBox="0 0 24 24" aria-hidden="true">${ICONES[n]}</svg>`;
 const COULEURS = ['#c93a12', '#2743c9', '#0f6e56', '#8a2a6b', '#8a5a00', '#3d4250'];
 const jourIso = (d = new Date()) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
@@ -63,7 +64,7 @@ document.addEventListener('error', e => { if (e.target.matches?.('.couv img')) e
 const avatar = (m, classe = '') => `<span class="av ${classe}" style="background:${m.id === moi?.id ? '#3d4250' : COULEURS[m.id % 4]}" title="${E(m.nom)}" aria-hidden="true">${E([...m.nom][0].toUpperCase())}</span>`;
 const avatars = ms => `<span class="avs">${ms.slice(0, 4).map(m => avatar(m)).join('')}</span>`;
 const pts = n => `<span class="pts" style="--n:${n}" role="img" aria-label="${String(n).replace('.', ',')} sur 5"></span>`;
-const nature = o => `<span class="${o.type}"><b>${o.type === 'film' ? 'Film' : 'Livre'}${o.annee ? ', ' + o.annee : ''}</b></span>`;
+const nature = o => `<span class="${o.type}"><b>${TYPES[o.type].nom}${o.annee ? ', ' + o.annee : ''}</b></span>`;
 const noms = xs => xs.length < 2 ? xs.join('') : xs.slice(0, -1).join(', ') + ' et ' + xs.at(-1);
 /** Adresse de la plus belle image d'un titre : image de fond du film, sinon grande affiche. */
 const grande = o => o.fond ? '/img/' + o.fond : o.image?.startsWith('tmdb/') ? '/img/tmdbg/' + o.image.slice(5) : o.image ? '/img/' + o.image : '';
@@ -71,7 +72,7 @@ const collage = (os, couleur = '#3d4250') => `<div class="collage" style="--c:${
 const rangAmis = (amis, actif, action, avant = '') => `<div class="gens">${avant}${amis.map(a => action ? `<button data-a="${action}" data-id="${a.id}" aria-pressed="${actif === a.id}">${avatar(a)}${E(a.nom)}</button>` : `<a href="#/ami/${a.id}">${avatar(a)}${E(a.nom)}</a>`).join('')}<button data-a="ajouter-ami"><span class="av vide-av">${ic('plus')}</span>Ajouter</button></div>`;
 const demandes = ds => ds.map(d => `<div class="tuile">${avatar(d)}<span class="plein"><strong>${E(d.nom)} veut être ton ami</strong><br><span class="sub" style="overflow-wrap:anywhere">${E(d.email)}</span></span><button class="rond" data-a="refuser-ami" data-id="${d.id}" aria-label="Refuser">${ic('x')}</button><button class="rond actif" data-a="accepter-ami" data-id="${d.id}" aria-label="Accepter">${ic('check')}</button></div>`).join('');
 const lienFiche = o => `#/fiche/${o.id}`;
-const cartes = os => os.map(o => `<a class="carte" href="${lienFiche(o)}">${couv(o)}<strong>${E(o.titre)}</strong>${o.note ? pts(o.note) : ''}</a>`).join('');
+const cartes = os => os.map(o => `<a class="carte" href="${lienFiche(o)}">${couv(o)}<strong>${E(o.titre)}</strong>${o.note ? pts(o.note) : o.type === 'serie' && o.statut === 'encours' && o.suivi?.total ? `<span class="sub">${ouEnEst(o)}</span>` : ''}</a>`).join('');
 const titre = (t, droite = '') => `<div class="entre"><h1>${t}</h1>${droite}</div>`;
 const lienTitre = (t, h) => `<div class="entre"><h2>${t}</h2><a class="lien" href="#/${h}">Tout voir</a></div>`;
 const vide = (t, p, action = '') => `<div class="vide"><h2>${t}</h2><p>${p}</p>${action}</div>`;
@@ -84,36 +85,46 @@ const formulaire = (action, champs, bouton) => `<form data-f="${action}">${champ
 const mail = (v = '') => champ('email', 'Adresse e-mail', 'type="email" autocomplete="email" inputmode="email" required maxlength="254"', v);
 
 async function maBiblio(frais) { if (!biblio || frais) biblio = await api('bibliotheque'); return biblio; }
-const STATUTS = {
-  film: [['envie', 'À voir', 'Je veux le voir', 'plus'], ['fini', 'Déjà vu', 'Je peux donner ma note et la date', 'check']],
-  livre: [['envie', 'À lire', 'Je veux le lire', 'plus'], ['encours', 'En cours', 'Je suis en train de le lire', 'livre'], ['fini', 'Lu', 'Je peux donner ma note et la date', 'check']],
+const TYPES = {
+  film: { nom: 'Film', un: 'un film', des: 'films', route: 'films', vides: ['Aucun film à voir', 'Aucun film en cours', 'Aucun film vu'] },
+  serie: { nom: 'Série', un: 'une série', des: 'séries', route: 'series', vides: ['Aucune série à voir', 'Aucune série en cours', 'Aucune série vue'] },
+  livre: { nom: 'Livre', un: 'un livre', des: 'livres', route: 'livres', vides: ['Aucun livre à lire', 'Aucune lecture en cours', 'Aucun livre lu'] },
 };
-const statutDe = o => o.type === 'film' && o.statut === 'encours' ? 'envie' : o.statut;
+const STATUTS = {
+  film: [['envie', 'À voir'], ['encours', 'En cours'], ['fini', 'Déjà vu']],
+  serie: [['envie', 'À voir'], ['encours', 'En cours'], ['fini', 'Déjà vue']],
+  livre: [['envie', 'À lire'], ['encours', 'En cours'], ['fini', 'Lu']],
+};
 const nomStatut = (type, st) => STATUTS[type].find(x => x[0] === st)?.[1];
-const range = (type, st) => o => o.type === type && statutDe(o) === st;
+const range = (type, st) => o => o.type === type && o.statut === st;
+const episode = ([s, e]) => `Saison ${s}, épisode ${e}`;
+const barre = n => `<span class="barre" role="img" aria-label="${n} %"><i style="width:${n}%"></i></span>`;
+/** Où on en est, en quelques mots. */
+const ouEnEst = o => o.type === 'serie' && o.suivi?.total ? o.suivi.suite ? episode(o.suivi.suite) : 'À jour' : o.type === 'livre' ? o.pages && o.progres ? `Encore ${Math.round(o.pages * (100 - o.progres) / 100)} pages environ` : E(o.createur) : 'À finir';
+const reprise = o => `<div class="tuile"><a class="ligne plein" href="${lienFiche(o)}">${couv(o, 'c52')}<span class="plein pile" style="gap:8px"><span><strong>${E(o.titre)}</strong><br><span class="sub">${ouEnEst(o)}</span></span>${o.type === 'livre' ? barre(o.progres) : o.suivi?.total ? barre(Math.round(100 * o.suivi.vus / o.suivi.total)) : ''}</span></a>${o.type === 'livre' ? '' : `<button class="bt petit clair2" data-a="${o.suivi?.suite ? 'episode-suivant' : 'terminer'}" data-id="${o.id}" aria-label="${o.suivi?.suite ? episode(o.suivi.suite) + ' vu' : 'Terminé'} : ${E(o.titre)}">${ic('check')}Vu</button>`}</div>`;
 const profilLien = () => `<a href="#/profil" aria-label="Ton profil">${avatar(moi)}</a>`;
 function onglet(type) {
-  const noms = { envie: type === 'film' ? 'À voir' : 'À lire', encours: 'En cours', fini: type === 'film' ? 'Vus' : 'Lus' }, route = type === 'film' ? 'films' : 'livres';
+  const noms = { envie: type === 'livre' ? 'À lire' : 'À voir', encours: 'En cours', fini: { film: 'Vus', serie: 'Vues', livre: 'Lus' }[type] }, { route, un, vides } = TYPES[type];
   return async arg => {
-    const [b, am] = await Promise.all([maBiblio(true), api('amis')]), st = noms[arg] && (type === 'livre' || arg !== 'encours') ? arg : 'envie', tous = b.filter(range(type, st));
+    const [b, am] = await Promise.all([maBiblio(true), api('amis')]), st = noms[arg] ? arg : 'envie', tous = b.filter(range(type, st));
     if (ecran.rayon !== route) { ecran.ami = 0; if (ecran.tri === 'favori') ecran.tri = 'ajout'; }
-    ecran.rayon = route;
+    ecran.rayon = route; if (type !== 'livre') ecran.rayonVideo = route;
     if (!am.amis.some(a => a.id === ecran.ami)) ecran.ami = 0;
     setTimeout(() => remplirRayon(tous));
-    return `${titre(type === 'film' ? 'Films' : 'Livres', profilLien())}
+    return `${type === 'livre' ? titre('Livres', profilLien()) : `<div class="entre"><div class="double">${[['films', 'Films'], ['series', 'Séries']].map(([r, l]) => r === route ? `<h1>${l}</h1>` : `<button data-a="onglet" data-v="/${r}">${l}</button>`).join('')}</div>${profilLien()}</div>`}
     <div class="segment">${STATUTS[type].map(([k]) => `<button data-a="onglet" data-v="/${route}/${k}" aria-pressed="${k === st}">${noms[k]} <span>${b.filter(range(type, k)).length}</span></button>`).join('')}</div>
     ${tous.length ? `<div class="pile"><div class="cherche"><label style="border-width:1px;border-color:var(--trait)">${ic('search')}<input id="filtre" type="search" aria-label="Filtrer" placeholder="Retrouver un titre"></label></div><div class="puces">${[['ajout', 'Récents'], ['favori', 'Favoris'], ...(st === 'fini' ? [['note', 'Mieux notés']] : []), ['titre', 'A à Z'], ['annee', 'Année']].map(([v, l]) => `<button class="bt petit" data-a="tri" data-v="${v}" aria-pressed="${ecran.tri === v}">${l}</button>`).join('')}</div>${am.amis.length ? `<div class="puces">${[{ id: 0, nom: 'Tous' }, ...am.amis].map(a => `<button class="bt petit bord" data-a="filtre-ami" data-id="${a.id}" aria-pressed="${ecran.ami === a.id}">${a.id ? avatar(a, 'p') + 'Avec ' : ''}${E(a.nom)}</button>`).join('')}</div>` : ''}</div><div class="grille" id="grille"></div>`
-      : vide({ envie: type === 'film' ? 'Aucun film à voir' : 'Aucun livre à lire', encours: 'Aucune lecture en cours', fini: type === 'film' ? 'Aucun film vu' : 'Aucun livre lu' }[st], 'Cherche un titre, puis choisis où le ranger.', `<a class="bt fort" href="#/rechercher">${ic('plus')}Ajouter un ${type}</a>`)}`;
+      : vide(vides[['envie', 'encours', 'fini'].indexOf(st)], 'Cherche un titre, puis choisis où le ranger.', `<a class="bt fort" href="#/rechercher">${ic('plus')}Ajouter ${un}</a>`)}`;
   };
 }
 
 function champRecherche() {
   setTimeout(chercher);
   return `<div class="pile" style="gap:16px"><div class="cherche"><label>${ic('search')}<input id="q" type="search" enterkeyhint="search" autocomplete="off" autocapitalize="off" spellcheck="false" maxlength="200" aria-label="Titre ou auteur" placeholder="Titre, auteur" value="${E(ecran.q)}"></label><button class="rond" data-a="scanner" aria-label="Scanner le code-barres d'un livre">${ic('scan')}</button></div>
-    <div class="puces">${[['tout', 'Tout'], ['film', 'Films'], ['livre', 'Livres']].map(([k, l]) => `<button class="bt petit" data-a="type" data-v="${k}" aria-pressed="${ecran.type === k}">${l}</button>`).join('')}</div></div><div id="res" aria-live="polite"></div>`;
+    <div class="puces">${[['tout', 'Tout'], ['film', 'Films'], ['serie', 'Séries'], ['livre', 'Livres']].map(([k, l]) => `<button class="bt petit" data-a="type" data-v="${k}" aria-pressed="${ecran.type === k}">${l}</button>`).join('')}</div></div><div id="res" aria-live="polite"></div>`;
 }
 const boutonAjout = (r, n) => {
-  const la = ecran.cible ? r.id && ecran.cible.ids.has(r.id) : r.statut, texte = ecran.cible ? 'Ajouté' : nomStatut(r.type, statutDe(r));
+  const la = ecran.cible ? r.id && ecran.cible.ids.has(r.id) : r.statut, texte = ecran.cible ? 'Ajouté' : nomStatut(r.type, r.statut);
   return `<button class="bt petit ajout ${la ? 'la' : ''}" data-a="ajout" data-n="${n}" aria-label="${la ? (ecran.cible ? 'Enlever de la liste' : texte + ', modifier') : 'Ajouter'} : ${E(r.titre)}">${la ? ic('check') + texte : 'Ajouter'}</button>`;
 };
 
@@ -122,7 +133,7 @@ const PAGES = {
   '': async () => {
     const [b, ls, am] = await Promise.all([maBiblio(true), api('listes'), api('amis')]);
     const avec = am.amis.find(a => a.id === ecran.avec), pour = o => !avec || o.avec.includes(avec.id);
-    const voir = b.filter(range('film', 'envie')).filter(pour), cours = b.filter(range('livre', 'encours')), lire = b.filter(range('livre', 'envie'));
+    const voir = b.filter(range('film', 'envie')).filter(pour), cours = b.filter(o => o.statut === 'encours' && !(o.type === 'serie' && o.suivi?.total && !o.suivi.suite)).filter(pour).sort((x, y) => y.maj - x.maj), series = b.filter(range('serie', 'envie')).filter(pour), lire = b.filter(range('livre', 'envie'));
     const o = voir.find(x => x.id === ecran.hero) || voir[Math.floor(Math.random() * voir.length)];
     ecran.hero = o?.id; ecran.heros = o;
     const soir = new Date().getHours() < 5 || new Date().getHours() >= 17 ? 'Ce soir' : "Aujourd'hui", fond = o && grande(o);
@@ -132,14 +143,15 @@ const PAGES = {
         : `<div><span>${soir}${avec ? ' avec ' + E(avec.nom) : ''}</span><h1>${avec ? "Rien à voir ensemble pour l'instant" : 'On regarde quoi ?'}</h1></div><a class="bt clair" href="#/rechercher${avec ? '/' + avec.id : ''}">${ic('plus')}Ajouter un film</a>`}</div></section>
     ${rangAmis(am.amis, avec?.id || 0, 'avec', `<button data-a="avec" data-id="0" aria-pressed="${!avec}">${avatar(moi)}Moi</button>`)}
     ${demandes(am.demandes)}
-    ${moi.admin && (!moi.reglages.tmdb || !moi.reglages.mail) ? `<a class="avis-conf" href="#/reglages"><span class="plein"><b>Termine l'installation</b><br>Il reste ${[!moi.reglages.tmdb && 'la recherche de films', !moi.reglages.mail && "l'envoi d'e-mails"].filter(Boolean).join(' et ')} à activer.</span><b>Ouvrir</b></a>` : ''}
-    ${cours.length ? `<section class="pile">${lienTitre('Ta lecture', 'livres/encours')}${cours.slice(0, 2).map(o => `<a class="tuile" href="${lienFiche(o)}">${couv(o, 'c52')}<span class="plein pile" style="gap:8px"><span><strong>${E(o.titre)}</strong><br><span class="sub">${o.pages && o.progres ? `Encore ${Math.round(o.pages * (100 - o.progres) / 100)} pages environ` : E(o.createur)}</span></span><span class="barre" role="img" aria-label="${o.progres} %"><i style="width:${o.progres}%"></i></span></span></a>`).join('')}</section>` : ''}
+    ${moi.admin && (!moi.reglages.tmdb || !moi.reglages.mail) ? `<a class="avis-conf" href="#/reglages"><span class="plein"><b>Termine l'installation</b><br>Il reste ${[!moi.reglages.tmdb && 'la recherche de films et de séries', !moi.reglages.mail && "l'envoi d'e-mails"].filter(Boolean).join(' et ')} à activer.</span><b>Ouvrir</b></a>` : ''}
+    ${cours.length ? `<section class="pile"><h2>Reprendre</h2>${cours.slice(0, 4).map(reprise).join('')}</section>` : ''}
     ${am.nouveau.length ? `<section class="pile"><h2>Ajouté par tes amis</h2><div class="defile">${am.nouveau.map(o => `<a class="carte" href="${lienFiche(o)}"><span class="pose">${couv(o)}<span class="par">${avatar({ id: o.par, nom: o.nom })}</span></span><strong>${E(o.titre)}</strong></a>`).join('')}</div></section>` : ''}
-    ${voir.length > 1 ? `<section class="pile">${avec ? `<h2>À voir avec ${E(avec.nom)}</h2>` : lienTitre('À voir', 'films/envie')}<div class="defile">${cartes(voir.filter(x => x !== o).slice(0, 15))}</div></section>` : ''}
+    ${series.length ? `<section class="pile">${avec ? `<h2>Séries à voir avec ${E(avec.nom)}</h2>` : lienTitre('Séries à voir', 'series/envie')}<div class="defile">${cartes(series.slice(0, 15))}</div></section>` : ''}
+    ${voir.length > 1 ? `<section class="pile">${avec ? `<h2>Films à voir avec ${E(avec.nom)}</h2>` : lienTitre('Films à voir', 'films/envie')}<div class="defile">${cartes(voir.filter(x => x !== o).slice(0, 15))}</div></section>` : ''}
     ${lire.length ? `<section class="pile">${lienTitre('À lire', 'livres/envie')}<div class="defile">${cartes(lire.slice(0, 15))}</div></section>` : ''}`;
   },
 
-  films: onglet('film'), livres: onglet('livre'),
+  films: onglet('film'), series: onglet('serie'), livres: onglet('livre'),
 
   async ajouter(id) {
     const l = await api('listes/' + id);
@@ -163,43 +175,45 @@ const PAGES = {
 
   async ami(id) {
     const a = await api('amis/' + id), v = ecran.amiVue;
-    const groupes = { avoir: a.elements.filter(e => e.type === 'film' && !e.vu), vus: a.elements.filter(e => e.type === 'film' && e.vu), livres: a.elements.filter(e => e.type === 'livre') }, os = groupes[v];
+    const groupes = { avoir: a.elements.filter(e => e.type !== 'livre' && !e.vu), vus: a.elements.filter(e => e.type !== 'livre' && e.vu), livres: a.elements.filter(e => e.type === 'livre') }, os = groupes[v];
     dernierEtat = { ...a, ami: true, elements: groupes.avoir.map(e => ({ ...e, votes: 0 })) };
     return `<div class="entre"><button class="rond" data-a="retour" aria-label="Retour">${ic('back')}</button><button class="rond" data-a="menu-ami" aria-label="Options">${ic('more')}</button></div>
-    <div class="ligne" style="gap:16px"><span class="avs grands">${avatar(moi)}${avatar(a)}</span><div class="plein"><h1 style="font-size:28px">${E(a.nom)} et toi</h1><p class="sub">${groupes.vus.length ? pluriel(groupes.vus.length, 'film') + ` vu${groupes.vus.length > 1 ? 's' : ''} ensemble` : 'Vos films et livres en commun'}</p></div></div>
+    <div class="ligne" style="gap:16px"><span class="avs grands">${avatar(moi)}${avatar(a)}</span><div class="plein"><h1 style="font-size:28px">${E(a.nom)} et toi</h1><p class="sub">${groupes.vus.length ? pluriel(groupes.vus.length, groupes.vus.every(e => e.type === 'film') ? 'film' : 'titre') + ` vu${groupes.vus.length > 1 ? 's' : ''} ensemble` : 'Vos titres en commun'}</p></div></div>
     <div class="segment">${[['avoir', 'À voir'], ['vus', 'Vus'], ['livres', 'Livres']].map(([k, l]) => `<button data-a="ami-vue" data-v="${k}" aria-pressed="${k === v}">${l} <span>${groupes[k].length}</span></button>`).join('')}</div>
     <div class="ligne" style="gap:10px">${v === 'avoir' && os.length > 1 ? `<button class="bt fort plein" data-a="choisir">${ic('dice')}Choisir pour nous</button><a class="rond gros" href="#/rechercher/${a.id}" aria-label="Ajouter avec ${E(a.nom)}">${ic('plus')}</a>` : `<a class="bt fort plein" href="#/rechercher/${a.id}">${ic('plus')}Ajouter avec ${E(a.nom)}</a>`}</div>
-    ${os.length ? `<div class="grille g2">${os.map(e => `<a class="carte" href="${lienFiche(e)}">${couv(e)}<strong>${E(e.titre)}</strong><span class="sub">${v === 'vus' ? (e.note || e.sa_note ? [e.note && `Toi ${String(e.note).replace('.', ',')}`, e.sa_note && `${E(a.nom)} ${String(e.sa_note).replace('.', ',')}`].filter(Boolean).join(', ') : e.jour ? dateFr(e.jour) : 'Pas encore noté') : `Ajouté par ${e.par === moi.id ? 'toi' : E(a.nom)}`}</span></a>`).join('')}</div>`
-      : vide({ avoir: 'Aucun film à voir ensemble', vus: 'Aucun film vu ensemble', livres: 'Aucun livre en commun' }[v], `Quand tu ajoutes un titre, choisis ${E(a.nom)} dans « Avec qui ? ».`)}`;
+    ${os.length ? `<div class="grille g2">${os.map(e => `<a class="carte" href="${lienFiche(e)}">${couv(e)}<strong>${E(e.titre)}</strong><span class="sub">${v === 'vus' ? (e.note || e.sa_note ? [e.note && `Toi ${String(e.note).replace('.', ',')}`, e.sa_note && `${E(a.nom)} ${String(e.sa_note).replace('.', ',')}`].filter(Boolean).join(', ') : e.jour ? dateFr(e.jour) : 'Pas encore noté') : `${e.statut === 'encours' ? 'En cours' : e.type === 'serie' ? 'Série' : 'À voir'}, ajouté par ${e.par === moi.id ? 'toi' : E(a.nom)}`}</span></a>`).join('')}</div>`
+      : vide({ avoir: 'Rien à voir ensemble', vus: 'Rien de vu ensemble', livres: 'Aucun livre en commun' }[v], `Quand tu ajoutes un titre, choisis ${E(a.nom)} dans « Avec qui ? ».`)}`;
   },
 
   async liste(id) {
     const l = await api('listes/' + id); dernierEtat = l;
     const autres = l.membres.filter(m => m.id !== moi.id).map(m => E(m.nom)), noms = Object.fromEntries(l.membres.map(m => [m.id, m]));
-    const films = l.elements.every(e => e.type === 'film'), mot = films ? 'film' : l.elements.every(e => e.type === 'livre') ? 'livre' : 'titre';
+    const mot = { film: 'film', serie: 'série', livre: 'livre' }[l.elements.every(e => e.type === l.elements[0].type) && l.elements[0]?.type] || (l.elements.length ? 'titre' : 'film');
     const reste = l.elements.filter(e => !e.fait), faits = l.elements.filter(e => e.fait);
     const carte = e => `<div class="carte ${e.fait ? 'fait' : ''}"><span class="pose"><a href="${lienFiche(e)}" aria-label="${E(e.titre)}">${couv(e)}</a>${autres.length && noms[e.par] ? `<span class="par">${avatar(noms[e.par])}</span>` : ''}<button class="pt-menu" data-a="menu-element" data-id="${e.id}" aria-label="Options pour ${E(e.titre)}">${ic('more')}</button>
       ${autres.length && !e.fait ? `<button class="envie ${e.vote ? 'oui' : ''}" data-a="vote" data-id="${e.id}" aria-label="${e.vote ? 'Retirer ton envie' : 'Ça te tente aussi'} : ${E(e.titre)}">${ic('heart')}${e.votes}</button>` : ''}</span><strong>${E(e.titre)}</strong></div>`;
     return `<header class="liste-haut">${collage(l.elements.slice(0, 10), l.couleur)}<div class="entre"><button class="rond verre" data-a="retour" aria-label="Retour">${ic('back')}</button><button class="rond verre" data-a="menu-liste" aria-label="Options de la liste">${ic('more')}</button></div>
       <div><h1>${E(l.nom)}</h1><div class="ligne" style="margin-top:12px;gap:10px">${autres.length ? avatars(l.membres) : ''}<span>${pluriel(l.elements.length, mot)}${autres.length ? ' avec ' + (autres.length < 3 ? autres.join(' et ') : autres.length + ' personnes') : ''}</span></div></div></header>
     <div class="ligne" style="gap:10px">${reste.length > 1 ? `<button class="bt fort plein" data-a="choisir">${ic('dice')}Choisir pour ${autres.length ? 'nous' : 'moi'}</button><a class="rond gros" href="#/ajouter/${l.id}" aria-label="Ajouter dans cette liste">${ic('plus')}</a>` : `<a class="bt fort plein" href="#/ajouter/${l.id}">${ic('plus')}Ajouter dans cette liste</a>`}<button class="rond gros" data-a="inviter" aria-label="Inviter quelqu'un">${ic('share')}</button></div>
-    ${l.elements.length ? `<div class="grille g2">${reste.map(carte).join('')}</div>` : vide('La liste est vide', 'Ajoute des films ou des livres, seul ou avec les personnes que tu invites.')}
-    ${faits.length ? `<section class="pile"><h2>${mot === 'film' ? 'Déjà vus' : mot === 'livre' ? 'Déjà lus' : 'Terminés'}</h2><div class="grille">${faits.map(carte).join('')}</div></section>` : ''}`;
+    ${l.elements.length ? `<div class="grille g2">${reste.map(carte).join('')}</div>` : vide('La liste est vide', 'Ajoute des films, des séries ou des livres, seul ou avec les personnes que tu invites.')}
+    ${faits.length ? `<section class="pile"><h2>${mot === 'film' ? 'Déjà vus' : mot === 'série' ? 'Déjà vues' : mot === 'livre' ? 'Déjà lus' : 'Terminés'}</h2><div class="grille">${faits.map(carte).join('')}</div></section>` : ''}`;
   },
 
   async fiche(id) {
     const o = await api('oeuvres/' + id); dernierEtat = o;
-    const i = o.infos, film = o.type === 'film', s = o.suivi, st = s?.statut;
+    const i = o.infos, film = o.type !== 'livre', serie = o.type === 'serie', s = o.suivi, st = s?.statut;
     const duree = i.duree ? `${i.duree >= 60 ? Math.floor(i.duree / 60) + ' h ' : ''}${i.duree % 60 ? String(i.duree % 60).padStart(i.duree >= 60 ? 2 : 1, '0') + (i.duree < 60 ? ' min' : '') : ''}`.trim() : '';
     const dedans = o.listes.filter(l => l.dedans);
     const communs = o.amis.filter(a => a.vu !== null);
     return `<div class="fiche-haut ${i.fond ? 'net' : ''}">${i.fond || o.image ? `<div class="flou" style="background-image:url('/img/${E(i.fond || o.image)}')"></div>` : ''}<button class="rond g" data-a="retour" aria-label="Retour">${ic('back')}</button>${s ? `<button class="rond d ${s.favori ? 'coeur film' : ''}" data-a="favori" aria-label="${s.favori ? 'Retirer des favoris' : 'Ajouter aux favoris'}">${ic('heart')}</button>` : ''}${couv(o)}</div>
-    <div><h1>${E(o.titre)}</h1><p class="sub" style="font-size:16px;margin-top:6px">${[o.annee, E(o.createur), duree, i.pages ? i.pages + ' pages' : ''].filter(Boolean).join(', ')}</p>${i.genres?.length ? `<p class="sub">${E(i.genres.join(', '))}</p>` : ''}</div>
-    ${st ? `<button class="tuile" style="text-align:left" data-a="classer">${ic('check')}<span class="plein"><span class="sub">Rangé dans</span><br><strong>${nomStatut(o.type, statutDe({ type: o.type, statut: st }))}${communs.length ? ', avec ' + E(noms(communs.map(a => a.nom))) : ''}</strong></span>${communs.length ? avatars(communs) : ''}<span class="lien">Modifier</span></button>` : `<button class="bt fort" data-a="classer">${ic('plus')}Ajouter</button>`}
+    <div><h1>${E(o.titre)}</h1><p class="sub" style="font-size:16px;margin-top:6px">${[o.annee, E(o.createur), duree, i.saisons?.length ? pluriel(i.saisons.length, 'saison') + (i.terminee ? ', terminée' : '') : '', i.pages ? i.pages + ' pages' : ''].filter(Boolean).join(', ')}</p>${i.genres?.length ? `<p class="sub">${E(i.genres.join(', '))}</p>` : ''}</div>
+    ${st ? `<button class="tuile" style="text-align:left" data-a="classer">${ic('check')}<span class="plein"><span class="sub">Rangé dans</span><br><strong>${nomStatut(o.type, st)}${communs.length ? ', avec ' + E(noms(communs.map(a => a.nom))) : ''}</strong></span>${communs.length ? avatars(communs) : ''}<span class="lien">Modifier</span></button>` : `<button class="bt fort" data-a="classer">${ic('plus')}Ajouter</button>`}
+    ${serie && i.saisons?.length ? blocEpisodes(o, communs) : ''}
+    ${st === 'encours' && !(serie && i.saisons?.length) && film ? `<button class="bt" data-a="terminer" data-id="${o.id}">${ic('check')}J'ai fini</button>` : ''}
     ${st === 'encours' && !film ? `<label class="champ">Où en es-tu ? <span class="livre" id="pc">${s.progres} %</span><input type="range" id="progres" min="0" max="100" step="1" value="${s.progres}" style="accent-color:var(--livre);height:36px"></label>` : ''}
     ${st === 'fini' ? `<section class="pile"><h2>Ta note</h2><div class="ligne"><div class="etoiles">${pts(s.note || 0)}<input type="range" id="note" min="0" max="5" step="0.5" value="${s.note || 0}" aria-label="Ta note sur 5"></div><b id="ntxt">${s.note ? String(s.note).replace('.', ',') : ''}</b></div>
-      ${s.avis ? `<p class="resume">${E(s.avis)}</p>` : ''}<div class="puces libre"><button class="bt petit bord" data-a="avis">${s.avis ? 'Modifier ton avis' : 'Écrire un avis'}</button><button class="bt petit bord" data-a="date">${o.vues.length ? (film ? 'Je l’ai revu' : 'Je l’ai relu') : 'Ajouter une date'}</button></div>
-      ${o.vues.map(v => `<div class="entre"><span>${film ? 'Vu' : 'Lu'} le ${dateFr(v.jour)}${v.lieu ? `<span class="sub"> ${{ cinema: 'au cinéma', maison: 'à la maison', ailleurs: 'ailleurs' }[v.lieu] || E(v.lieu)}</span>` : ''}</span><button class="rond nu" data-a="oter-date" data-id="${v.id}" aria-label="Supprimer cette date">${ic('x')}</button></div>`).join('')}</section>` : ''}
+      ${s.avis ? `<p class="resume">${E(s.avis)}</p>` : ''}<div class="puces libre"><button class="bt petit bord" data-a="avis">${s.avis ? 'Modifier ton avis' : 'Écrire un avis'}</button><button class="bt petit bord" data-a="date">${o.vues.length ? (film ? `Je l’ai revu${serie ? 'e' : ''}` : 'Je l’ai relu') : 'Ajouter une date'}</button></div>
+      ${o.vues.map(v => `<div class="entre"><span>${film ? serie ? 'Vue' : 'Vu' : 'Lu'} le ${dateFr(v.jour)}${v.lieu ? `<span class="sub"> ${{ cinema: 'au cinéma', maison: 'à la maison', ailleurs: 'ailleurs' }[v.lieu] || E(v.lieu)}</span>` : ''}</span><button class="rond nu" data-a="oter-date" data-id="${v.id}" aria-label="Supprimer cette date">${ic('x')}</button></div>`).join('')}</section>` : ''}
     ${o.resume ? `<div><p class="resume ${o.resume.length > 320 ? 'court' : ''}">${E(o.resume)}</p>${o.resume.length > 320 ? '<button class="lien" data-a="suite">Lire la suite</button>' : ''}</div>` : ''}
     ${dedans.length ? `<section class="pile"><h2>Dans tes listes</h2><div class="puces libre">${dedans.map(l => `<a class="bt petit" href="#/liste/${l.id}"><i style="width:14px;height:14px;border-radius:50%;background:${E(l.couleur)}"></i>${E(l.nom)}</a>`).join('')}</div></section>` : ''}
     ${o.autres.length ? `<section class="pile"><h2>Leurs avis</h2>${o.autres.map(a => `<div class="ligne" style="align-items:flex-start">${avatar(a)}<div class="plein"><strong>${E(a.nom)}</strong> ${a.note ? pts(a.note) : ''}<p class="resume">${E(a.avis)}</p></div></div>`).join('')}</section>` : ''}
@@ -207,27 +221,27 @@ const PAGES = {
     ${i.acteurs?.length ? `<section class="pile serre"><h2>Avec</h2><p>${E(i.acteurs.join(', '))}</p></section>` : ''}
     ${i.editeur ? `<p class="sub">Éditeur : ${E(i.editeur)}</p>` : ''}
     ${i.proches?.length ? `<section class="pile"><h2>Dans le même esprit</h2><div class="defile">${i.proches.map((p, n) => `<button class="carte" data-a="proche" data-n="${n}">${couv(p)}<strong>${E(p.titre)}</strong></button>`).join('')}</div></section>` : ''}
-    ${s || o.modifiable ? `<div class="puces libre">${o.modifiable ? '<button class="bt petit bord" data-a="modifier-oeuvre">Modifier la fiche</button>' : ''}${s ? `<button class="bt petit bord danger" data-a="oublier">Retirer de mes ${film ? 'films' : 'livres'}</button>` : ''}</div>` : ''}`;
+    ${s || o.modifiable ? `<div class="puces libre">${o.modifiable ? '<button class="bt petit bord" data-a="modifier-oeuvre">Modifier la fiche</button>' : ''}${s ? `<button class="bt petit bord danger" data-a="oublier">Retirer de mes ${TYPES[o.type].des}</button>` : ''}</div>` : ''}`;
   },
 
   async profil() {
     const b = await maBiblio(true), an = String(new Date().getFullYear()), notes = b.filter(o => o.type === 'film' && o.note);
     const cette = t => b.filter(o => o.type === t && o.statut === 'fini' && o.jour?.startsWith(an)).length;
     return `<div class="ligne">${avatar(moi)}<div class="plein"><h1>${E(moi.nom)}</h1><p class="sub" style="overflow-wrap:anywhere">${E(moi.email)}</p></div></div>
-    <div class="deux">${[['Films vus', b.filter(range('film', 'fini')).length], ['Livres lus', b.filter(range('livre', 'fini')).length], [`Films en ${an}`, cette('film')], [`Livres en ${an}`, cette('livre')]].map(([l, n]) => `<div class="compteur"><strong>${n}</strong>${l}</div>`).join('')}</div>
+    <div class="deux">${[['Films vus', b.filter(range('film', 'fini')).length], [`Films en ${an}`, cette('film')], ['Séries vues', b.filter(range('serie', 'fini')).length], ['Séries en cours', b.filter(range('serie', 'encours')).length], ['Livres lus', b.filter(range('livre', 'fini')).length], [`Livres en ${an}`, cette('livre')]].map(([l, n]) => `<div class="compteur"><strong>${n}</strong>${l}</div>`).join('')}</div>
     ${notes.length ? `<p class="sub">Ta note moyenne pour les films : <b>${(notes.reduce((t, o) => t + o.note, 0) / notes.length).toFixed(1).replace('.', ',')} sur 5</b></p>` : ''}
-    <div class="rangs">${/Android/.test(navigator.userAgent) && !window.EtagereAndroid ? '<a href="/etagere.apk?v=2" download><strong class="plein">Installer l’appli Android</strong></a>' : ''}${moi.admin ? '<a href="#/reglages"><strong class="plein">Réglages de l’appli</strong></a>' : ''}<button data-a="compte"><strong class="plein">Prénom et mot de passe</strong></button><button data-a="importer"><strong class="plein">Importer depuis Films vus</strong></button><a href="/api/exporter" download><strong class="plein">Télécharger mes données</strong></a><button data-a="credits"><strong class="plein">À propos</strong></button>${moi.admin ? '' : '<button data-a="supprimer-compte" class="danger"><strong class="plein" style="color:var(--err)">Supprimer mon compte</strong></button>'}</div>
+    <div class="rangs">${/Android/.test(navigator.userAgent) && !window.EtagereAndroid ? '<a href="/etagere.apk?v=3" download="etagere-1.2.apk"><strong class="plein">Installer l’appli Android</strong></a>' : ''}${moi.admin ? '<a href="#/reglages"><strong class="plein">Réglages de l’appli</strong></a>' : ''}<button data-a="compte"><strong class="plein">Prénom et mot de passe</strong></button><button data-a="importer"><strong class="plein">Importer depuis Films vus</strong></button><a href="/api/exporter" download><strong class="plein">Télécharger mes données</strong></a><button data-a="credits"><strong class="plein">À propos</strong></button>${moi.admin ? '' : '<button data-a="supprimer-compte" class="danger"><strong class="plein" style="color:var(--err)">Supprimer mon compte</strong></button>'}</div>
     <button class="bt" data-a="sortir">Me déconnecter</button><input type="file" id="fichier" accept=".json,application/json" hidden>`;
   },
 
   async reglages() {
     if (!moi.admin) return PAGES.profil();
-    moi = await api('moi'); const r = moi.reglages, cs = await api('comptes'), etat = ok => ok ? '<span class="ok">Activé</span>' : '<span class="sub">À faire</span>';
+    moi = await api('moi'); const mails = await api('envois'), r = moi.reglages, cs = await api('comptes'), etat = ok => ok ? '<span class="ok">Activé</span>' : '<span class="sub">À faire</span>';
     return `<div class="ligne"><button class="rond" data-a="retour" aria-label="Retour">${ic('back')}</button><h1>Réglages</h1></div><div>
     <details ${r.adresse ? '' : 'open'}><summary>Adresse publique ${etat(r.adresse)}</summary>${formulaire('reglages', `<p class="sub">L'adresse que tout le monde utilise. Elle sert dans les e-mails et les invitations.</p>${champ('adresse', 'Adresse', 'type="url" required maxlength="200" placeholder="https://etagere.exemple.com"', r.adresse || location.origin)}`, 'Enregistrer')}</details>
-    <details><summary>Recherche de films ${etat(r.tmdb)}</summary>${formulaire('reglages', `<p class="sub">Crée un compte gratuit sur themoviedb.org, puis ouvre Paramètres, API, et copie la clé d'API ou le jeton d'accès.</p>${champ('tmdb', 'Clé TMDB', `required autocomplete="off" maxlength="600" ${r.tmdb ? 'placeholder="Clé enregistrée"' : ''}`)}`, 'Vérifier et enregistrer')}</details>
+    <details><summary>Recherche de films et séries ${etat(r.tmdb)}</summary>${formulaire('reglages', `<p class="sub">Crée un compte gratuit sur themoviedb.org, puis ouvre Paramètres, API, et copie la clé d'API ou le jeton d'accès.</p>${champ('tmdb', 'Clé TMDB', `required autocomplete="off" maxlength="600" ${r.tmdb ? 'placeholder="Clé enregistrée"' : ''}`)}`, 'Vérifier et enregistrer')}</details>
     <details><summary>Recherche de livres ${r.google ? etat(1) : '<span class="ok">Activé (base)</span>'}</summary>${formulaire('reglages', `<p class="sub">Les livres marchent déjà avec Open Library. Une clé Google Books ajoute plus de résumés et d'éditions françaises.</p>${champ('google', 'Clé Google Books', `required autocomplete="off" maxlength="600" ${r.google ? 'placeholder="Clé enregistrée"' : ''}`)}`, 'Enregistrer')}</details>
-    <details><summary>Envoi d'e-mails ${etat(r.mail)}</summary>${formulaire('reglages', `<p class="sub">Nécessaire pour les inscriptions et les mots de passe oubliés. Ces informations viennent de ton service d'e-mail.</p>${champ('smtp_hote', 'Serveur SMTP', 'required maxlength="254" autocapitalize="off" autocomplete="off"', r.smtp_hote)}${champ('smtp_port', 'Port', 'type="number" required min="1" max="65535"', r.smtp_port || 587)}${champ('smtp_compte', 'Identifiant', 'maxlength="254" autocapitalize="off" autocomplete="off"', r.smtp_compte)}${champ('smtp_mdp', 'Mot de passe ou clé SMTP', 'type="password" autocomplete="new-password" maxlength="600" placeholder="Inchangé si vide"')}${champ('smtp_de', "Adresse d'expédition", 'type="email" required maxlength="254" autocomplete="off"', r.smtp_de)}`, 'Enregistrer')}${r.mail ? '<button class="bt" style="margin-top:12px;width:100%" data-a="test-mail">M’envoyer un e-mail de test</button>' : ''}</details>
+    <details><summary>Envoi d'e-mails ${mails[0]?.erreur ? '<span style="color:var(--err)">Problème</span>' : etat(r.mail)}</summary>${mails.length ? `<b>Derniers envois</b><div class="rangs envois" style="margin-bottom:16px">${mails.slice(0, 5).map(m => `<div><span class="plein"><strong>${E(m.a)}</strong><span class="sub">${E(m.sujet)}, ${new Date(m.quand * 1000).toLocaleString('fr-FR', { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' })}</span>${m.erreur ? `<br><span style="color:var(--err);font-size:14px">Refusé : ${E(m.erreur)}</span>` : ''}</span>${m.erreur ? '' : '<span class="ok">Accepté</span>'}</div>`).join('')}</div>` : ''}${formulaire('reglages', `<p class="sub">Nécessaire pour les inscriptions et les mots de passe oubliés. Ces informations viennent de ton service d'e-mail.</p>${champ('smtp_hote', 'Serveur SMTP', 'required maxlength="254" autocapitalize="off" autocomplete="off"', r.smtp_hote)}${champ('smtp_port', 'Port', 'type="number" required min="1" max="65535"', r.smtp_port || 587)}${champ('smtp_compte', 'Identifiant', 'maxlength="254" autocapitalize="off" autocomplete="off"', r.smtp_compte)}${champ('smtp_mdp', 'Mot de passe ou clé SMTP', 'type="password" autocomplete="new-password" maxlength="600" placeholder="Inchangé si vide"')}${champ('smtp_de', "Adresse d'expédition", 'type="email" required maxlength="254" autocomplete="off"', r.smtp_de)}`, 'Enregistrer')}${r.mail ? '<button class="bt" style="margin-top:12px;width:100%" data-a="test-mail">M’envoyer un e-mail de test</button>' : ''}</details>
     <details><summary>Comptes <span class="sub">${cs.length}</span></summary><label class="coche ligne" style="margin-bottom:10px"><input type="checkbox" id="ouvert" ${r.inscriptions ? 'checked' : ''}><span>Tout le monde peut créer un compte</span></label><div class="rangs">${cs.map(c => `<div>${avatar(c)}<span class="plein"><strong>${E(c.nom)}</strong><span class="sub" style="overflow-wrap:anywhere">${E(c.email)}</span></span>${c.id === moi.id ? '' : `<button class="rond nu" data-a="oter-compte" data-id="${c.id}" data-nom="${E(c.nom)}" aria-label="Supprimer le compte de ${E(c.nom)}">${ic('x')}</button>`}</div>`).join('')}</div></details></div>`;
   },
 };
@@ -257,7 +271,7 @@ const LIBRES = {
     if (!moi.id) { history.replaceState(null, '', '#/'); return PUBLIQUES[''](); }
     const i = await api('invitation', 'POST', { jeton: j }).catch(err => ({ erreur: err.message }));
     if (i.erreur) { localStorage.removeItem('invitation'); return `<h1>Invitation expirée</h1><p>${E(i.erreur)}</p><a class="bt fort" href="#/">Accueil</a>`; }
-    if (i.ami) return `<h1>${E(i.par)} veut être ton ami</h1><p>Vous pourrez garder en commun les films et les livres de votre choix. Le reste de ton étagère reste privé.</p><button class="bt fort" data-a="rejoindre">Accepter</button><a class="bt" href="#/">Plus tard</a>`;
+    if (i.ami) return `<h1>${E(i.par)} veut être ton ami</h1><p>Vous pourrez garder en commun les films, les séries et les livres de votre choix. Le reste de ton étagère reste privé.</p><button class="bt fort" data-a="rejoindre">Accepter</button><a class="bt" href="#/">Plus tard</a>`;
     return `<h1>${E(i.liste)}</h1><p>${E(i.par)} t'invite à partager cette liste. Vous pourrez tous les deux ajouter des titres et voter.</p><button class="bt fort" data-a="rejoindre">Rejoindre la liste</button><a class="bt" href="#/">Plus tard</a>`;
   },
 };
@@ -277,7 +291,7 @@ async function entrer(compte) {
 let tour = 0;
 async function afficher(garder) {
   const n = ++tour, [page = '', arg] = location.hash.replace(/^#\/?/, '').split('/');
-  if (!['films', 'livres', 'fiche'].includes(page)) ecran.rayon = ''; // les filtres ne survivent qu'à un aller-retour sur une fiche
+  if (!['films', 'series', 'livres', 'fiche'].includes(page)) ecran.rayon = ''; // les filtres ne survivent qu'à un aller-retour sur une fiche
   const arriere = retourArriere; retourArriere = true;
   const connecte = !!moi.id, libre = Object.hasOwn(LIBRES, page) && arg;
   const f = libre ? LIBRES[page] : connecte ? (Object.hasOwn(PAGES, page) ? PAGES[page] : PAGES['']) : (Object.hasOwn(PUBLIQUES, page) ? PUBLIQUES[page] : PUBLIQUES['']);
@@ -287,9 +301,9 @@ async function afficher(garder) {
   clearTimeout(attente);
   if (n !== tour || html === null) return;
   vue.className = !connecte || libre ? 'seul' : ''; vue.innerHTML = html; vue.classList.toggle('entre-page', !garder);
-  const actif = { '': 0, films: 1, rechercher: 2, livres: 3, listes: 4, liste: 4, ajouter: 4, ami: 4, fiche: { film: 1, livre: 3 }[dernierEtat?.type] }[page];
+  const actif = { '': 0, films: 1, series: 1, rechercher: 2, livres: 3, listes: 4, liste: 4, ajouter: 4, ami: 4, fiche: { film: 1, serie: 1, livre: 3 }[dernierEtat?.type] }[page];
   const nav = $('#nav'); nav.hidden = !connecte || !!libre;
-  nav.innerHTML = [['home', 'Accueil', ''], ['film', 'Films', 'films'], ['plus', 'Ajouter', 'rechercher'], ['livre', 'Livres', 'livres'], ['list', 'Listes', 'listes']].map(([i, l, h], k) => `<a href="#/${h}" ${k === actif ? 'aria-current="page"' : ''} ${k === 2 ? 'class="central"' : ''}><i>${ic(i)}</i>${l}</a>`).join('');
+  nav.innerHTML = [['home', 'Accueil', ''], ['film', 'Films, séries', ecran.rayonVideo || 'films'], ['plus', 'Ajouter', 'rechercher'], ['livre', 'Livres', 'livres'], ['list', 'Listes', 'listes']].map(([i, l, h], k) => `<a href="#/${h}" ${k === actif ? 'aria-current="page"' : ''} ${k === 2 ? 'class="central"' : ''}><i>${ic(i)}</i>${l}</a>`).join('');
   if (!garder) { scrollTo(0, arriere ? positions[location.hash] || 0 : 0); if (!arriere) vue.focus({ preventScroll: true }); }
   const h = $('h1', vue); document.title = (h && page ? h.textContent + ' · ' : '') + 'Étagère';
 }
@@ -308,13 +322,13 @@ async function chercher() {
   const montrer = (rs, entete = '') => { ecran.resultats = rs; zone.innerHTML = entete + `<div class="rangs">${rs.map((r, i) => `<div><button class="ligne plein" style="text-align:left" data-a="resultat" data-n="${i}">${couv(r, 'c52')}<span class="plein"><strong>${E(r.titre)}</strong>${r.createur ? `<span class="sub">${E(r.createur)}</span><br>` : ""}<span style="font-size:14px">${nature(r)}</span></span></button>${boutonAjout(r, i)}</div>`).join('')}</div>`; };
   const manuel = '<div class="vide" style="padding:16px"><span>Tu ne trouves pas ?</span><button class="bt petit" data-a="manuel">Créer la fiche à la main</button></div>';
   if (q.length === 1) return;
-  if (ecran.memoire?.cle === q + ecran.type) { montrer(ecran.memoire.rs, q ? '' : '<h2>Films du moment</h2>'); if (q) zone.insertAdjacentHTML('beforeend', manuel); scrollTo(0, positions[location.hash] || 0); return; }
+  if (ecran.memoire?.cle === q + ecran.type) { montrer(ecran.memoire.rs, q ? '' : '<h2>En ce moment</h2>'); if (q) zone.insertAdjacentHTML('beforeend', manuel); scrollTo(0, positions[location.hash] || 0); return; }
   zone.style.opacity = .5;
   try {
     const rs = await api(`recherche?q=${encodeURIComponent(q)}&type=${ecran.type}`);
     if (n !== tourRecherche) return;
     ecran.memoire = { cle: q + ecran.type, rs };
-    if (rs.length) montrer(rs, q ? '' : '<h2>Films du moment</h2>'); else zone.innerHTML = q ? vide('Aucun résultat', 'Essaie avec moins de mots ou un autre titre.') : '';
+    if (rs.length) montrer(rs, q ? '' : '<h2>En ce moment</h2>'); else zone.innerHTML = q ? vide('Aucun résultat', 'Essaie avec moins de mots ou un autre titre.') : '';
   } catch (err) { if (n !== tourRecherche) return; zone.innerHTML = `<p class="vide">${E(err.message)}</p>`; }
   zone.style.opacity = 1;
   if (q) zone.insertAdjacentHTML('beforeend', manuel);
@@ -335,14 +349,14 @@ const majBoutons = () => $$('[data-a=ajout]', vue).forEach(b => { const t = docu
 async function classer(r) {
   const o = r.id ? await api('oeuvres/' + r.id) : null, listes = o ? o.listes : await api('listes'), avant = o?.suivi || null, amis = o ? o.amis : (await api('amis')).amis.map(a => ({ id: a.id, nom: a.nom, vu: null }));
   const dedans = new Set(listes.filter(l => l.dedans).map(l => l.id));
-  aj = { r, avant, listes, dedans, choisies: new Set(dedans), note: avant?.note || 0, jour: null, statut: avant ? statutDe({ type: r.type, statut: avant.statut }) : dedans.size ? null : 'envie', amis };
+  aj = { r, avant, listes, dedans, choisies: new Set(dedans), note: avant?.note || 0, jour: null, statut: avant ? avant.statut : dedans.size ? null : 'envie', amis };
   cocherAmis(); if (amis.some(a => a.id === ecran.avecAmi) && location.hash.startsWith('#/rechercher/')) { aj.avec.add(ecran.avecAmi); aj.statut ||= 'envie'; }
   feuilleClasser();
 }
 /** Amis cochés au départ : ceux avec qui le titre est déjà en commun dans ce statut. */
 const cocherAmis = () => { aj.avec = new Set(aj.amis.filter(a => aj.statut === 'fini' ? a.vu === 1 : a.vu !== null).map(a => a.id)); };
 function feuilleClasser() {
-  const avec = aj.amis.filter(a => aj.avec.has(a.id)).map(a => E(a.nom)), chez = { film: { envie: 'films à voir', fini: 'films vus' }, livre: { envie: 'livres à lire', encours: 'livres à lire', fini: 'livres lus' } }[aj.r.type][aj.statut];
+  const avec = aj.amis.filter(a => aj.avec.has(a.id)).map(a => E(a.nom)), chez = { film: { envie: 'films à voir', encours: 'films en cours', fini: 'films vus' }, serie: { envie: 'séries à voir', encours: 'séries en cours', fini: 'séries vues' }, livre: { envie: 'livres à lire', encours: 'livres en cours', fini: 'livres lus' } }[aj.r.type][aj.statut];
   const { r, avant } = aj, dejaFini = avant?.statut === 'fini', jourLibre = aj.jour && aj.jour !== jourIso();
   ouvrir(`<div class="pile" style="gap:16px"><div class="ligne">${couv(r, 'c52')}<span class="plein"><h2>${E(r.titre)}</h2><span class="sub">${nature(r)}</span></span><button class="rond" data-a="fermer" aria-label="Fermer">${ic('x')}</button></div>
   <div class="segment">${STATUTS[r.type].map(([k, l]) => `<button data-a="aj-statut" data-v="${k}" aria-pressed="${aj.statut === k}">${l}</button>`).join('')}</div>
@@ -360,7 +374,7 @@ async function validerClassement() {
   for (const l of moins) await api(`listes/${l}/oeuvres/${id}`, 'DELETE');
   const vu = statut === 'fini', avecMoi = amis.filter(a => avec.has(a.id));
   for (const a of amis) {
-    if (avec.has(a.id)) { if (statut && (a.vu === null || !!a.vu !== vu)) await api(`amis/${a.id}/oeuvres/${id}`, 'PUT', { vu, ...(vu && jour && { jour }) }); }
+    if (avec.has(a.id)) { if (statut && (a.vu === null || !!a.vu !== vu || (statut === 'encours' && avant?.statut !== statut))) await api(`amis/${a.id}/oeuvres/${id}`, 'PUT', { vu, encours: statut === 'encours', ...(vu && jour && { jour }) }); }
     else if (a.vu !== null && (!vu || a.vu === 1)) await api(`amis/${a.id}/oeuvres/${id}`, 'DELETE');
   }
   const maj = async st => { r.statut = st; majBoutons(); if (location.hash === '#/fiche/' + id) await rafraichir(); };
@@ -373,6 +387,24 @@ async function validerClassement() {
     for (const l of plus) await api(`listes/${l}/oeuvres/${id}`, 'DELETE');
     await maj(null);
   });
+}
+
+// --- Épisodes ---------------------------------------------------------------
+const sorti = (i, s, e) => !i.dernier || s < i.dernier[0] || (s === i.dernier[0] && e <= i.dernier[1]);
+const sortis = (i, s) => Array.from({ length: i.saisons.find(x => x[0] === s)[1] }, (_, k) => [s, k + 1]).filter(([, e]) => sorti(i, s, e));
+const amisEpisodes = () => ecran.sansAmis === dernierEtat.id ? [] : dernierEtat.amis.filter(a => a.vu !== null).map(a => a.id);
+function blocEpisodes(o, communs) {
+  const i = o.infos, v = i.suivi, vus = new Set(v.episodes.map(x => x.join('-'))), courante = v.suite?.[0];
+  return `<section class="pile"><div class="entre"><h2>Épisodes</h2><span class="sub">${v.vus} sur ${v.total}</span></div>${v.total ? barre(Math.round(100 * v.vus / v.total)) : ''}
+    ${v.suite ? `<button class="bt ${o.suivi ? 'fort' : ''}" data-a="episode" data-v="${v.suite.join('-')}" aria-pressed="false">${ic('check')}J'ai vu : ${episode(v.suite).toLowerCase()}</button>` : v.total ? `<p class="sub">Tu as tout vu.${i.prochain ? ` Prochain épisode le ${dateFr(i.prochain)}.` : ''}</p>` : `<p class="sub">Aucun épisode n'est encore sorti.</p>`}
+    ${communs.length ? `<div class="puces libre"><button class="bt petit bord" data-a="ep-avec" aria-pressed="${ecran.sansAmis !== o.id}">Cocher aussi pour ${E(noms(communs.map(a => a.nom)))}</button></div>` : ''}
+    <div class="saisons">${i.saisons.map(([s, n]) => { const dispo = sortis(i, s), faits = dispo.filter(x => vus.has(x.join('-'))).length, tout = dispo.length && faits === dispo.length; return `<details data-s="${s}" ${s === courante ? 'open' : ''}><summary>Saison ${s} <span class="${tout ? 'ok' : 'sub'}">${tout ? 'Vue' : `${faits} sur ${n}`}</span></summary><div class="eps">${Array.from({ length: n }, (_, k) => { const la = vus.has(`${s}-${k + 1}`); return `<button data-a="episode" data-v="${s}-${k + 1}" aria-pressed="${la}" aria-label="Épisode ${k + 1}" ${sorti(i, s, k + 1) || la ? '' : 'disabled'}>${k + 1}</button>`; }).join('')}</div>${dispo.length ? `<button class="bt petit bord" data-a="saison" data-v="${s}" data-oui="${tout ? 0 : 1}">${tout ? 'Tout décocher' : 'Toute la saison est vue'}</button>` : ''}</details>`; }).join('')}</div></section>`;
+}
+async function cocher(o, episodes, vu, avec) {
+  const ouvertes = $$('.saisons details[open]').map(d => d.dataset.s), r = await api(`oeuvres/${o.id}/episodes`, 'PUT', { episodes, vu, avec });
+  await rafraichir(); ouvertes.forEach(s => { const d = $(`.saisons details[data-s="${s}"]`); if (d) d.open = true; });
+  if (vu && r.fini) { await classer(o); aj.jour = jourIso(); return feuilleClasser(); }
+  dire(`${episodes.length > 1 ? pluriel(episodes.length, 'épisode') : episode(episodes[0])} ${vu ? 'vu' : 'décoché'}${episodes.length > 1 ? 's' : ''}`, async () => { await api(`oeuvres/${o.id}/episodes`, 'PUT', { episodes, vu: !vu, avec }); await rafraichir(); });
 }
 
 // --- Code-barres ------------------------------------------------------------
@@ -417,7 +449,7 @@ function remplirRayon(tous) {
 }
 const choixCouleur = c => `<fieldset style="border:0;padding:0;margin:0"><legend style="font-weight:600;margin-bottom:10px;font-size:15px">Couleur</legend><div class="couleurs">${COULEURS.map((k, i) => `<label><input type="radio" name="couleur" value="${k}" aria-label="${['Rouge', 'Bleu', 'Vert', 'Prune', 'Ocre', 'Gris'][i]}" ${k === c ? 'checked' : ''}><i style="background:${k}"></i></label>`).join('')}</div></fieldset>`;
 const formListe = (f, l = {}) => formulaire(f, champ('nom', 'Nom', 'required maxlength="60" placeholder="Soirées ciné"', l.nom) + choixCouleur(l.couleur || COULEURS[0]), l.id ? 'Enregistrer' : 'Créer la liste');
-const feuilleDate = () => ouvrir(`${tete(dernierEtat.type === 'film' ? "Quand l'as-tu vu ?" : "Quand l'as-tu fini ?")}<div class="pile"><button class="bt fort" data-a="jour" data-v="${jourIso()}">Aujourd'hui</button><button class="bt" data-a="jour" data-v="${jourIso(new Date(Date.now() - 864e5))}">Hier</button><label class="bt datech">Autre date<input type="date" id="autre-jour" max="${jourIso()}" aria-label="Autre date"></label></div>`);
+const feuilleDate = () => ouvrir(`${tete(dernierEtat.type !== 'livre' ? `Quand l'as-tu vu${dernierEtat.type === 'serie' ? 'e' : ''} ?` : "Quand l'as-tu fini ?")}<div class="pile"><button class="bt fort" data-a="jour" data-v="${jourIso()}">Aujourd'hui</button><button class="bt" data-a="jour" data-v="${jourIso(new Date(Date.now() - 864e5))}">Hier</button><label class="bt datech">Autre date<input type="date" id="autre-jour" max="${jourIso()}" aria-label="Autre date"></label></div>`);
 async function noterJour(j) { await api(`oeuvres/${dernierEtat.id}/vues`, 'POST', { jour: j }); fermer(); await rafraichir(); }
 const feuilleLien = (t, p, lien, texte) => { ecran.partage = texte; ouvrir(`${tete(t)}<div class="pile"><p>${p}</p><input readonly aria-label="Lien d'invitation" value="${E(lien)}" class="lien-champ"><button class="bt fort" data-a="partager">${navigator.share || window.EtagereAndroid ? 'Partager le lien' : 'Copier le lien'}</button></div>`); };
 const confirmer = (t, p, a, bouton, d = '') => ouvrir(`${tete(t)}<div class="pile"><p>${p}</p><button class="bt fort" style="background:var(--err);color:var(--fond)" data-a="${a}" ${d}>${bouton}</button></div>`);
@@ -444,7 +476,7 @@ const ACTIONS = {
   'aj-jour': b => { aj.jour = b.dataset.v || null; feuilleClasser(); },
   'aj-liste': b => { const l = +b.dataset.id; aj.choisies.has(l) ? aj.choisies.delete(l) : aj.choisies.add(l); feuilleClasser(); },
   'aj-valider': validerClassement,
-  manuel: () => ouvrir(tete('Créer une fiche') + formulaire('manuel', `<label>Type<select name="type"><option value="film">Film</option><option value="livre" ${ecran.type === 'livre' ? 'selected' : ''}>Livre</option></select></label>` + champ('titre', 'Titre', 'required maxlength="300"', ecran.q) + champ('createur', 'Réalisateur ou auteur', 'maxlength="200"') + champ('annee', 'Année', 'type="number" min="-3000" max="2200"'), 'Créer')),
+  manuel: () => ouvrir(tete('Créer une fiche') + formulaire('manuel', `<label>Type<select name="type"><option value="film">Film</option><option value="serie" ${ecran.type === 'serie' ? 'selected' : ''}>Série</option><option value="livre" ${ecran.type === 'livre' ? 'selected' : ''}>Livre</option></select></label>` + champ('titre', 'Titre', 'required maxlength="300"', ecran.q) + champ('createur', 'Réalisateur ou auteur', 'maxlength="200"') + champ('annee', 'Année', 'type="number" min="-3000" max="2200"'), 'Créer')),
   'modifier-oeuvre': () => ouvrir(tete('Modifier la fiche') + formulaire('modifier-oeuvre', champ('titre', 'Titre', 'required maxlength="300"', dernierEtat.titre) + champ('createur', 'Réalisateur ou auteur', 'maxlength="200"', dernierEtat.createur) + champ('annee', 'Année', 'type="number" min="-3000" max="2200"', dernierEtat.annee), 'Enregistrer')),
   proche: async b => aller('/fiche/' + await identifiant(dernierEtat.infos.proches[b.dataset.n])),
   date: () => feuilleDate(), jour: b => noterJour(b.dataset.v),
@@ -452,23 +484,29 @@ const ACTIONS = {
   favori: async () => { await suivre(dernierEtat.id, { favori: !dernierEtat.suivi.favori }); await rafraichir(); },
   avis: () => ouvrir(tete('Ton avis') + formulaire('avis', `<label><span class="sub">Visible par les personnes avec qui ce titre est en commun.</span><textarea name="avis" maxlength="5000" aria-label="Ton avis">${E(dernierEtat.suivi.avis)}</textarea></label>`, 'Enregistrer')),
   suite: b => { b.previousElementSibling.classList.remove('court'); b.remove(); },
-  oublier: () => confirmer('Retirer ce titre ?', 'Ta note, ton avis et tes dates pour ce titre seront supprimés. Il reste dans tes listes et chez tes amis.', 'oublier-oui', 'Retirer'),
+  oublier: () => confirmer('Retirer ce titre ?', 'Ta note, ton avis, tes dates et tes épisodes pour ce titre seront supprimés. Il reste dans tes listes et chez tes amis.', 'oublier-oui', 'Retirer'),
   'oublier-oui': async () => { await api(`oeuvres/${dernierEtat.id}/suivi`, 'DELETE'); fermer(); await rafraichir(); },
   'nouvelle-liste': b => ouvrir(tete('Nouvelle liste') + formListe(b.closest('dialog') ? 'liste-ici' : 'nouvelle-liste')),
   'menu-liste': () => { const l = dernierEtat, mien = l.proprio === moi.id; ouvrir(`${tete(E(l.nom))}${formListe('modifier-liste', l)}${mien && l.membres.length > 1 ? `<h2 style="margin:24px 0 4px">Membres</h2><div class="rangs">${l.membres.filter(m => m.id !== moi.id).map(m => `<div>${avatar(m)}<strong class="plein">${E(m.nom)}</strong><button class="bt petit bord" data-a="oter-membre" data-id="${m.id}">Retirer</button></div>`).join('')}</div>` : ''}<button class="bt bord danger" style="width:100%;margin-top:16px" data-a="fin-liste">${mien ? 'Supprimer la liste' : 'Quitter la liste'}</button>`); },
   avec: b => { ecran.avec = +b.dataset.id; ecran.hero = 0; return rafraichir(); },
   autre: async () => { const b = await maBiblio(), c = b.filter(o => range('film', 'envie')(o) && o.id !== ecran.hero && (!ecran.avec || o.avec.includes(ecran.avec))); ecran.hero = c[Math.floor(Math.random() * c.length)]?.id; await rafraichir(); },
   async regarder() { const o = ecran.heros; await classer(o); aj.statut = 'fini'; aj.jour = jourIso(); cocherAmis(); if (ecran.avec) { aj.avec.add(ecran.avec); aj.touche = true; } feuilleClasser(); },
+  'episode-suivant': async b => { const o = biblio.find(x => x.id == b.dataset.id); await cocher(o, [o.suivi.suite], true, o.avec); },
+  async terminer(b) { await classer(dernierEtat?.id == b.dataset.id ? dernierEtat : biblio.find(x => x.id == b.dataset.id)); aj.statut = 'fini'; aj.jour = jourIso(); if (!aj.touche) aj.avec = new Set(aj.amis.filter(a => a.vu !== null).map(a => a.id)); feuilleClasser(); },
+  episode: async b => { const [s, e] = b.dataset.v.split('-').map(Number); await cocher(dernierEtat, [[s, e]], b.getAttribute('aria-pressed') !== 'true', amisEpisodes()); },
+  saison: async b => { const s = +b.dataset.v, oui = b.dataset.oui === '1', vus = new Set(dernierEtat.infos.suivi.episodes.map(x => x.join('-'))); await cocher(dernierEtat, sortis(dernierEtat.infos, s).filter(x => vus.has(x.join('-')) !== oui), oui, amisEpisodes()); },
+  'ep-avec': b => { ecran.sansAmis = b.getAttribute('aria-pressed') === 'true' ? dernierEtat.id : 0; b.setAttribute('aria-pressed', !ecran.sansAmis); },
+  renvoyer: async () => { await api('inscription', 'POST', ecran.inscription); dire('E-mail renvoyé'); },
   'filtre-ami': b => { ecran.ami = +b.dataset.id; $$('[data-a=filtre-ami]').forEach(x => x.setAttribute('aria-pressed', x === b)); ecran.dessiner(); },
   'ami-vue': b => { ecran.amiVue = b.dataset.v; return rafraichir(); },
-  'ajouter-ami': () => ouvrir(`${tete('Ajouter un ami')}<p style="margin-bottom:16px">Vous verrez seulement les films et les livres que vous mettez en commun.</p>${formulaire('ami', mail(), "Envoyer l'invitation")}<button class="bt" style="width:100%;margin-top:12px" data-a="lien-ami">Partager un lien</button>`),
+  'ajouter-ami': () => ouvrir(`${tete('Ajouter un ami')}<p style="margin-bottom:16px">Vous verrez seulement les titres que vous mettez en commun.</p>${formulaire('ami', mail(), "Envoyer l'invitation")}<button class="bt" style="width:100%;margin-top:12px" data-a="lien-ami">Partager un lien</button>`),
   async 'lien-ami'() {
     const r = await api('amis/lien', 'POST', {});
     feuilleLien('Inviter un ami', "Envoie ce lien à ton ami. Il marche pour une seule personne, pendant 14 jours.", `${r.adresse || location.origin}/#/rejoindre/${r.jeton}`, 'Deviens mon ami sur Étagère');
   },
   'accepter-ami': async b => { await api(`amis/${b.dataset.id}/accepter`, 'POST', {}); await rafraichir(); dire('Vous êtes amis'); },
   'refuser-ami': async b => { await api('amis/' + b.dataset.id, 'DELETE'); await rafraichir(); },
-  'menu-ami': () => confirmer(`Retirer ${E(dernierEtat.nom)} de tes amis ?`, "Vos titres ne seront plus en commun. Chacun garde ses films, ses livres et ses notes.", 'fin-ami', 'Retirer'),
+  'menu-ami': () => confirmer(`Retirer ${E(dernierEtat.nom)} de tes amis ?`, "Vos titres ne seront plus en commun. Chacun garde ses titres et ses notes.", 'fin-ami', 'Retirer'),
   'fin-ami': async () => { await api('amis/' + dernierEtat.id, 'DELETE'); fermer(); aller('/listes', true); },
   'oter-membre': async b => { await api(`listes/${dernierEtat.id}/membres/${b.dataset.id}`, 'DELETE'); fermer(); await rafraichir(); },
   'fin-liste': () => { const mien = dernierEtat.proprio === moi.id; confirmer(mien ? 'Supprimer la liste ?' : 'Quitter la liste ?', mien ? 'Elle disparaîtra aussi chez les personnes avec qui tu la partages. Tes notes et avis restent.' : 'Il te faudra une nouvelle invitation pour revenir.', 'fin-liste-oui', mien ? 'Supprimer' : 'Quitter'); },
@@ -484,21 +522,21 @@ const ACTIONS = {
     i.select(); try { await navigator.clipboard.writeText(i.value); } catch { document.execCommand('copy'); } dire('Lien copié');
   },
   vote: async b => { const e = dernierEtat.elements.find(x => x.id == b.dataset.id); await api(`listes/${dernierEtat.id}/oeuvres/${e.id}`, 'PUT', { vote: !e.vote }); await rafraichir(); },
-  'menu-element': b => { const e = dernierEtat.elements.find(x => x.id == b.dataset.id); ouvrir(`${tete(E(e.titre))}<div class="pile"><button class="bt" data-a="fait" data-id="${e.id}">${e.fait ? 'Remettre dans la liste' : e.type === 'film' ? 'Marquer comme vu ensemble' : 'Marquer comme lu'}</button><button class="bt bord danger" data-a="enlever" data-id="${e.id}">Enlever de la liste</button></div>`); },
+  'menu-element': b => { const e = dernierEtat.elements.find(x => x.id == b.dataset.id); ouvrir(`${tete(E(e.titre))}<div class="pile"><button class="bt" data-a="fait" data-id="${e.id}">${e.fait ? 'Remettre dans la liste' : e.type !== 'livre' ? `Marquer comme vu${e.type === 'serie' ? 'e' : ''} ensemble` : 'Marquer comme lu'}</button><button class="bt bord danger" data-a="enlever" data-id="${e.id}">Enlever de la liste</button></div>`); },
   fait: async b => { const e = dernierEtat.elements.find(x => x.id == b.dataset.id); await api(`listes/${dernierEtat.id}/oeuvres/${e.id}`, 'PUT', { fait: !e.fait }); fermer(); await rafraichir(); },
   enlever: async b => { const l = dernierEtat.id, o = b.dataset.id; await api(`listes/${l}/oeuvres/${o}`, 'DELETE'); fermer(); await rafraichir(); dire('Enlevé de la liste', async () => { await api(`listes/${l}/oeuvres/${o}`, 'PUT', {}); await rafraichir(); }); },
   choisir() { // un titre qui a plus de cœurs a plus de chances de sortir
     const es = dernierEtat.elements.filter(e => !e.fait && (e.id !== ecran.tire || dernierEtat.elements.filter(x => !x.fait).length < 2)), total = es.reduce((t, e) => t + 1 + e.votes, 0);
     let x = Math.random() * total; const e = es.find(y => (x -= 1 + y.votes) < 0) || es[0]; ecran.tire = e.id;
-    ouvrir(`${tete(e.type === 'film' ? 'Ce sera...' : 'À lire :')}<div class="pile" style="align-items:center;text-align:center">${couv(e, 'tire')}<h1>${E(e.titre)}</h1><p class="sub">${E([e.annee, e.createur].filter(Boolean).join(', '))}</p><a class="bt fort" style="width:100%" href="${lienFiche(e)}">Voir la fiche</a><button class="bt" style="width:100%" data-a="choisir">${ic('dice')}Un autre</button></div>`);
+    ouvrir(`${tete(e.type !== 'livre' ? 'Ce sera...' : 'À lire :')}<div class="pile" style="align-items:center;text-align:center">${couv(e, 'tire')}<h1>${E(e.titre)}</h1><p class="sub">${E([e.annee, e.createur].filter(Boolean).join(', '))}</p><a class="bt fort" style="width:100%" href="${lienFiche(e)}">Voir la fiche</a><button class="bt" style="width:100%" data-a="choisir">${ic('dice')}Un autre</button></div>`);
     $('.tire', feuille).style.width = '180px';
   },
   rejoindre: async () => { const j = localStorage.getItem('invitation'); const r = await api('rejoindre', 'POST', { jeton: j }); localStorage.removeItem('invitation'); aller(r.suite, true); },
   compte: () => ouvrir(tete('Ton compte') + formulaire('compte', champ('nom', 'Prénom', 'required maxlength="40" autocomplete="given-name"', moi.nom) + `<p class="sub">Laisse les deux cases vides pour garder ton mot de passe. Le changer déconnecte tes autres appareils.</p>` + mdpChamp('Mot de passe actuel', 'current-password', 'ancien').replace(' required', '') + mdpChamp('Nouveau mot de passe', 'new-password').replace(' required', ''), 'Enregistrer')),
   importer: () => $('#fichier').click(),
-  credits: () => ouvrir(`${tete('À propos')}<div class="pile"><p>Étagère garde tes films et tes livres sur ton propre serveur.</p><img src="/tmdb.svg" alt="TMDB" width="56" height="56"><p>This product uses the TMDB API but is not endorsed or certified by TMDB.</p><p class="sub">Les films viennent de TMDB, les plateformes de JustWatch, les livres de Google Books et d'Open Library.</p></div>`),
+  credits: () => ouvrir(`${tete('À propos')}<div class="pile"><p>Étagère garde tes films, tes séries et tes livres sur ton propre serveur.</p><img src="/tmdb.svg" alt="TMDB" width="56" height="56"><p>This product uses the TMDB API but is not endorsed or certified by TMDB.</p><p class="sub">Les films et les séries viennent de TMDB, les plateformes de JustWatch, les livres de Google Books et d'Open Library.</p></div>`),
   sortir: async () => { await api('deconnexion', 'POST', {}); await oublierLocal(); moi = await api('moi'); aller('/', true); },
-  'supprimer-compte': () => ouvrir(tete('Supprimer ton compte ?') + '<p style="margin-bottom:16px">Tes films, livres, avis et les listes que tu as créées seront effacés pour toujours.</p>' + formulaire('supprimer-compte', mdpChamp('Ton mot de passe', 'current-password'), 'Tout supprimer')),
+  'supprimer-compte': () => ouvrir(tete('Supprimer ton compte ?') + '<p style="margin-bottom:16px">Tes films, séries, livres, avis et les listes que tu as créées seront effacés pour toujours.</p>' + formulaire('supprimer-compte', mdpChamp('Ton mot de passe', 'current-password'), 'Tout supprimer')),
   'test-mail': async () => { dire('Envoi en cours'); const r = await api('reglages/test-mail', 'POST', {}); dire('E-mail envoyé à ' + r.a); },
   'oter-compte': b => confirmer(`Supprimer le compte de ${E(b.dataset.nom)} ?`, 'Ses avis et les listes créées par cette personne seront effacés pour toujours.', 'oter-compte-oui', 'Supprimer', `data-id="${b.dataset.id}"`),
   'oter-compte-oui': async b => { await api('comptes/' + b.dataset.id, 'DELETE'); fermer(); await rafraichir(); },
@@ -516,7 +554,7 @@ document.addEventListener('click', async e => {
 const nombre = v => v === '' ? null : Number(v);
 const FORMS = {
   installer: async d => entrer(await api('installer', 'POST', d)), connexion: async d => entrer(await api('connexion', 'POST', d)),
-  async inscription(d) { await api('inscription', 'POST', { ...d, invitation: localStorage.getItem('invitation') || '' }); courrier('Regarde tes e-mails', `On a envoyé un lien de confirmation à <b>${E(d.email)}</b>. Il est valable 24 heures. Pense à regarder dans les indésirables.`); },
+  async inscription(d) { ecran.inscription = { ...d, invitation: localStorage.getItem('invitation') || '' }; await api('inscription', 'POST', ecran.inscription); courrier('Regarde tes e-mails', `On a envoyé un lien de confirmation à <b>${E(d.email)}</b>. Il est valable 24 heures. Pense à regarder dans les indésirables.`, '<button class="bt" data-a="renvoyer">Je n’ai rien reçu, renvoyer</button>'); },
   async oubli(d) { await api('oubli', 'POST', d); courrier('Regarde tes e-mails', `Si un compte existe pour <b>${E(d.email)}</b>, un lien vient de partir. Il est valable une heure.`); },
   'nouveau-mdp': async d => { await entrer(await api('nouveau-mdp', 'POST', { ...d, jeton: ecran.jeton })); dire('Mot de passe changé'); },
   isbn: d => { const c = d.code.replace(/[\s-]/g, ''); if (!/^(97[89]\d{10}|\d{9}[\dXx])$/.test(c)) throw new Error("Ce numéro n'est pas un ISBN."); return parIsbn(c); },
@@ -531,7 +569,7 @@ const FORMS = {
   reglages: async d => { if (d.smtp_port) d.smtp_port = Number(d.smtp_port); moi = await api('reglages', 'PUT', d); ecran.memoire = null; await rafraichir(); dire('Enregistré'); },
   'supprimer-compte': async d => { await api('moi/supprimer', 'POST', d); fermer(); await oublierLocal(); moi = await api('moi'); aller('/', true); },
 };
-const courrier = (t, p) => { vue.innerHTML = `<h1>${t}</h1><p>${p}</p><a class="lien" href="#/">Retour à la connexion</a>`; if (location.hash === '#/' || !location.hash) $('.lien', vue).onclick = () => afficher(); };
+const courrier = (t, p, b = '') => { vue.innerHTML = `<h1>${t}</h1><p>${p}</p>${b}<a class="lien" href="#/">Retour à la connexion</a>`; if (location.hash === '#/' || !location.hash) $('.lien', vue).onclick = () => afficher(); };
 document.addEventListener('submit', async e => {
   e.preventDefault();
   const f = e.target, b = $('button.fort', f), err = $('.err', f);

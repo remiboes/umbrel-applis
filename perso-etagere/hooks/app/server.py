@@ -169,15 +169,20 @@ def inscription(req, con):
     con.execute("DELETE FROM inscriptions WHERE expire<?", (t,))
     racine = reglage(con, "adresse")
     if con.execute("SELECT 1 FROM comptes WHERE email=?", (email,)).fetchone():
-        courriel.envoyer_plus_tard(con, email, "Tu as déjà un compte Étagère",
+        message = ("Tu as déjà un compte Étagère",
                                    "Quelqu'un a essayé de créer un compte avec cette adresse, qui en a déjà un.\n\nSi c'était toi, connecte-toi. "
                                    "Tu peux aussi choisir un nouveau mot de passe depuis l'écran de connexion.", "Ouvrir Étagère", racine + "/")
     else:
         secret, e = jeton()
         con.execute("INSERT INTO inscriptions VALUES(?,?,?,?,?,?)", (e, email, nom, h, jeton_recu(req.data, "invitation"), t + JOUR))
-        courriel.envoyer_plus_tard(con, email, "Confirme ton adresse e-mail",
+        message = ("Confirme ton adresse e-mail",
                                    "Bienvenue sur Étagère ! Confirme ton adresse pour activer ton compte.\n\nCe lien est valable 24 heures. "
                                    "Si tu n'as rien demandé, ignore cet e-mail.", "Confirmer mon adresse", f"{racine}/#/verifier/{secret}")
+    # Un e-mail part dans les deux cas : dire qu'il a échoué ne révèle pas si l'adresse est connue.
+    conf = courriel.configuration(con)
+    con.commit()
+    if not courriel.envoyer_et_noter(conf, email, *message):
+        raise Erreur("L'e-mail n'a pas pu partir vers cette adresse. Vérifie-la, ou préviens la personne qui gère l'appli.", 502)
     return {}
 
 
@@ -293,6 +298,11 @@ def test_mail(req, con):
     return {"a": a}
 
 
+@route("GET", "/api/envois", "admin")
+def envois(req, con):
+    return [dict(e) for e in con.execute("SELECT quand,a,sujet,erreur FROM envois ORDER BY id DESC LIMIT 10")]
+
+
 @route("GET", "/api/comptes", "admin")
 def comptes(req, con):
     return [dict(c) for c in con.execute("SELECT id,nom,email,admin FROM comptes ORDER BY id")]
@@ -332,16 +342,19 @@ def recherche(req, con):
     con.commit()
     if not q:
         try:
-            return marquer(con, req.moi, [dict(x) for x in sources.tendances(c["tmdb"])]) if type_ != "livre" and c["tmdb"] else []
+            if type_ == "livre" or not c["tmdb"]:
+                return []
+            groupes = [f(c["tmdb"]) for t, f in (("film", sources.tendances), ("serie", sources.tendances_series)) if type_ in (t, "tout")]
+            return marquer(con, req.moi, [dict(x) for i in range(12) for g in groupes for x in g[i:i + 1]])
         except sources.Indisponible:
             return []
     code = re.sub(r"[\s-]", "", q)
-    if re.fullmatch(r"97[89]\d{10}|\d{9}[\dXx]", code, re.A) and type_ != "film":
+    if re.fullmatch(r"97[89]\d{10}|\d{9}[\dXx]", code, re.A) and type_ in ("livre", "tout"):
         r = sources.isbn(c["google"], code)
         return marquer(con, req.moi, [dict(r)] if r else [])
     groupes, erreurs = [], []
-    futur = sources.pool.submit(sources.films, c["tmdb"], q) if type_ != "livre" else None
-    for obtenir in ([futur.result] if futur else []) + ([lambda: sources.livres(c["google"], q)] if type_ != "film" else []):
+    futurs = [sources.pool.submit(f, c["tmdb"], q) for t, f in (("film", sources.films), ("serie", sources.series)) if type_ in (t, "tout")]
+    for obtenir in [f.result for f in futurs] + ([lambda: sources.livres(c["google"], q)] if type_ in ("livre", "tout") else []):
         try:
             groupes.append(obtenir())
         except (Erreur, sources.Indisponible) as err:
@@ -372,8 +385,8 @@ def enregistrer(con, o, compte=None):
 def ajouter_oeuvre(req, con):
     d = req.data
     if d.get("source") == "manuel":
-        if d.get("type") not in ("film", "livre"):
-            raise Erreur("Choisis film ou livre.")
+        if d.get("type") not in ("film", "serie", "livre"):
+            raise Erreur("Choisis film, série ou livre.")
         o = {"type": d["type"], "source": "manuel", "source_id": jeton()[0], "titre": texte(d, "titre", 300, "Il manque le titre."),
              "annee": entier(d, "annee", -3000, 2200), "createur": texte(d, "createur", 200), "image": ""}
         return {"id": enregistrer(con, o, req.moi)}
@@ -406,7 +419,7 @@ def oeuvre(req, con, ident):
 @route("GET", r"/api/oeuvres/(\d{1,15})")
 def fiche(req, con, ident):
     o = oeuvre(req, con, ident)
-    if o["source"] != "manuel" and (o["maj"] < time.time() - 14 * JOUR or o["type"] == "film" and '"fond"' not in o["infos"]):
+    if o["source"] != "manuel" and (o["maj"] < time.time() - (1 if o["type"] == "serie" else 14) * JOUR or o["type"] == "film" and '"fond"' not in o["infos"]):
         c = cles(con)
         try:
             frais = sources.details(c, o["type"], o["source"], o["source_id"])
@@ -416,6 +429,8 @@ def fiche(req, con, ident):
             pass
     s = con.execute("SELECT statut,note,avis,favori,progres FROM suivis WHERE compte=? AND oeuvre=?", (req.moi, o["id"])).fetchone()
     infos = json.loads(o["infos"])
+    if o["type"] == "serie":
+        infos["suivi"] = avancement(con, req.moi, o, True)
     if infos.get("proches"):
         infos["proches"] = marquer(con, req.moi, infos["proches"])
     return {**brut(o), "resume": o["resume"], "infos": infos, "modifiable": o["source"] == "manuel" and o["cree_par"] == req.moi,
@@ -464,6 +479,8 @@ def suivre(req, con, ident):
     con.execute("""INSERT INTO suivis VALUES(?,?,?,?,?,?,?,?,?) ON CONFLICT(compte,oeuvre) DO UPDATE SET statut=excluded.statut, note=excluded.note,
                    avis=excluded.avis, favori=excluded.favori, progres=excluded.progres, maj=excluded.maj""",
                 (req.moi, o["id"], s["statut"], s["note"], s["avis"], s["favori"], s["progres"], s["ajoute"], t))
+    if o["type"] == "serie" and s["statut"] == "fini" and not (avant and avant["statut"] == "fini"):
+        cocher(con, req.moi, o["id"], diffuses(json.loads(o["infos"])))
     if s["statut"] == "fini" and "jour" in d and not (avant and avant["statut"] == "fini"):
         con.execute("INSERT INTO vues(compte,oeuvre,jour,lieu) VALUES(?,?,?,'')", (req.moi, o["id"], jour(d)))
     return {}
@@ -473,8 +490,62 @@ def suivre(req, con, ident):
 def ne_plus_suivre(req, con, ident):
     con.execute("DELETE FROM suivis WHERE compte=? AND oeuvre=?", (req.moi, int(ident)))
     con.execute("DELETE FROM vues WHERE compte=? AND oeuvre=?", (req.moi, int(ident)))
+    con.execute("DELETE FROM episodes WHERE compte=? AND oeuvre=?", (req.moi, int(ident)))
     con.execute("DELETE FROM partages WHERE oeuvre=? AND (a=? OR b=?)", (int(ident), req.moi, req.moi))
     return {}
+
+
+# --- Épisodes -------------------------------------------------------------
+def diffuses(infos):
+    """Épisodes déjà diffusés, dans l'ordre."""
+    fin = infos.get("dernier")
+    return [(s, e) for s, n in infos.get("saisons", []) for e in range(1, n + 1) if not fin or [s, e] <= fin]
+
+
+def avancement(con, compte, o, detail=False):
+    """Prochain épisode : celui qui suit le dernier épisode vu, sinon le premier oublié."""
+    vus = {(e["saison"], e["episode"]) for e in con.execute("SELECT saison,episode FROM episodes WHERE compte=? AND oeuvre=?", (compte, o["id"]))}
+    tous = diffuses(json.loads(o["infos"]))
+    restants = [x for x in tous if x not in vus]
+    suite = next((x for x in restants if vus and x > max(vus)), restants[0] if restants else None)
+    r = {"suite": suite, "vus": len([x for x in tous if x in vus]), "total": len(tous)}
+    return {**r, "episodes": sorted(vus)} if detail else r
+
+
+def cocher(con, compte, oeuvre_id, episodes):
+    con.executemany("INSERT OR IGNORE INTO episodes VALUES(?,?,?,?)", [(compte, oeuvre_id, s, e) for s, e in episodes])
+
+
+@route("PUT", r"/api/oeuvres/(\d{1,15})/episodes")
+def noter_episodes(req, con, ident):
+    """Coche ou décoche des épisodes, pour soi et pour les amis avec qui la série est en commun."""
+    o, d, t = oeuvre(req, con, ident), req.data, time.time()
+    infos = json.loads(o["infos"])
+    existe = {(s, e) for s, n in infos.get("saisons", []) for e in range(1, n + 1)}
+    liste = d.get("episodes")
+    if not isinstance(liste, list) or not 0 < len(liste) <= 2000 or not all(
+            isinstance(x, list) and len(x) == 2 and all(type(y) is int for y in x) and tuple(x) in existe for x in liste):
+        raise Erreur("Cet épisode n'existe pas.")
+    avec = d.get("avec") or []
+    if not isinstance(avec, list) or len(avec) > 100 or not all(type(a) is int for a in avec):
+        raise Erreur("Données illisibles.")
+    communs = [a for a in avec if con.execute("""SELECT 1 FROM amis x JOIN partages p ON p.a=min(x.compte,x.ami) AND p.b=max(x.compte,x.ami)
+                                                 WHERE x.compte=? AND x.ami=? AND p.oeuvre=?""", (req.moi, a, o["id"])).fetchone()]
+    fini = False
+    for compte in [req.moi, *communs]:
+        if d.get("vu") is False:
+            con.executemany("DELETE FROM episodes WHERE compte=? AND oeuvre=? AND saison=? AND episode=?", [(compte, o["id"], *x) for x in liste])
+        else:
+            cocher(con, compte, o["id"], liste)
+        a = avancement(con, compte, o)
+        statut = "fini" if a["total"] and a["vus"] == a["total"] and infos.get("terminee") else "encours" if a["vus"] else None
+        if statut:  # décocher tout ne change pas le rangement
+            con.execute("""INSERT INTO suivis(compte,oeuvre,statut,ajoute,maj) VALUES(?,?,?,?,?)
+                           ON CONFLICT(compte,oeuvre) DO UPDATE SET statut=excluded.statut, maj=excluded.maj""", (compte, o["id"], statut, t, t))
+            con.execute("UPDATE partages SET vu=? WHERE oeuvre=? AND ((a=? AND b=?) OR (a=? AND b=?)) AND ?", (
+                int(statut == "fini"), o["id"], req.moi, compte, compte, req.moi, compte != req.moi))
+            fini = fini or compte == req.moi and statut == "fini"
+    return {**avancement(con, req.moi, o), "fini": fini}
 
 
 @route("POST", r"/api/oeuvres/(\d{1,15})/vues")
@@ -500,7 +571,7 @@ def bibliotheque(req, con):
     avec = {}
     for p in con.execute("SELECT oeuvre,a+b-? ami FROM partages WHERE a=? OR b=?", (req.moi,) * 3):
         avec.setdefault(p["oeuvre"], []).append(p["ami"])
-    return [{**brut(o), **apercu(o), "avec": avec.get(o["id"], []), "statut": o["statut"], "note": o["note"], "favori": bool(o["favori"]), "progres": o["progres"], "ajoute": o["ajoute"], "maj": o["smaj"],
+    return [{**brut(o), **apercu(o), **({"suivi": avancement(con, req.moi, o)} if o["type"] == "serie" else {}), "avec": avec.get(o["id"], []), "statut": o["statut"], "note": o["note"], "favori": bool(o["favori"]), "progres": o["progres"], "ajoute": o["ajoute"], "maj": o["smaj"],
              "jour": o["jour"]} for o in con.execute("""SELECT o.*, s.statut,s.note,s.favori,s.progres,s.ajoute,s.maj smaj,
                 (SELECT max(jour) FROM vues v WHERE v.compte=s.compte AND v.oeuvre=s.oeuvre) jour
                 FROM suivis s JOIN oeuvres o ON o.id=s.oeuvre WHERE s.compte=? ORDER BY s.maj DESC""", (req.moi,))]
@@ -753,12 +824,14 @@ def partager(req, con, ident, quoi):
     """Met un titre en commun, et le range aussi chez l'ami sans toucher à sa note ni à son avis."""
     c, o, t = ami(req, con, ident), oeuvre(req, con, quoi), time.time()
     vu, le = req.data.get("vu") is True, jour(req.data) if req.data.get("jour") else None
-    statut = "fini" if vu else "envie"
+    statut = "fini" if vu else "encours" if req.data.get("encours") is True else "envie"
     s = con.execute("SELECT statut FROM suivis WHERE compte=? AND oeuvre=?", (c["id"], o["id"])).fetchone()
     if not s:
         con.execute("INSERT INTO suivis(compte,oeuvre,statut,ajoute,maj) VALUES(?,?,?,?,?)", (c["id"], o["id"], statut, t, t))
-    elif vu and s["statut"] != "fini":
-        con.execute("UPDATE suivis SET statut='fini',maj=? WHERE compte=? AND oeuvre=?", (t, c["id"], o["id"]))
+    elif STATUTS.index(statut) > STATUTS.index(s["statut"]):  # on avance, on ne recule jamais chez l'ami
+        con.execute("UPDATE suivis SET statut=?,maj=? WHERE compte=? AND oeuvre=?", (statut, t, c["id"], o["id"]))
+    if vu and o["type"] == "serie" and not (s and s["statut"] == "fini"):
+        cocher(con, c["id"], o["id"], diffuses(json.loads(o["infos"])))
     if vu and le and not con.execute("SELECT 1 FROM vues WHERE compte=? AND oeuvre=? AND jour=?", (c["id"], o["id"], le)).fetchone():
         con.execute("INSERT INTO vues(compte,oeuvre,jour) VALUES(?,?,?)", (c["id"], o["id"], le))
     con.execute("""INSERT INTO partages VALUES(?,?,?,?,?,?,?,?) ON CONFLICT(a,b,oeuvre) DO UPDATE SET vu=excluded.vu, jour=coalesce(excluded.jour,jour)""",
@@ -776,6 +849,7 @@ def ne_plus_partager(req, con, ident, quoi):
     if p and p["par"] == req.moi and p["suivi_cree"] and p["cree"] > time.time() - 120:
         if con.execute("DELETE FROM suivis WHERE compte=? AND oeuvre=? AND maj=?", (c["id"], o, p["cree"])).rowcount:
             con.execute("DELETE FROM vues WHERE compte=? AND oeuvre=?", (c["id"], o))
+            con.execute("DELETE FROM episodes WHERE compte=? AND oeuvre=?", (c["id"], o))
     return {}
 
 
@@ -835,16 +909,33 @@ def completer():
                 con.execute("BEGIN IMMEDIATE")
                 remplacer(con, o["id"], enregistrer(con, complet))
         with base() as con:  # films ajoutés avant que l'appli garde l'image de fond
-            sans_fond = con.execute("SELECT source_id FROM oeuvres WHERE source='tmdb' AND infos NOT LIKE '%\"fond\"%' LIMIT 500").fetchall() if cle else []
+            sans_fond = con.execute("SELECT type,source_id FROM oeuvres WHERE source='tmdb' AND infos NOT LIKE '%\"fond\"%' LIMIT 500").fetchall() if cle else []
         for o in sans_fond:
             try:
-                complet = sources.film(cle, o["source_id"])
+                complet = sources.details({"tmdb": cle}, o["type"], "tmdb", o["source_id"])
             except (Erreur, sources.Indisponible):
                 continue
             with base() as con:
                 enregistrer(con, complet)
     finally:
         _completion.release()
+
+
+def veiller():
+    """Deux fois par jour, cherche les nouveaux épisodes des séries en cours."""
+    while True:
+        with base() as con:
+            cle = reglage(con, "tmdb")
+            ids = con.execute("""SELECT source_id FROM oeuvres o WHERE type='serie' AND source='tmdb' AND maj<?
+                AND EXISTS(SELECT 1 FROM suivis WHERE oeuvre=o.id AND statut='encours')""", (time.time() - 20 * 3600,)).fetchall() if cle else []
+        for i in ids:
+            try:
+                complet = sources.serie(cle, i["source_id"])
+            except (Erreur, sources.Indisponible):
+                continue
+            with base() as con:
+                enregistrer(con, complet)
+        time.sleep(12 * 3600)
 
 
 def remplacer(con, ancien, nouveau):
@@ -861,7 +952,8 @@ def exporter(req, con):
     req.entetes["Content-Disposition"] = f'attachment; filename="etagere-{date.today()}.json"'
     return {"exporte_le": str(date.today()),
             "oeuvres": [dict(o) for o in con.execute("""SELECT o.type,o.titre,o.annee,o.createur,o.source,o.source_id,s.statut,s.note,s.avis,s.favori,s.progres,
-                (SELECT group_concat(jour) FROM vues v WHERE v.compte=s.compte AND v.oeuvre=s.oeuvre) dates
+                (SELECT group_concat(jour) FROM vues v WHERE v.compte=s.compte AND v.oeuvre=s.oeuvre) dates,
+                (SELECT group_concat('S'||saison||'E'||episode) FROM episodes v WHERE v.compte=s.compte AND v.oeuvre=s.oeuvre) episodes
                 FROM suivis s JOIN oeuvres o ON o.id=s.oeuvre WHERE s.compte=?""", (req.moi,))],
             "listes": [{"nom": l["nom"], "oeuvres": [dict(o) for o in con.execute("""SELECT o.type,o.titre,o.annee,o.createur,o.source,o.source_id,e.fait
                 FROM elements e JOIN oeuvres o ON o.id=e.oeuvre WHERE e.liste=?""", (l["id"],))]}
@@ -988,5 +1080,6 @@ if __name__ == "__main__":
     preparer()
     sources.menage()
     threading.Timer(5, completer).start()
+    threading.Thread(target=veiller, daemon=True).start()
     print(f"Étagère écoute sur le port {PORT}", file=sys.stderr, flush=True)
     Serveur(("", PORT), Requete).serve_forever()

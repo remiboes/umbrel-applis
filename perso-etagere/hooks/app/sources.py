@@ -83,6 +83,10 @@ def tendances(cle):
     return [_film(f) for f in tmdb(cle, "/trending/movie/week").get("results", [])[:12]]
 
 
+def tendances_series(cle):
+    return [_serie(f) for f in tmdb(cle, "/trending/tv/week").get("results", [])[:12]]
+
+
 def film(cle, ident):
     f = tmdb(cle, f"/movie/{ident}", append_to_response="credits,recommendations,watch/providers")
     o, gens = _film(f), f.get("credits") or {}
@@ -94,6 +98,35 @@ def film(cle, ident):
                   "acteurs": [c["name"] for c in gens.get("cast", [])[:6]],
                   "ou": [p["provider_name"] for p in ou.get("flatrate", [])[:6]],
                   "proches": [_film(x) for x in (f.get("recommendations") or {}).get("results", [])[:10]]}
+    return o
+
+
+# --- Séries ---------------------------------------------------------------
+def _serie(f):
+    return {**_film({**f, "title": f.get("name"), "original_title": f.get("original_name"), "release_date": f.get("first_air_date")}), "type": "serie"}
+
+
+def series(cle, q):
+    return [_serie(f) for f in tmdb(cle, "/search/tv", query=q, include_adult="false").get("results", [])[:20]]
+
+
+def serie(cle, ident):
+    f = tmdb(cle, f"/tv/{ident}", append_to_response="credits,recommendations,watch/providers")
+    o, gens = _serie(f), f.get("credits") or {}
+    ou = (((f.get("watch/providers") or {}).get("results") or {}).get("FR") or {})
+    dernier = f.get("last_episode_to_air") or {}
+    suivant = f.get("next_episode_to_air") or {}
+    o["createur"] = ", ".join(c["name"] for c in f.get("created_by") or [])[:200]
+    o["resume"] = (f.get("overview") or "")[:5000]
+    o["infos"] = {"fond": "tmdbf" + f["backdrop_path"] if f.get("backdrop_path") else "", "vo": f.get("original_name") or "",
+                  "genres": [g["name"] for g in f.get("genres", [])],
+                  "acteurs": [c["name"] for c in gens.get("cast", [])[:6]],
+                  "ou": [p["provider_name"] for p in ou.get("flatrate", [])[:6]],
+                  "saisons": [[s["season_number"], min(s.get("episode_count") or 0, 2000)] for s in f.get("seasons") or []
+                              if s.get("season_number") and s.get("episode_count")],  # sans la saison 0, les bonus
+                  "dernier": [dernier["season_number"], dernier["episode_number"]] if dernier.get("season_number") else None,
+                  "prochain": suivant.get("air_date") or "", "terminee": f.get("status") in ("Ended", "Canceled"),
+                  "proches": [_serie(x) for x in (f.get("recommendations") or {}).get("results", [])[:10]]}
     return o
 
 
@@ -181,9 +214,11 @@ FORMES = {"tmdb": r"\d{1,10}", "google": r"[\w-]{5,30}", "ol": r"OL\d{1,12}W"}
 
 
 def details(cles, type_, source, ident):
-    attendu = {"film": ("tmdb",), "livre": ("google", "ol")}.get(type_, ())
+    attendu = {"film": ("tmdb",), "serie": ("tmdb",), "livre": ("google", "ol")}.get(type_, ())
     if source not in attendu or not isinstance(ident, str) or not re.fullmatch(FORMES[source], ident, re.A):
         raise Erreur("Cette œuvre n'est pas reconnue.")
+    if type_ == "serie":
+        return serie(cles["tmdb"], ident)
     return film(cles["tmdb"], ident) if type_ == "film" else livre(cles["google"], source, ident)
 
 

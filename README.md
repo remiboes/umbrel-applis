@@ -2,7 +2,7 @@
 
 Boutique communautaire Umbrel. Pour l'utiliser : App Store > Community App Stores, puis coller l'adresse de ce dépôt.
 
-- **Étagère** (`perso-etagere`) : films et livres, avec des comptes, des listes partagées, la recherche sur TMDB, Google Books et Open Library, et les e-mails de vérification. Clés et service d'e-mail se règlent dans l'appli. Désinstaller l'appli efface ses données.
+- **Étagère** (`perso-etagere`) : films, séries et livres, avec des comptes, des listes partagées, la recherche sur TMDB, Google Books et Open Library, et les e-mails de vérification. Clés et service d'e-mail se règlent dans l'appli. Désinstaller l'appli efface ses données.
 
 Pour publier une mise à jour : modifier le code dans `perso-etagere/hooks/app/` (umbrelOS recopie `hooks/` à chaque mise à jour), puis augmenter `version` dans `umbrel-app.yml`.
 

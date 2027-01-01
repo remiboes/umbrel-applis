@@ -1,5 +1,5 @@
 """Envoi d'e-mails par le serveur SMTP choisi dans les réglages."""
-import os, smtplib, ssl, sys, threading
+import os, smtplib, ssl, sys, threading, time
 from email.message import EmailMessage
 from email.utils import formataddr, formatdate, make_msgid
 from html import escape
@@ -37,20 +37,44 @@ def envoyer(conf, a, sujet, texte, bouton=None, lien=None):
         s.send_message(m)
 
 
+def expliquer(err):
+    """Raison du refus, telle que donnée par le service d'e-mail."""
+    if isinstance(err, smtplib.SMTPRecipientsRefused):
+        err = next(iter(err.recipients.values()), (0, ""))
+        return f"{err[0]} {err[1].decode(errors='replace') if isinstance(err[1], bytes) else err[1]}"[:300]
+    if isinstance(err, smtplib.SMTPResponseException):
+        t = err.smtp_error
+        return f"{err.smtp_code} {t.decode(errors='replace') if isinstance(t, bytes) else t}"[:300]
+    return f"Connexion impossible ({type(err).__name__})"
+
+
+def noter(a, sujet, erreur=""):
+    """Journal des derniers envois, pour la personne qui gère l'appli. Jamais le contenu ni les liens."""
+    with base() as con:
+        con.execute("INSERT INTO envois(quand,a,sujet,erreur) VALUES(?,?,?,?)", (time.time(), a, sujet, erreur))
+        con.execute("DELETE FROM envois WHERE id<=(SELECT max(id) FROM envois)-30")
+
+
+def envoyer_et_noter(conf, a, sujet, *reste):
+    """Envoie, note le résultat, et dit si le service a accepté."""
+    try:
+        envoyer(conf, a, sujet, *reste)
+    except (OSError, smtplib.SMTPException, ValueError) as err:
+        raison = expliquer(err)
+        print("E-mail non envoyé :", raison.partition(" ")[0], file=sys.stderr, flush=True)
+        noter(a, sujet, raison)
+        return False
+    noter(a, sujet)
+    return True
+
+
 def configuration(con):
     return {c: reglage(con, c) for c in CLES}
 
 
 def envoyer_plus_tard(con, *args):
     """En arrière-plan : la réponse ne révèle pas si l'adresse est connue."""
-    conf = configuration(con)
-
-    def tache():
-        try:
-            envoyer(conf, *args)
-        except (OSError, smtplib.SMTPException, ValueError) as err:
-            print("E-mail non envoyé :", type(err).__name__, file=sys.stderr, flush=True)
-    threading.Thread(target=tache, daemon=True).start()
+    threading.Thread(target=envoyer_et_noter, args=(configuration(con), *args), daemon=True).start()
 
 
 def tester(a):

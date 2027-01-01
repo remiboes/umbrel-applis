@@ -1,5 +1,5 @@
 """Base de données, réglages et petits outils partagés."""
-import hashlib, hmac, os, secrets, sqlite3, threading, time, unicodedata
+import hashlib, hmac, os, re, secrets, sqlite3, threading, time, unicodedata
 from contextlib import contextmanager
 from pathlib import Path
 
@@ -18,7 +18,7 @@ CREATE TABLE IF NOT EXISTS inscriptions(
 CREATE TABLE IF NOT EXISTS oublis(
   hash TEXT PRIMARY KEY, compte INTEGER NOT NULL REFERENCES comptes ON DELETE CASCADE, expire REAL NOT NULL);
 CREATE TABLE IF NOT EXISTS oeuvres(
-  id INTEGER PRIMARY KEY AUTOINCREMENT, type TEXT NOT NULL CHECK(type IN('film','livre')),
+  id INTEGER PRIMARY KEY AUTOINCREMENT, type TEXT NOT NULL CHECK(type IN('film','serie','livre')),
   source TEXT NOT NULL, source_id TEXT NOT NULL, titre TEXT NOT NULL, annee INTEGER,
   createur TEXT NOT NULL DEFAULT '', resume TEXT NOT NULL DEFAULT '', image TEXT NOT NULL DEFAULT '',
   infos TEXT NOT NULL DEFAULT '{}', cree_par INTEGER REFERENCES comptes ON DELETE SET NULL,
@@ -32,6 +32,11 @@ CREATE TABLE IF NOT EXISTS vues(
   id INTEGER PRIMARY KEY AUTOINCREMENT, compte INTEGER NOT NULL REFERENCES comptes ON DELETE CASCADE,
   oeuvre INTEGER NOT NULL REFERENCES oeuvres ON DELETE CASCADE, jour TEXT NOT NULL, lieu TEXT NOT NULL DEFAULT '');
 CREATE INDEX IF NOT EXISTS vues_compte ON vues(compte, oeuvre);
+CREATE TABLE IF NOT EXISTS episodes(
+  compte INTEGER NOT NULL REFERENCES comptes ON DELETE CASCADE, oeuvre INTEGER NOT NULL REFERENCES oeuvres ON DELETE CASCADE,
+  saison INTEGER NOT NULL, episode INTEGER NOT NULL, PRIMARY KEY(compte, oeuvre, saison, episode));
+CREATE TABLE IF NOT EXISTS envois(
+  id INTEGER PRIMARY KEY AUTOINCREMENT, quand REAL NOT NULL, a TEXT NOT NULL, sujet TEXT NOT NULL, erreur TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS listes(
   id INTEGER PRIMARY KEY AUTOINCREMENT, nom TEXT NOT NULL, couleur TEXT NOT NULL,
   proprio INTEGER NOT NULL REFERENCES comptes ON DELETE CASCADE, maj REAL NOT NULL);
@@ -89,7 +94,33 @@ def preparer():
     with base() as con:
         con.execute("PRAGMA journal_mode=WAL")
         con.executescript(SCHEMA)
+    accepter_series()
     os.chmod(DATA / "etagere.db", 0o600)
+
+
+def accepter_series():
+    """Avant la 0.4, la table n'acceptait que films et livres : on la recopie avec la nouvelle règle, ids conservés."""
+    con = sqlite3.connect(DATA / "etagere.db", isolation_level=None)
+    try:
+        ancien = con.execute("SELECT sql FROM sqlite_master WHERE name='oeuvres'").fetchone()[0]
+        if "'serie'" in ancien:
+            return
+        with sqlite3.connect(DATA / "avant-0.4.db") as copie:
+            con.backup(copie)
+        os.chmod(DATA / "avant-0.4.db", 0o600)
+        nouveau = re.search(r"CREATE TABLE IF NOT EXISTS oeuvres(\(.*?\));\n", SCHEMA, re.S)[1]
+        con.execute("PRAGMA foreign_keys=OFF")
+        con.execute("BEGIN IMMEDIATE")
+        con.execute("CREATE TABLE oeuvres_nouv" + nouveau)
+        con.execute("INSERT INTO oeuvres_nouv SELECT * FROM oeuvres")
+        con.execute("DROP TABLE oeuvres")
+        con.execute("ALTER TABLE oeuvres_nouv RENAME TO oeuvres")
+        if con.execute("PRAGMA foreign_key_check").fetchone():
+            con.execute("ROLLBACK")
+            raise RuntimeError("Mise à jour de la base annulée, données inchangées")
+        con.execute("COMMIT")
+    finally:
+        con.close()
 
 
 def reglage(con, cle, defaut=""):
