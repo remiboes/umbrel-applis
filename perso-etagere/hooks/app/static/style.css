@@ -86,3 +86,5 @@ dialog video{width:100%;border-radius:16px;background:#000;aspect-ratio:4/3;obje
 .etats{display:flex;gap:22px;border-bottom:1px solid var(--trait);overflow-x:auto;scrollbar-width:none}.etats button{flex:none;min-height:44px;font-weight:600;color:var(--sub);font-size:15px}.etats [aria-pressed=true]{color:var(--encre);font-weight:700;box-shadow:inset 0 -2px var(--encre)}.etats span{opacity:.65;font-size:13px}
 .bt.actif{background:var(--encre);color:var(--fond);padding-right:10px}.actif .i{width:17px;height:17px}
 .page{display:flex;align-items:center;gap:10px;font-size:16px}.page input,.choix-ep select{font:inherit;font-weight:600;color:inherit;background:var(--doux);border:1px solid var(--trait);border-radius:14px;min-height:50px;padding:0 14px}.page input{width:110px;text-align:center}.choix-ep select{width:100%}
+
+.neuf{color:var(--serie);margin-right:4px}

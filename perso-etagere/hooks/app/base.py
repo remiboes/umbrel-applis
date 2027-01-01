@@ -35,6 +35,11 @@ CREATE INDEX IF NOT EXISTS vues_compte ON vues(compte, oeuvre);
 CREATE TABLE IF NOT EXISTS episodes(
   compte INTEGER NOT NULL REFERENCES comptes ON DELETE CASCADE, oeuvre INTEGER NOT NULL REFERENCES oeuvres ON DELETE CASCADE,
   saison INTEGER NOT NULL, episode INTEGER NOT NULL, PRIMARY KEY(compte, oeuvre, saison, episode));
+-- Derniers épisodes sortis d'une série suivie, une ligne par compte et par série. L'id grandit : le téléphone retient le dernier annoncé.
+CREATE TABLE IF NOT EXISTS nouveautes(
+  id INTEGER PRIMARY KEY AUTOINCREMENT, compte INTEGER NOT NULL REFERENCES comptes ON DELETE CASCADE,
+  oeuvre INTEGER NOT NULL REFERENCES oeuvres ON DELETE CASCADE, saison INTEGER NOT NULL, episode INTEGER NOT NULL,
+  nombre INTEGER NOT NULL, quand REAL NOT NULL, UNIQUE(compte, oeuvre));
 CREATE TABLE IF NOT EXISTS envois(
   id INTEGER PRIMARY KEY AUTOINCREMENT, quand REAL NOT NULL, a TEXT NOT NULL, sujet TEXT NOT NULL, erreur TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS listes(

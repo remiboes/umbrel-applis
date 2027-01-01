@@ -394,12 +394,41 @@ def brut(o):
 
 
 def enregistrer(con, o, compte=None):
+    avant = con.execute("SELECT id,infos FROM oeuvres WHERE type='serie' AND source=? AND source_id=?", (o["source"], o["source_id"])).fetchone() if o["type"] == "serie" else None
     con.execute("""INSERT INTO oeuvres(type,source,source_id,titre,annee,createur,resume,image,infos,cree_par,maj) VALUES(?,?,?,?,?,?,?,?,?,?,?)
                    ON CONFLICT(type,source,source_id) DO UPDATE SET titre=excluded.titre, annee=excluded.annee, createur=excluded.createur,
                    resume=excluded.resume, image=excluded.image, infos=excluded.infos, maj=excluded.maj""",
                 (o["type"], o["source"], o["source_id"], o["titre"][:300], o["annee"], o["createur"], o.get("resume", ""), o["image"],
                  json.dumps(o.get("infos", {}), ensure_ascii=False), compte, time.time()))
+    if avant:
+        annoncer(con, avant["id"], json.loads(avant["infos"]), o.get("infos", {}))
     return con.execute("SELECT id FROM oeuvres WHERE type=? AND source=? AND source_id=?", (o["type"], o["source"], o["source_id"])).fetchone()[0]
+
+
+def annoncer(con, oeuvre_id, avant, infos):
+    """De nouveaux épisodes sont sortis : on prévient ceux qui suivent la série, et elle repasse en cours."""
+    if not avant.get("dernier") or not infos.get("dernier"):
+        return
+    neufs, t = [x for x in diffuses(infos) if x > tuple(avant["dernier"])], time.time()
+    for s in con.execute("SELECT compte FROM suivis WHERE oeuvre=? AND statut IN('encours','fini')", (oeuvre_id,)).fetchall() if neufs else []:
+        vus = {tuple(e) for e in con.execute("SELECT saison,episode FROM episodes WHERE compte=? AND oeuvre=?", (s["compte"], oeuvre_id))}
+        restants = [x for x in neufs if x not in vus]
+        if restants and not con.execute("SELECT 1 FROM nouveautes WHERE compte=? AND oeuvre=? AND saison=? AND episode=? AND nombre>=?",
+                                        (s["compte"], oeuvre_id, *restants[0], len(restants))).fetchone():  # TMDB se corrige parfois : pas deux annonces
+            con.execute("DELETE FROM nouveautes WHERE compte=? AND oeuvre=?", (s["compte"], oeuvre_id))
+            con.execute("INSERT INTO nouveautes(compte,oeuvre,saison,episode,nombre,quand) VALUES(?,?,?,?,?,?)", (s["compte"], oeuvre_id, *restants[0], len(restants), t))
+            con.execute("UPDATE suivis SET statut='encours', maj=? WHERE compte=? AND oeuvre=?", (t, s["compte"], oeuvre_id))
+
+
+NEUVES = """FROM nouveautes n WHERE n.compte=? AND n.quand>? AND EXISTS(SELECT 1 FROM suivis s WHERE s.compte=n.compte AND s.oeuvre=n.oeuvre AND s.statut='encours')
+            AND NOT EXISTS(SELECT 1 FROM episodes e WHERE e.compte=n.compte AND e.oeuvre=n.oeuvre AND e.saison=n.saison AND e.episode=n.episode)"""
+
+
+@route("GET", "/api/nouveautes")
+def nouveautes(req, con):
+    """Lu régulièrement par l'appli Android, qui en fait des notifications."""
+    return [dict(n) for n in con.execute("SELECT n.id,n.oeuvre,n.saison,n.episode,n.nombre,(SELECT titre FROM oeuvres WHERE id=n.oeuvre) titre " + NEUVES + " ORDER BY n.id",
+                                         (req.moi, time.time() - 7 * JOUR))]
 
 
 @route("POST", "/api/oeuvres")
@@ -603,11 +632,12 @@ def apercu(o):
 @route("GET", "/api/bibliotheque")
 def bibliotheque(req, con):
     avec, ensemble = {}, {}
+    neuves = {n[0] for n in con.execute("SELECT n.oeuvre " + NEUVES, (req.moi, time.time() - 14 * JOUR))}
     for p in con.execute("SELECT oeuvre,a+b-? ami,vu FROM partages WHERE a=? OR b=?", (req.moi,) * 3):
         avec.setdefault(p["oeuvre"], []).append(p["ami"])
         if p["vu"]:
             ensemble.setdefault(p["oeuvre"], []).append(p["ami"])
-    return [{**brut(o), **apercu(o), **({"suivi": avancement(con, req.moi, o)} if o["type"] == "serie" else {}), "avec": avec.get(o["id"], []), "ensemble": ensemble.get(o["id"], []), "statut": o["statut"], "note": o["note"], "favori": bool(o["favori"]), "progres": o["progres"], "ajoute": o["ajoute"], "maj": o["smaj"],
+    return [{**brut(o), **apercu(o), **({"suivi": avancement(con, req.moi, o)} if o["type"] == "serie" else {}), "nouveau": o["id"] in neuves, "avec": avec.get(o["id"], []), "ensemble": ensemble.get(o["id"], []), "statut": o["statut"], "note": o["note"], "favori": bool(o["favori"]), "progres": o["progres"], "ajoute": o["ajoute"], "maj": o["smaj"],
              "jour": o["jour"]} for o in con.execute("""SELECT o.*, s.statut,s.note,s.favori,s.progres,s.ajoute,s.maj smaj,
                 (SELECT max(jour) FROM vues v WHERE v.compte=s.compte AND v.oeuvre=s.oeuvre) jour
                 FROM suivis s JOIN oeuvres o ON o.id=s.oeuvre WHERE s.compte=? ORDER BY s.maj DESC""", (req.moi,))]
@@ -935,12 +965,13 @@ def completer():
 
 
 def veiller():
-    """Deux fois par jour, cherche les nouveaux épisodes des séries en cours."""
+    """Toutes les 3 heures, cherche les nouveaux épisodes des séries en cours ou vues. Une fois par semaine si la série est terminée."""
     while True:
         with base() as con:
             cle = reglage(con, "tmdb")
-            ids = con.execute("""SELECT source_id FROM oeuvres o WHERE type='serie' AND source='tmdb' AND maj<?
-                AND EXISTS(SELECT 1 FROM suivis WHERE oeuvre=o.id AND statut='encours')""", (time.time() - 20 * 3600,)).fetchall() if cle else []
+            ids = con.execute("""SELECT source_id FROM oeuvres o WHERE type='serie' AND source='tmdb'
+                AND maj<CASE WHEN infos LIKE '%"terminee": true%' THEN ? ELSE ? END
+                AND EXISTS(SELECT 1 FROM suivis WHERE oeuvre=o.id AND statut IN('encours','fini'))""", (time.time() - 7 * JOUR, time.time() - 5 * 3600)).fetchall() if cle else []
         for i in ids:
             try:
                 complet = sources.serie(cle, i["source_id"])
@@ -948,7 +979,7 @@ def veiller():
                 continue
             with base() as con:
                 enregistrer(con, complet)
-        time.sleep(12 * 3600)
+        time.sleep(3 * 3600)
 
 
 def remplacer(con, ancien, nouveau):

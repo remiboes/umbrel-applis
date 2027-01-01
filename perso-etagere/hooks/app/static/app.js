@@ -135,7 +135,7 @@ function champPos(o, progres, id) {
     : `<label class="champ"><span id="${id}-t">${posTexte(o, v)}</span><input type="range" id="${id}" data-max="${max}" min="0" max="${max}" step="1" value="${v}" style="accent-color:var(--${o.type});height:36px"></label>`;
 }
 const ouEnEst = o => o.type === 'serie' && o.suivi?.total ? o.suivi.suite ? episode(o.suivi.suite) : 'À jour' : o.type === 'livre' ? o.pages && o.progres ? `Encore ${Math.round(o.pages * (100 - o.progres) / 100)} pages environ` : E(o.createur) : o.duree && o.progres ? `Encore ${heures(Math.round(o.duree * (100 - o.progres) / 100))}` : 'À finir';
-const reprise = o => `<div class="tuile"><a class="ligne plein" href="${lienFiche(o)}">${couv(o, 'c52')}<span class="plein pile" style="gap:8px"><span><strong>${E(o.titre)}</strong><br><span class="sub">${ouEnEst(o)}</span></span>${o.type === 'livre' || o.progres ? barre(Math.round(o.progres)) : o.suivi?.total ? barre(Math.round(100 * o.suivi.vus / o.suivi.total)) : ''}</span></a>${o.type === 'livre' ? '' : `<button class="bt petit clair2" data-a="${o.suivi?.suite ? 'episode-suivant' : 'terminer'}" data-id="${o.id}" aria-label="${o.suivi?.suite ? episode(o.suivi.suite) + ' vu' : 'Terminé'} : ${E(o.titre)}">${ic('check')}Vu</button>`}</div>`;
+const reprise = o => `<div class="tuile"><a class="ligne plein" href="${lienFiche(o)}">${couv(o, 'c52')}<span class="plein pile" style="gap:8px"><span><strong>${E(o.titre)}</strong><br><span class="sub">${o.nouveau ? '<b class="neuf">Nouvel épisode</b> ' : ''}${ouEnEst(o)}</span></span>${o.type === 'livre' || o.progres ? barre(Math.round(o.progres)) : o.suivi?.total ? barre(Math.round(100 * o.suivi.vus / o.suivi.total)) : ''}</span></a>${o.type === 'livre' ? '' : `<button class="bt petit clair2" data-a="${o.suivi?.suite ? 'episode-suivant' : 'terminer'}" data-id="${o.id}" aria-label="${o.suivi?.suite ? episode(o.suivi.suite) + ' vu' : 'Terminé'} : ${E(o.titre)}">${ic('check')}Vu</button>`}</div>`;
 const VERBES = { tout: ['Envies', 'En cours', 'Terminés'], film: ['À voir', 'En cours', 'Vus'], serie: ['À voir', 'En cours', 'Vues'], anime: ['À voir', 'En cours', 'Vus'], livre: ['À lire', 'En cours', 'Lus'] };
 const TRIS = { ajout: 'Récents', titre: 'Titre', auteur: 'Auteur', note: 'Note', annee: 'Année' };
 /** Nom de famille du premier auteur ou réalisateur. */
@@ -169,9 +169,9 @@ function feuilleFiltres() {
   const gs = [...new Set([...ecran.genres, ...Object.keys(compte).sort((x, y) => compte[y] - compte[x] || x.localeCompare(y, 'fr'))])], vus = ecran.tousGenres ? gs : gs.slice(0, Math.max(6, ecran.genres.length));
   const puce = (a, v, l, oui) => `<button class="bt petit bord" data-a="${a}" data-v="${E(v)}" aria-pressed="${!!oui}">${l}</button>`, bloc = (t, h) => `<div class="pile" style="gap:10px"><b>${t}</b>${h}</div>`;
   ouvrir(`<div class="pile choix" style="gap:20px"><div class="entre"><h2>Filtrer et trier</h2>${filtresActifs().length ? '<button class="lien" data-a="sans-filtre">Tout effacer</button>' : `<button class="rond" data-a="fermer" aria-label="Fermer">${ic('x')}</button>`}</div>
-    ${type === 'anime' || type === 'livre' ? '' : bloc('Animation', `<div class="segment">${[['', 'Peu importe'], ['oui', 'Seulement'], ['non', 'Sans']].map(([k, l]) => `<button data-a="anim" data-v="${k}" aria-pressed="${ecran.anim === k}">${l}</button>`).join('')}</div>`)}
+    ${type === 'anime' || type === 'livre' ? '' : bloc('Animation', `<div class="segment">${[['', 'Tous'], ['oui', 'Seulement'], ['non', 'Sans']].map(([k, l]) => `<button data-a="anim" data-v="${k}" aria-pressed="${ecran.anim === k}">${l}</button>`).join('')}</div>`)}
     ${gs.length ? bloc('Genre', `<div class="puces libre">${vus.map(g => puce('genre', g, E(g), ecran.genres.includes(g))).join('')}${gs.length > vus.length ? puce('tous-genres', '', 'Tous les genres') : ''}</div>`) : ''}
-    ${amis.length ? bloc(st === 'fini' ? 'Vu avec' : 'Avec', `<div class="puces libre">${[{ id: 0, nom: 'Peu importe' }, { id: SOLO, nom: 'En solo' }, ...amis].map(a => puce('qui', a.id, E(a.nom), ecran.ami === a.id)).join('')}</div>`) : ''}
+    ${amis.length ? bloc(st === 'fini' ? 'Vu avec' : 'Avec', `<div class="puces libre">${[{ id: 0, nom: 'Tous' }, { id: SOLO, nom: 'En solo' }, ...amis].map(a => puce('qui', a.id, E(a.nom), ecran.ami === a.id)).join('')}</div>`) : ''}
     ${bloc('Trier par', `<div class="puces libre">${Object.entries(TRIS).map(([k, l]) => puce('tri', k, l, ecran.tri === k)).join('')}</div>`)}
     <div class="ligne" style="gap:10px"><button class="bt bord" data-a="favoris" aria-pressed="${!!ecran.favoris}">${ic('heart')}Favoris</button><button class="bt fort plein" data-a="fermer">${n ? `Voir ${pluriel(n, 'titre')}` : 'Aucun titre'}</button></div></div>`, true);
 }
@@ -196,6 +196,7 @@ const PAGES = {
     const voir = b.filter(aVoir).filter(pour), animes = b.filter(range('anime', 'envie')).filter(pour), films = b.filter(range('film', 'envie')).filter(pour), cours = b.filter(o => o.statut === 'encours' && !(o.type === 'serie' && o.suivi?.total && !o.suivi.suite)).filter(pour).sort((x, y) => y.maj - x.maj), series = b.filter(range('serie', 'envie')).filter(pour), lire = b.filter(range('livre', 'envie'));
     const o = voir.find(x => x.id === ecran.hero) || voir[Math.floor(Math.random() * voir.length)];
     ecran.hero = o?.id; ecran.heros = o;
+    if (b.some(x => x.type === 'serie' && x.statut !== 'envie')) window.EtagereAndroid?.notifications?.(); // demandé une seule fois par l'appli
     const soir = new Date().getHours() < 5 || new Date().getHours() >= 17 ? 'Ce soir' : "Aujourd'hui", fond = o && grande(o);
     const duree = o?.duree ? `${Math.floor(o.duree / 60)} h ${String(o.duree % 60).padStart(2, '0')}` : '';
     return `<section class="hero">${o ? (fond ? `<img class="hfond" src="${E(fond)}" alt="">` : `<div class="hfond">${Affiches.dessiner(o.titre).svg}</div>`) : collage(b.slice(0, 10))}
@@ -292,7 +293,7 @@ const PAGES = {
     <section class="pile"><h2>Mes amis</h2>${demandes(am.demandes)}${rangAmis(am.amis)}${am.amis.length ? '<p class="sub">Touche un ami pour voir vos titres en commun ou le retirer.</p>' : '<p class="sub">Ajoute un ami pour garder en commun les titres à voir ensemble et ceux que vous avez vus.</p>'}</section>
     <div class="deux">${[['Films vus', b.filter(range('film', 'fini')).length], [`Films en ${an}`, cette('film')], ['Séries vues', b.filter(range('serie', 'fini')).length], ['Séries en cours', b.filter(range('serie', 'encours')).length], ...(b.some(o => o.anime) ? [['Animés vus', b.filter(range('anime', 'fini')).length], ['Animés en cours', b.filter(range('anime', 'encours')).length]] : []), ['Livres lus', b.filter(range('livre', 'fini')).length], [`Livres en ${an}`, cette('livre')]].map(([l, n]) => `<div class="compteur"><strong>${n}</strong>${l}</div>`).join('')}</div>
     ${notes.length ? `<p class="sub">Ta note moyenne pour les films : <b>${(notes.reduce((t, o) => t + o.note, 0) / notes.length).toFixed(1).replace('.', ',')} sur 5</b></p>` : ''}
-    <div class="rangs">${moi.admin ? '<a href="#/reglages"><strong class="plein">Réglages de l’appli</strong></a>' : ''}<button data-a="compte"><strong class="plein">Prénom et mot de passe</strong></button><a href="/api/exporter" download><strong class="plein">Télécharger mes données</strong></a><button data-a="credits"><strong class="plein">À propos</strong></button>${moi.admin ? '' : '<button data-a="supprimer-compte" class="danger"><strong class="plein" style="color:var(--err)">Supprimer mon compte</strong></button>'}</div>
+    <div class="rangs">${moi.admin ? '<a href="#/reglages"><strong class="plein">Réglages de l’appli</strong></a>' : ''}${!window.EtagereAndroid ? '' : EtagereAndroid.reglerNotifications ? '<button data-a="notifs"><strong class="plein">Notifications</strong></button>' : '<a href="/etagere.apk?v=4"><span class="plein"><strong>Mettre à jour l’appli Android</strong><span class="sub">Pour être prévenu des nouveaux épisodes</span></span></a>'}<button data-a="compte"><strong class="plein">Prénom et mot de passe</strong></button><a href="/api/exporter" download><strong class="plein">Télécharger mes données</strong></a><button data-a="credits"><strong class="plein">À propos</strong></button>${moi.admin ? '' : '<button data-a="supprimer-compte" class="danger"><strong class="plein" style="color:var(--err)">Supprimer mon compte</strong></button>'}</div>
     <button class="bt" data-a="sortir">Me déconnecter</button>`;
   },
 
@@ -598,6 +599,7 @@ const confirmer = (t, p, a, bouton, d = '') => ouvrir(`${tete(t)}<div class="pil
 
 // --- Actions ----------------------------------------------------------------
 const ACTIONS = {
+  notifs() { EtagereAndroid.reglerNotifications(); },
   fermer, recharger: () => location.reload(),
   retour: () => niveau > 0 ? history.back() : aller('/', true),
   type: b => { ecran.type = b.dataset.v; $$('[data-a=type]').forEach(x => x.setAttribute('aria-pressed', x === b)); chercher(); },

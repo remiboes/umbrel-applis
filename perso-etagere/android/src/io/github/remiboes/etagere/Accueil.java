@@ -13,6 +13,7 @@ import android.graphics.Insets;
 import android.net.Uri;
 import android.os.Bundle;
 import android.os.Environment;
+import android.provider.Settings;
 import android.text.InputType;
 import android.view.View;
 import android.view.WindowInsets;
@@ -38,7 +39,7 @@ import java.net.URL;
 
 /** Ouvre le site Étagère choisi au premier lancement, avec appareil photo, fichiers, partage et touche retour. */
 public class Accueil extends Activity {
-  private static final int PHOTO = 1, FICHIER = 2;
+  private static final int PHOTO = 1, FICHIER = 2, NOTIFS = 3;
   private WebView web;
   private String adresse;
   private PermissionRequest demandePhoto;
@@ -69,7 +70,19 @@ public class Accueil extends Activity {
     regler();
     adresse = getPreferences(MODE_PRIVATE).getString("adresse", null);
     if (adresse == null) demanderAdresse("");
-    else if (etat == null || web.restoreState(etat) == null) web.loadUrl(adresse + "/");
+    else if (etat == null || web.restoreState(etat) == null) web.loadUrl(adresse + page(getIntent()));
+    Veille.programmer(this);
+  }
+
+  /** Une notification ouvre la fiche de la série. */
+  private static String page(Intent i) {
+    int serie = i.getIntExtra("serie", 0);
+    return serie > 0 ? "/#/fiche/" + serie : "/";
+  }
+
+  @Override protected void onNewIntent(Intent i) {
+    super.onNewIntent(i);
+    if (adresse != null && i.getIntExtra("serie", 0) > 0) web.loadUrl(adresse + page(i));
   }
 
   private void regler() {
@@ -186,6 +199,23 @@ public class Accueil extends Activity {
   }
 
   private final class Pont {
+    /** Demande l'autorisation une seule fois ; ensuite, c'est dans les réglages du téléphone. */
+    @JavascriptInterface public void notifications() {
+      runOnUiThread(new Runnable() {
+        @Override public void run() {
+          if (android.os.Build.VERSION.SDK_INT < 33 || getPreferences(MODE_PRIVATE).getBoolean("demande", false)) return;
+          getPreferences(MODE_PRIVATE).edit().putBoolean("demande", true).apply();
+          requestPermissions(new String[] {"android.permission.POST_NOTIFICATIONS"}, NOTIFS);
+        }
+      });
+    }
+    @JavascriptInterface public void reglerNotifications() {
+      runOnUiThread(new Runnable() {
+        @Override public void run() {
+          startActivity(new Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, getPackageName()));
+        }
+      });
+    }
     @JavascriptInterface public void partager(final String texte) {
       runOnUiThread(new Runnable() {
         @Override public void run() {
