@@ -617,7 +617,7 @@ const FORMS = {
   isbn: d => { const c = d.code.replace(/[\s-]/g, ''); if (!/^(97[89]\d{10}|\d{9}[\dXx])$/.test(c)) throw new Error("Ce numéro n'est pas un ISBN."); return parIsbn(c); },
   manuel: d => destination({ ...d, source: 'manuel', annee: nombre(d.annee), image: '' }),
   'modifier-oeuvre': async d => { await api('oeuvres/' + dernierEtat.id, 'PUT', { ...d, annee: nombre(d.annee) }); fermer(); await rafraichir(); },
-  ami: async d => { await api('amis', 'POST', d); fermer(); dire(`Invitation envoyée à ${d.email}`); await rafraichir(); },
+  ami: async d => { await api('amis', 'POST', d); await rafraichir(); ouvrir(`${tete('Invitation envoyée')}<div class="pile"><p>L'e-mail est parti vers <b>${E(d.email)}</b>. S'il n'arrive pas, il est peut-être dans les indésirables.</p><p class="sub">Avec un compte à cette adresse, ta demande s'affiche aussi sur l'accueil de l'appli.</p><button class="bt fort" data-a="fermer">D'accord</button><button class="bt" data-a="lien-ami">Partager aussi un lien</button></div>`); },
   avis: async d => { await suivre(dernierEtat.id, d); fermer(); await rafraichir(); },
   async 'nouvelle-liste'(d) { const r = await api('listes', 'POST', d); fermer(); aller('/liste/' + r.id); },
   async 'liste-ici'(d) { const { id } = await api('listes', 'POST', d); aj.listes.unshift({ id, ...d }); aj.choisies.add(id); feuilleClasser(); },

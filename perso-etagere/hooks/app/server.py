@@ -805,10 +805,15 @@ def demander(req, con):
         else:
             con.execute("INSERT OR IGNORE INTO demandes VALUES(?,?)", (req.moi, c["id"]))
     nom = req.compte["nom"]
-    courriel.envoyer_plus_tard(con, email, f"{nom} veut partager ses films et ses livres avec toi",
-                               f"{nom} t'invite à devenir ami sur Étagère, pour garder en commun les films et les livres que vous voulez voir ou lire.\n\n"
-                               "Ce lien est valable 14 jours. Si tu ne connais pas cette personne, ignore cet e-mail.", "Voir l'invitation",
-                               f"{reglage(con, 'adresse')}/#/rejoindre/{lien_ami(con, req.moi)}")
+    message = (f"{nom} t'invite sur Étagère",
+               f"Bonjour,\n\n{nom} t'ajoute comme ami sur Étagère, l'appli où vous notez vos films, vos séries et vos livres.\n\n"
+               "Ouvre l'invitation pour répondre. Elle est valable 14 jours. Si tu ne connais pas cette personne, ignore cet e-mail.", "Voir l'invitation",
+               f"{reglage(con, 'adresse')}/#/rejoindre/{lien_ami(con, req.moi)}")
+    # Un e-mail part dans tous les cas : dire qu'il a échoué ne révèle pas si l'adresse a un compte.
+    conf = courriel.configuration(con)
+    con.commit()
+    if not courriel.envoyer_et_noter(conf, email, *message):
+        raise Erreur("L'e-mail n'a pas pu partir vers cette adresse. Vérifie-la, ou partage plutôt un lien.", 502)
     return {}
 
 
