@@ -922,6 +922,11 @@ def rejoindre(req, con):
 def lier(con, x, y):
     con.executemany("INSERT OR IGNORE INTO amis VALUES(?,?)", ((x, y), (y, x)))
     con.execute("DELETE FROM demandes WHERE (de=? AND a=?) OR (de=? AND a=?)", (x, y, y, x))
+    # Ils l'ont déjà été : on rend les titres en commun que chacun a encore chez soi.
+    paire = (min(x, y), max(x, y))
+    con.execute("""INSERT OR IGNORE INTO partages SELECT * FROM anciens_partages p WHERE a=? AND b=?
+                   AND EXISTS(SELECT 1 FROM suivis WHERE compte=p.a AND oeuvre=p.oeuvre) AND EXISTS(SELECT 1 FROM suivis WHERE compte=p.b AND oeuvre=p.oeuvre)""", paire)
+    con.execute("DELETE FROM anciens_partages WHERE a=? AND b=?", paire)
 
 
 def ami(req, con, ident):
@@ -994,11 +999,13 @@ def accepter(req, con, ident):
 
 @route("DELETE", r"/api/amis/(\d{1,15})")
 def retirer_ami(req, con, ident):
-    """Refuse une demande ou retire un ami. Chacun garde ses propres films et livres."""
+    """Refuse une demande ou retire un ami. Chacun garde ses titres ; ce qui était en commun est mis de côté."""
     x, y = req.moi, int(ident)
     con.execute("DELETE FROM demandes WHERE (de=? AND a=?) OR (de=? AND a=?)", (x, y, y, x))
     con.execute("DELETE FROM amis WHERE (compte=? AND ami=?) OR (compte=? AND ami=?)", (x, y, y, x))
-    con.execute("DELETE FROM partages WHERE a=? AND b=?", (min(x, y), max(x, y)))
+    paire = (min(x, y), max(x, y))
+    con.execute("INSERT OR REPLACE INTO anciens_partages SELECT a,b,oeuvre,par,vu,jour,cree,suivi_cree FROM partages WHERE a=? AND b=?", paire)
+    con.execute("DELETE FROM partages WHERE a=? AND b=?", paire)
     return {}
 
 
@@ -1114,6 +1121,7 @@ def remplacer(con, ancien, nouveau):
     con.execute("INSERT OR IGNORE INTO elements SELECT liste,?,par,ajoute,fait FROM elements WHERE oeuvre=?", (nouveau, ancien))
     con.execute("INSERT OR IGNORE INTO votes SELECT liste,?,compte FROM votes WHERE oeuvre=?", (nouveau, ancien))
     con.execute("UPDATE OR IGNORE partages SET oeuvre=? WHERE oeuvre=?", (nouveau, ancien))
+    con.execute("UPDATE OR IGNORE anciens_partages SET oeuvre=? WHERE oeuvre=?", (nouveau, ancien))
     con.execute("DELETE FROM oeuvres WHERE id=?", (ancien,))
 
 

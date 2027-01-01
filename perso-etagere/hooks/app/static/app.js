@@ -829,7 +829,7 @@ const ACTIONS = {
   },
   'accepter-ami': async b => { await api(`amis/${b.dataset.id}/accepter`, 'POST', {}); await rafraichir(); dire('Vous êtes amis'); },
   'refuser-ami': async b => { await api('amis/' + b.dataset.id, 'DELETE'); await rafraichir(); },
-  'menu-ami': () => confirmer(`Retirer ${E(dernierEtat.nom)} de tes amis ?`, "Vos titres ne seront plus en commun. Chacun garde ses titres et ses notes.", 'fin-ami', 'Retirer'),
+  'menu-ami': () => confirmer(`Retirer ${E(dernierEtat.nom)} de tes amis ?`, "Vos titres ne seront plus en commun, et chacun garde les siens avec ses notes. Si vous redevenez amis, tout ce que vous aviez en commun reviendra.", 'fin-ami', 'Retirer'),
   'fin-ami': async () => { await api('amis/' + dernierEtat.id, 'DELETE'); fermer(); aller('/profil', true); },
   'oter-membre': async b => { await api(`listes/${dernierEtat.id}/membres/${b.dataset.id}`, 'DELETE'); fermer(); await rafraichir(); },
   'fin-liste': () => { const mien = dernierEtat.proprio === moi.id; confirmer(mien ? 'Supprimer la liste ?' : 'Quitter la liste ?', mien ? 'Elle disparaîtra aussi chez les personnes avec qui tu la partages. Tes notes et avis restent.' : 'Il te faudra une nouvelle invitation pour revenir.', 'fin-liste-oui', mien ? 'Supprimer' : 'Quitter'); },
