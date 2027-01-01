@@ -32,7 +32,7 @@ function recharger() {
 }
 document.addEventListener('visibilitychange', () => { if (!document.hidden && moi?.id) api('moi').then(recharger, () => {}); });
 async function api(chemin, methode = 'GET', corps) {
-  let r, d; if (methode !== 'GET') trouvailles.clear();
+  let r, d; if (methode !== 'GET') { trouvailles.clear(); biblioPerimee = true; }
   try {
     r = await fetch('/api/' + chemin, { method: methode, headers: corps === undefined ? {} : { 'Content-Type': 'application/json' }, body: corps === undefined ? undefined : JSON.stringify(corps) });
     d = await r.json();
@@ -114,7 +114,8 @@ const mdpChamp = (label, auto, nom = 'mdp') => champ(nom, label, `type="password
 const formulaire = (action, champs, bouton) => `<form data-f="${action}">${champs}<p class="err" role="alert" hidden></p><button class="bt fort">${bouton}</button></form>`;
 const mail = (v = '') => champ('email', 'Adresse e-mail', 'type="email" autocomplete="email" inputmode="email" required maxlength="254"', v);
 
-async function maBiblio(frais) { if (!biblio || frais) biblio = await api('bibliotheque'); return biblio; }
+let biblioPerimee = false;
+async function maBiblio(frais) { if (!biblio || frais || biblioPerimee) { biblioPerimee = false; biblio = await api('bibliotheque'); } return biblio; }
 const TYPES = {
   film: { nom: 'Film', des: 'films' },
   serie: { nom: 'Série', des: 'séries' },
@@ -506,7 +507,7 @@ async function validerClassement() {
     else if (a.vu !== null && (!vu || a.vu === 1)) await api(`amis/${a.id}/oeuvres/${id}`, 'DELETE');
   }
   if (statut === 'encours' && r.type === 'serie' && (await enregistrerEpisodes(id, avecMoi.map(a => a.id)))?.fini) statut = 'fini';
-  const maj = async st => { r.statut = st; majBoutons(); if (location.hash === '#/fiche/' + id) await rafraichir(); };
+  const maj = async st => { r.statut = st; majBoutons(); if (!/^#\/(rechercher|ajouter)/.test(location.hash)) await rafraichir(); };
   fermer(); await maj(statut || r.statut || null);
   const ou = [statut && statut !== avant?.statut && nomStatut(r.type, statut), ...listes.filter(l => plus.includes(l.id)).map(l => l.nom)].filter(Boolean);
   if (!ou.length) return dire('Enregistré');
@@ -605,6 +606,7 @@ const confirmer = (t, p, a, bouton, d = '') => ouvrir(`${tete(t)}<div class="pil
 
 // --- Actions ----------------------------------------------------------------
 // --- Notifications du site et du raccourci -----------------------------------
+const surIphone = /iPhone|iPad/.test(navigator.userAgent) || navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1;
 const pushPossible = 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
 const monAbonnement = async () => pushPossible ? (await navigator.serviceWorker.getRegistration())?.pushManager.getSubscription() : null;
 async function couperPush() { const s = await monAbonnement(); localStorage.removeItem('notifs'); await s?.unsubscribe().catch(() => {}); if (moi?.id) await api('abonnement', 'DELETE'); }
@@ -618,14 +620,87 @@ async function abonnerPush(essai) {
 /** À chaque ouverture : l'abonnement suit la session et l'heure locale. */
 const entretenirPush = () => { if (moi?.id && pushPossible && localStorage.notifs === '1' && Notification.permission === 'granted') abonnerPush(false).catch(() => {}); };
 
+// --- Appui long ou clic droit : les actions d'un titre, d'une liste ou d'un ami -------------
+async function vuAujourdhui(o) { await classer(o); aj.statut = 'fini'; aj.jour = jourIso(); aj.avec = new Set(aj.amis.filter(a => a.vu !== null).map(a => a.id)); feuilleClasser(); }
+async function apresMenu(o, statut) {
+  if (!/^#\/(rechercher|ajouter)/.test(location.hash)) return rafraichir();
+  ecran.resultats?.forEach(r => { if (r.id === o.id) r.statut = statut; }); majBoutons();
+}
+const rang = (a, i, l, d = '', danger) => `<button data-a="${a}" ${d} ${danger ? 'class="danger"' : ''}>${ic(i)}<strong class="plein">${l}</strong></button>`;
+const rangLien = (h, i, l) => `<a href="#/${h}" data-ferme>${ic(i)}<strong class="plein">${l}</strong></a>`;
+const feuilleMenu = (entete, rangs) => { navigator.vibrate?.(10); ouvrir(`<div class="ligne" style="margin-bottom:8px">${entete}<button class="rond" data-a="fermer" aria-label="Fermer">${ic('x')}</button></div><div class="rangs menu">${rangs}</div>`); };
+/** Un titre : r vient d'un résultat de recherche ou d'une suggestion ; element est sa place dans la liste affichée. */
+async function menuTitre(id, r, element) {
+  const b = id && (await maBiblio()).find(x => x.id === id);
+  if (!b && !element) return classer(r || await api('oeuvres/' + id));
+  const o = ecran.menu = b || element, suite = b?.type === 'serie' && b.statut === 'encours' && b.suivi?.suite, partage = element && dernierEtat.membres.length > 1;
+  feuilleMenu(`${couv(o, 'c52')}<span class="plein"><h2>${E(o.titre)}</h2><span class="sub">${nature(o)}${b ? ', ' + nomStatut(o.type, b.statut).toLowerCase() : ''}</span></span>`, [
+    suite && rang('m-episode', 'check', `J'ai vu : ${episode(suite).toLowerCase()}`),
+    b?.statut !== 'fini' && rang('m-vu', 'check', o.type === 'livre' ? 'Je l’ai fini' : o.type === 'serie' ? 'Je l’ai vue en entier' : 'Je l’ai vu'),
+    rang('m-classer', b ? 'list' : 'plus', b ? 'Statut, amis et listes' : 'Ajouter à ma collection'),
+    b && rang('m-favori', 'heart', b.favori ? 'Enlever des favoris' : 'Mettre en favori'),
+    partage && rang('fait', 'check', element.fait ? 'Remettre dans la liste' : o.type === 'livre' ? 'Marquer comme lu dans la liste' : 'Vu ensemble dans la liste', `data-id="${element.id}"`),
+    element && rang('enlever', 'x', 'Enlever de cette liste', `data-id="${element.id}"`),
+    b && rang('m-retirer', 'x', `Retirer de mes ${TYPES[sorte(o)].des}`, '', true)].filter(Boolean).join(''));
+}
+/** Les actions d'une liste ou d'un ami lisent dernierEtat : on le prête le temps du menu, puis on le rend à la page. */
+function preter(etat) { ecran.derriere ||= { etat: dernierEtat }; dernierEtat = etat; }
+async function menuListe(id) {
+  const l = await api('listes/' + id), mien = l.proprio === moi.id; preter(l);
+  feuilleMenu(`<h2 class="plein">${E(l.nom)}</h2>`, rangLien('ajouter/' + id, 'plus', 'Ajouter des titres') + rang('inviter', 'share', 'Inviter quelqu’un') + rang('modifier-l', 'more', 'Nom, couleur et membres') + rang('fin-liste', 'x', mien ? 'Supprimer la liste' : 'Quitter la liste', '', true));
+}
+async function menuAmi(id) {
+  const a = (await api('amis')).amis.find(x => x.id === id); if (!a) return; preter(a);
+  feuilleMenu(`${avatar(a)}<h2 class="plein">${E(a.nom)}</h2>`, rangLien('ami/' + id, 'heart', 'Vos titres en commun') + rangLien('rechercher/' + id, 'plus', `Ajouter un titre avec ${E(a.nom)}`) + rang('menu-ami', 'x', 'Retirer de mes amis', '', true));
+}
+/** Renvoie ce qu'il faut ouvrir pour l'élément touché, ou rien. */
+function menuDe(cible) {
+  if (!moi?.id || feuille.open) return null;
+  const x = cible.closest('.pose, a[href^="#/fiche/"], .tuile, a[href^="#/liste/"], a[href^="#/ami/"], [data-a=avec], [data-a=resultat], [data-a=proche], .rangs > div'); if (!x) return null;
+  const s = '[data-a=resultat], [data-a=proche], [data-a=avec], a[href^="#/fiche/"], a[href^="#/liste/"], a[href^="#/ami/"]', y = x.matches(s) ? x : $(s, x); if (!y || !vue.contains(y)) return null;
+  const { a, n, id } = y.dataset, [, page, num] = (y.getAttribute('href') || '').split('/');
+  if (a === 'avec') return +id ? () => menuAmi(+id) : null;
+  if (a) { const r = a === 'resultat' ? ecran.resultats[n] : dernierEtat.infos.proches[n]; return ecran.cible ? null : () => menuTitre(r.id, r); }
+  if (page === 'liste') return () => menuListe(+num);
+  if (page === 'ami') return () => menuAmi(+num);
+  return () => menuTitre(+num, null, location.hash.startsWith('#/liste/') && dernierEtat?.elements?.find(e => e.id === +num));
+}
+const tactile = matchMedia('(pointer: coarse)'), texteLibre = c => c.closest('input, textarea, select, .texte, .resume');
+// Au doigt, on mesure l'appui nous-mêmes : iPhone n'envoie pas « contextmenu », Android l'envoie à peu près en même temps.
+let appui = null;
+const appuyer = () => { clearTimeout(appui?.minuteur); if (appui?.menu && !appui.long) { appui.long = true; tenter(appui.menu); } };
+document.addEventListener('contextmenu', e => {
+  if (texteLibre(e.target)) return;
+  if (appui) { e.preventDefault(); return appuyer(); }
+  const f = menuDe(e.target);
+  if (f || tactile.matches) e.preventDefault(); // à la souris, le menu du navigateur reste là où l'appli n'a rien à proposer
+  if (f) tenter(f);
+});
+document.addEventListener('dragstart', e => e.preventDefault());
+document.addEventListener('touchstart', e => {
+  clearTimeout(appui?.minuteur); appui = null; if (e.touches.length > 1 || texteLibre(e.target)) return;
+  const { clientX: x, clientY: y } = e.touches[0]; appui = { x, y, menu: menuDe(e.target), long: false, minuteur: setTimeout(appuyer, 500) };
+}, { passive: true });
+const lacher = () => { clearTimeout(appui?.minuteur); appui = null; };
+document.addEventListener('touchmove', e => { const t = e.touches[0]; if (appui && !appui.long && Math.hypot(t.clientX - appui.x, t.clientY - appui.y) > 10) lacher(); }, { passive: true });
+document.addEventListener('touchcancel', lacher);
+document.addEventListener('touchend', e => { if (appui?.long && e.cancelable) e.preventDefault(); lacher(); }, { passive: false }); // l'appui long ne compte pas aussi comme un clic
+document.addEventListener('click', e => { if (e.target.closest('[data-ferme]')) fermer(); });
+
 const ACTIONS = {
   async push() {
-    const iphone = /iPhone|iPad/.test(navigator.userAgent) || navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1;
-    if (!pushPossible) return ouvrir(`${tete('Notifications')}<p>${iphone ? 'Sur iPhone, ajoute d’abord Étagère à ton écran d’accueil : dans Safari, touche Partager, puis « Sur l’écran d’accueil ». Ouvre ensuite Étagère depuis cette icône et reviens ici.' : 'Ce navigateur ne permet pas les notifications. Essaie avec Chrome, Firefox ou Edge.'}</p>`);
+    if (!pushPossible) return ouvrir(`${tete('Notifications')}<p>${surIphone ? 'Sur iPhone, ajoute d’abord Étagère à ton écran d’accueil : dans Safari, touche Partager, puis « Sur l’écran d’accueil ». Ouvre ensuite Étagère depuis cette icône et reviens ici.' : 'Ce navigateur ne permet pas les notifications. Essaie avec Chrome, Firefox ou Edge.'}</p>`);
     if (localStorage.notifs === '1' && await monAbonnement()) { await couperPush(); await rafraichir(); return dire('Notifications désactivées'); }
     if (await Notification.requestPermission() !== 'granted') return ouvrir(`${tete('Notifications bloquées')}<p>Autorise les notifications d’Étagère dans les réglages de ton téléphone ou de ton navigateur, puis touche de nouveau cette ligne.</p>`);
     dire('Activation en cours'); await abonnerPush(true); await rafraichir(); dire('Notifications activées, un essai arrive');
   },
+  'm-vu': () => vuAujourdhui(ecran.menu),
+  'm-classer': () => classer(ecran.menu),
+  'm-episode': async () => { const o = ecran.menu; fermer(); await cocher(o, [o.suivi.suite], true, o.avec); },
+  'm-favori': async () => { const o = ecran.menu; await suivre(o.id, { favori: !o.favori }); fermer(); await apresMenu(o, o.statut); dire(o.favori ? 'Enlevé des favoris' : 'Ajouté aux favoris'); },
+  'm-retirer': () => confirmer('Retirer ce titre ?', 'Ta note, ton avis, tes dates et tes épisodes pour ce titre seront supprimés. Il reste dans tes listes et chez tes amis.', 'm-retirer-oui', 'Retirer'),
+  'm-retirer-oui': async () => { const o = ecran.menu; await api(`oeuvres/${o.id}/suivi`, 'DELETE'); fermer(); await apresMenu(o, null); dire(`${o.titre} est retiré`); },
+  'modifier-l': () => ACTIONS['menu-liste'](),
   notifs() { EtagereAndroid.reglerNotifications(); },
   fermer, recharger: () => location.reload(),
   retour: () => niveau > 0 ? history.back() : aller('/', true),
@@ -673,7 +748,7 @@ const ACTIONS = {
   autre: async () => { const b = await maBiblio(), c = b.filter(o => aVoir(o) && o.id !== ecran.hero && (!ecran.avec || o.avec.includes(ecran.avec))); ecran.hero = c[Math.floor(Math.random() * c.length)]?.id; await rafraichir(); },
   async regarder() { const o = ecran.heros; await classer(o); aj.statut = 'fini'; aj.jour = jourIso(); cocherAmis(); if (ecran.avec) { aj.avec.add(ecran.avec); aj.touche = true; } feuilleClasser(); },
   'episode-suivant': async b => { const o = biblio.find(x => x.id == b.dataset.id); await cocher(o, [o.suivi.suite], true, o.avec); },
-  async terminer(b) { await classer(dernierEtat?.id == b.dataset.id ? dernierEtat : biblio.find(x => x.id == b.dataset.id)); aj.statut = 'fini'; aj.jour = jourIso(); if (!aj.touche) aj.avec = new Set(aj.amis.filter(a => a.vu !== null).map(a => a.id)); feuilleClasser(); },
+  terminer: b => vuAujourdhui(dernierEtat?.id == b.dataset.id ? dernierEtat : biblio.find(x => x.id == b.dataset.id)),
   episode: async b => { const [s, e] = b.dataset.v.split('-').map(Number); await cocher(dernierEtat, [[s, e]], b.getAttribute('aria-pressed') !== 'true', amisEpisodes()); },
   saison: async b => { const s = +b.dataset.v, oui = b.dataset.oui === '1', vus = new Set(dernierEtat.infos.suivi.episodes.map(x => x.join('-'))); await cocher(dernierEtat, sortis(dernierEtat.infos, s).filter(x => vus.has(x.join('-')) !== oui), oui, amisEpisodes()); },
   'ep-avec': b => { ecran.sansAmis = b.getAttribute('aria-pressed') === 'true' ? dernierEtat.id : 0; b.setAttribute('aria-pressed', !ecran.sansAmis); },
@@ -775,7 +850,7 @@ document.addEventListener('change', async e => {
   if (t.id === 'autre-jour' && t.value && t.checkValidity()) tenter(() => noterJour(t.value));
   if (t.id === 'ouvert') tenter(async () => { moi = await api('reglages', 'PUT', { inscriptions: t.checked }); });
 });
-feuille.addEventListener('close', () => { document.body.append(toast); feuille.innerHTML = ''; });
+feuille.addEventListener('close', () => { if (ecran.derriere) { dernierEtat = ecran.derriere.etat; ecran.derriere = null; } document.body.append(toast); feuille.innerHTML = ''; });
 
 (async () => {
   if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').catch(() => {});

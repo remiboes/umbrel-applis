@@ -88,3 +88,5 @@ dialog video{width:100%;border-radius:16px;background:#000;aspect-ratio:4/3;obje
 .page{display:flex;align-items:center;gap:10px;font-size:16px}.page input,.choix-ep select{font:inherit;font-weight:600;color:inherit;background:var(--doux);border:1px solid var(--trait);border-radius:14px;min-height:50px;padding:0 14px}.page input{width:110px;text-align:center}.choix-ep select{width:100%}
 
 .neuf{color:var(--serie);margin-right:4px}
+@media(pointer:coarse){body{-webkit-touch-callout:none;-webkit-user-select:none;user-select:none}input,textarea,.texte,.resume{-webkit-touch-callout:default;-webkit-user-select:text;user-select:text}}
+img,a{-webkit-user-drag:none}.menu>*{min-height:56px}.menu .danger{color:var(--err)}
