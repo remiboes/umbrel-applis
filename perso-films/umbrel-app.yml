@@ -1,0 +1,23 @@
+manifestVersion: 1
+id: perso-films
+storage:
+  dataRoot: data
+category: media
+name: Films vus
+version: "0.1.0"
+tagline: Le carnet des films que tu as regardés
+description: >-
+  Note les films que tu as vus, avec la date, ta note et ton avis, depuis ton téléphone ou ton PC. Tout reste sur ton Umbrel.
+releaseNotes: ""
+developer: Perso
+website: https://github.com/remiboes/umbrel-applis
+dependencies: []
+repo: https://github.com/remiboes/umbrel-applis
+support: https://github.com/remiboes/umbrel-applis/issues
+port: 4873
+gallery: []
+path: ""
+defaultUsername: ""
+defaultPassword: ""
+submitter: Perso
+submission: https://github.com/remiboes/umbrel-applis

@@ -1,0 +1,78 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<title>Films vus</title>
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#3a0713">
+<link rel="manifest" href="manifest.webmanifest" crossorigin="use-credentials">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icon-192.png">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="band">
+  <h1>Films vus</h1>
+  <p id="bilan" aria-live="polite"></p>
+  <button id="ajouter" class="primary" type="button">Ajouter un film</button>
+</header>
+
+<div class="band outils">
+  <input id="recherche" type="search" placeholder="Titre, réalisation, avis" aria-label="Rechercher">
+  <select id="filtre-annee" aria-label="Année de visionnage"></select>
+  <select id="filtre-lieu" aria-label="Lieu">
+    <option value="">Lieux</option><option value="cinema">Au cinéma</option>
+    <option value="maison">À la maison</option><option value="ailleurs">Ailleurs</option>
+  </select>
+  <select id="tri" aria-label="Trier">
+    <option value="date">Récents</option><option value="note">Notes</option><option value="titre">A à Z</option>
+  </select>
+</div>
+
+<p id="etat" class="band" role="status" hidden></p>
+<main id="mur" class="band"></main>
+
+<footer class="band">
+  <p id="pied">Tes films sont enregistrés sur ton serveur.</p>
+  <nav id="sauvegarde" aria-label="Sauvegarde">
+    <a href="api/export.json" download>Sauvegarder (JSON)</a>
+    <a href="api/export.csv" download>Exporter pour Excel (CSV)</a>
+    <label>Restaurer une sauvegarde<input id="restaurer" type="file" accept=".json,application/json"></label>
+  </nav>
+</footer>
+
+<dialog id="fiche" aria-labelledby="fiche-titre">
+  <form id="formulaire" novalidate>
+    <h2 id="fiche-titre">Ajouter un film</h2>
+    <label>Titre<input id="titre" maxlength="300" autocomplete="off" list="titres" enterkeyhint="done"></label>
+    <datalist id="titres"></datalist>
+    <p id="deja" hidden></p>
+    <div class="deux">
+      <label>Vu le<input id="vu_le" type="date"></label>
+      <label>Année de sortie<input id="annee" inputmode="numeric" maxlength="4" autocomplete="off"></label>
+    </div>
+    <div class="etoiles">
+      <label for="note">Note <output id="note-texte"></output></label>
+      <div class="jauge"><span id="jauge" aria-hidden="true"></span><input id="note" type="range" min="0" max="5" step="0.5" value="0"></div>
+    </div>
+    <fieldset><legend>Où ?</legend>
+      <label><input type="radio" name="lieu" id="lieu-cinema" value="cinema"><span>Cinéma</span></label>
+      <label><input type="radio" name="lieu" id="lieu-maison" value="maison"><span>Maison</span></label>
+      <label><input type="radio" name="lieu" id="lieu-ailleurs" value="ailleurs"><span>Ailleurs</span></label>
+    </fieldset>
+    <label>Réalisation<input id="realisateur" maxlength="300" autocomplete="off"></label>
+    <label>Ton avis<textarea id="avis" rows="3" maxlength="5000"></textarea></label>
+    <p id="erreur" role="alert" hidden></p>
+    <div class="actions">
+      <button id="supprimer" type="button" hidden>Supprimer</button>
+      <button id="revu" type="button" hidden>Je l'ai revu</button>
+      <button id="annuler" type="button">Annuler</button>
+      <button id="enregistrer" class="primary" type="submit">Enregistrer</button>
+    </div>
+  </form>
+</dialog>
+<div id="toast" role="status" hidden><span></span><button type="button">Annuler</button></div>
+<script src="affiches.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
