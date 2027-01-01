@@ -296,10 +296,10 @@ const PAGES = {
   },
 
   async profil() {
-    const am = await api('amis');
+    const [am, abonne] = await Promise.all([api('amis'), monAbonnement().then(s => !!s && localStorage.notifs === '1')]);
     return `<div class="ligne">${avatar(moi)}<div class="plein"><h1>${E(moi.nom)}</h1><p class="sub" style="overflow-wrap:anywhere">${E(moi.email)}</p></div></div>
     <section class="pile"><h2>Mes amis</h2>${demandes(am.demandes)}${rangAmis(am.amis)}${am.amis.length ? '<p class="sub">Touche un ami pour voir vos titres en commun ou le retirer.</p>' : '<p class="sub">Ajoute un ami pour garder en commun les titres à voir ensemble et ceux que vous avez vus.</p>'}</section>
-    <div class="rangs">${moi.admin ? '<a href="#/reglages"><strong class="plein">Réglages de l’appli</strong></a>' : ''}${!window.EtagereAndroid ? '' : EtagereAndroid.reglerNotifications ? '<button data-a="notifs"><strong class="plein">Notifications</strong></button>' : '<a href="/etagere.apk?v=4"><span class="plein"><strong>Mettre à jour l’appli Android</strong><span class="sub">Pour être prévenu des nouveaux épisodes</span></span></a>'}<button data-a="compte"><strong class="plein">Prénom et mot de passe</strong></button><a href="/api/exporter" download><strong class="plein">Télécharger mes données</strong></a><button data-a="credits"><strong class="plein">À propos</strong></button>${moi.admin ? '' : '<button data-a="supprimer-compte" class="danger"><strong class="plein" style="color:var(--err)">Supprimer mon compte</strong></button>'}</div>
+    <div class="rangs">${moi.admin ? '<a href="#/reglages"><strong class="plein">Réglages de l’appli</strong></a>' : ''}${!window.EtagereAndroid ? `<button data-a="push"><strong class="plein">Notifications</strong><span class="${abonne ? 'ok' : 'sub'}">${abonne ? 'Activées' : 'Désactivées'}</span></button>` : EtagereAndroid.reglerNotifications ? '<button data-a="notifs"><strong class="plein">Notifications</strong></button>' : '<a href="/etagere.apk?v=4"><span class="plein"><strong>Mettre à jour l’appli Android</strong><span class="sub">Pour être prévenu des nouveaux épisodes</span></span></a>'}<button data-a="compte"><strong class="plein">Prénom et mot de passe</strong></button><a href="/api/exporter" download><strong class="plein">Télécharger mes données</strong></a><button data-a="credits"><strong class="plein">À propos</strong></button>${moi.admin ? '' : '<button data-a="supprimer-compte" class="danger"><strong class="plein" style="color:var(--err)">Supprimer mon compte</strong></button>'}</div>
     <button class="bt" data-a="sortir">Me déconnecter</button>`;
   },
 
@@ -350,7 +350,7 @@ async function invitationEnAttente() {
   catch { localStorage.removeItem('invitation'); return ''; }
 }
 async function entrer(compte) {
-  await oublierLocal(); moi = compte;
+  await oublierLocal(); moi = compte; entretenirPush();
   const j = localStorage.getItem('invitation'); localStorage.removeItem('invitation');
   if (j && !compte.suite) { const r = await api('rejoindre', 'POST', { jeton: j }).catch(() => null); if (r) return aller(r.suite, true); }
   return aller('/', true);
@@ -604,7 +604,28 @@ const feuilleLien = (t, p, lien, texte) => { ecran.partage = texte; ouvrir(`${te
 const confirmer = (t, p, a, bouton, d = '') => ouvrir(`${tete(t)}<div class="pile"><p>${p}</p><button class="bt fort" style="background:var(--err);color:var(--fond)" data-a="${a}" ${d}>${bouton}</button></div>`);
 
 // --- Actions ----------------------------------------------------------------
+// --- Notifications du site et du raccourci -----------------------------------
+const pushPossible = 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
+const monAbonnement = async () => pushPossible ? (await navigator.serviceWorker.getRegistration())?.pushManager.getSubscription() : null;
+async function couperPush() { const s = await monAbonnement(); localStorage.removeItem('notifs'); await s?.unsubscribe().catch(() => {}); if (moi?.id) await api('abonnement', 'DELETE'); }
+async function abonnerPush(essai) {
+  const { cle } = await api('abonnement'), r = await navigator.serviceWorker.ready, octets = Uint8Array.from(atob(cle.replace(/-/g, '+').replace(/_/g, '/')), c => c.charCodeAt(0));
+  let s = await r.pushManager.getSubscription();
+  if (s && essai) { await s.unsubscribe(); s = null; } // on repart de zéro : l'ancien a pu être fait avec une autre clé
+  try { s ||= await r.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: octets }); } catch { throw new Error('Ton navigateur n’a pas pu activer les notifications. Vérifie ta connexion, puis réessaie.'); }
+  await api('abonnement', 'PUT', { adresse: s.endpoint, decalage: -new Date().getTimezoneOffset(), essai }); localStorage.notifs = '1';
+}
+/** À chaque ouverture : l'abonnement suit la session et l'heure locale. */
+const entretenirPush = () => { if (moi?.id && pushPossible && localStorage.notifs === '1' && Notification.permission === 'granted') abonnerPush(false).catch(() => {}); };
+
 const ACTIONS = {
+  async push() {
+    const iphone = /iPhone|iPad/.test(navigator.userAgent) || navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1;
+    if (!pushPossible) return ouvrir(`${tete('Notifications')}<p>${iphone ? 'Sur iPhone, ajoute d’abord Étagère à ton écran d’accueil : dans Safari, touche Partager, puis « Sur l’écran d’accueil ». Ouvre ensuite Étagère depuis cette icône et reviens ici.' : 'Ce navigateur ne permet pas les notifications. Essaie avec Chrome, Firefox ou Edge.'}</p>`);
+    if (localStorage.notifs === '1' && await monAbonnement()) { await couperPush(); await rafraichir(); return dire('Notifications désactivées'); }
+    if (await Notification.requestPermission() !== 'granted') return ouvrir(`${tete('Notifications bloquées')}<p>Autorise les notifications d’Étagère dans les réglages de ton téléphone ou de ton navigateur, puis touche de nouveau cette ligne.</p>`);
+    dire('Activation en cours'); await abonnerPush(true); await rafraichir(); dire('Notifications activées, un essai arrive');
+  },
   notifs() { EtagereAndroid.reglerNotifications(); },
   fermer, recharger: () => location.reload(),
   retour: () => niveau > 0 ? history.back() : aller('/', true),
@@ -693,7 +714,7 @@ const ACTIONS = {
   rejoindre: async () => { const j = localStorage.getItem('invitation'); const r = await api('rejoindre', 'POST', { jeton: j }); localStorage.removeItem('invitation'); aller(r.suite, true); },
   compte: () => ouvrir(tete('Ton compte') + formulaire('compte', champ('nom', 'Prénom', 'required maxlength="40" autocomplete="given-name"', moi.nom) + `<p class="sub">Laisse les deux cases vides pour garder ton mot de passe. Le changer déconnecte tes autres appareils.</p>` + mdpChamp('Mot de passe actuel', 'current-password', 'ancien').replace(' required', '') + mdpChamp('Nouveau mot de passe', 'new-password').replace(' required', ''), 'Enregistrer')),
   credits: () => ouvrir(`${tete('À propos')}<div class="pile"><p>Étagère garde tes films, tes séries et tes livres sur ton propre serveur.</p><img src="/tmdb.svg" alt="TMDB" width="56" height="56"><p>This product uses the TMDB API but is not endorsed or certified by TMDB.</p><p class="sub">Les films et les séries viennent de TMDB, les plateformes de JustWatch, les livres de Google Books et d'Open Library.</p></div>`),
-  sortir: async () => { await api('deconnexion', 'POST', {}); await oublierLocal(); moi = await api('moi'); aller('/', true); },
+  sortir: async () => { await couperPush().catch(() => {}); await api('deconnexion', 'POST', {}); await oublierLocal(); moi = await api('moi'); aller('/', true); },
   'supprimer-compte': () => ouvrir(tete('Supprimer ton compte ?') + '<p style="margin-bottom:16px">Tes films, séries, livres, avis et les listes que tu as créées seront effacés pour toujours.</p>' + formulaire('supprimer-compte', mdpChamp('Ton mot de passe', 'current-password'), 'Tout supprimer')),
   'test-mail': async () => { dire('Envoi en cours'); const r = await api('reglages/test-mail', 'POST', {}); dire('E-mail envoyé à ' + r.a); },
   'oter-compte': b => confirmer(`Supprimer le compte de ${E(b.dataset.nom)} ?`, 'Ses avis et les listes créées par cette personne seront effacés pour toujours.', 'oter-compte-oui', 'Supprimer', `data-id="${b.dataset.id}"`),
@@ -759,5 +780,5 @@ feuille.addEventListener('close', () => { document.body.append(toast); feuille.i
 (async () => {
   if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').catch(() => {});
   try { moi = await api('moi'); } catch (err) { vue.innerHTML = vide('Serveur injoignable', E(err.message), '<button class="bt fort" data-a="recharger">Réessayer</button>'); return; }
-  afficher();
+  afficher(); entretenirPush();
 })();

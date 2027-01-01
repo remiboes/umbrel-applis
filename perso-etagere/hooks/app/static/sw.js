@@ -23,3 +23,19 @@ self.addEventListener('fetch', e => {
     }
   })());
 });
+
+// Le serveur réveille le téléphone sans rien dire ; on vient lire chez lui ce qu'il y a à afficher.
+self.addEventListener('push', e => e.waitUntil((async () => {
+  let ns = [];
+  try { const r = await fetch('/api/abonnement/lire', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' }); if (r.ok) ns = await r.json(); } catch {}
+  if (!ns.length) ns = [{ titre: 'Étagère', texte: 'Il y a du nouveau dans tes séries.', lien: '/', sujet: 'groupe' }];
+  await Promise.all(ns.map(n => self.registration.showNotification(n.titre, { body: n.texte, tag: n.sujet, icon: '/icon-192.png', badge: '/badge.png', lang: 'fr', data: n.lien })));
+})()));
+self.addEventListener('notificationclick', e => {
+  e.notification.close();
+  e.waitUntil((async () => {
+    const lien = new URL(e.notification.data || '/', location.origin).href, [f] = await self.clients.matchAll({ type: 'window' });
+    if (f) try { await f.focus(); await f.navigate(lien); return; } catch {}
+    await self.clients.openWindow(lien);
+  })());
+});

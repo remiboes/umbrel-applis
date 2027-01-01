@@ -5,7 +5,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 
-import courriel, sources
+import courriel, pousser, sources
 from base import (DATA, Erreur, Limite, base, empreinte, hacher, jeton, preparer, reglage, regler, simple, verifier)
 
 STATIC = Path(__file__).resolve().parent / "static"
@@ -24,6 +24,7 @@ VERSION = hashlib.sha256(b"".join(f.read_bytes() for f in sorted(STATIC.glob("*.
 essais_ip, essais_compte = Limite(30, 900), Limite(8, 900)
 mails_adresse, mails_ip, mails_total = Limite(3, 3600), Limite(10, 3600), Limite(90, JOUR)  # sous la limite des offres gratuites
 essais_code, recherches = Limite(10, 900), Limite(400, 60)
+PAUSE_PUSH = int(os.environ.get("PAUSE_PUSH", "600"))
 ROUTES = []
 
 
@@ -429,6 +430,92 @@ def nouveautes(req, con):
     """Lu régulièrement par l'appli Android, qui en fait des notifications."""
     return [dict(n) for n in con.execute("SELECT n.id,n.oeuvre,n.saison,n.episode,n.nombre,(SELECT titre FROM oeuvres WHERE id=n.oeuvre) titre " + NEUVES + " ORDER BY n.id",
                                          (req.moi, time.time() - 7 * JOUR))]
+
+
+# --- Notifications --------------------------------------------------------
+@route("GET", "/api/abonnement")
+def abonnement(req, con):
+    return {"cle": pousser.cle_publique(pousser.cle_privee(con)),
+            "actif": bool(con.execute("SELECT 1 FROM abonnements WHERE session=?", (req.session,)).fetchone())}
+
+
+@route("PUT", "/api/abonnement")
+def abonner(req, con):
+    """Premier abonnement : une notification d'essai part tout de suite. Ensuite, l'appli le renouvelle à chaque ouverture."""
+    url, decalage = pousser.verifier_adresse(req.data.get("adresse")), entier(req.data, "decalage", -14 * 60, 14 * 60, 0)
+    if req.data.get("essai") is True:
+        essais_compte.compter(("push", req.moi))
+    if con.execute("UPDATE abonnements SET decalage=? WHERE session=? AND adresse=?", (decalage, req.session, url)).rowcount:
+        return {}
+    dernier = con.execute("SELECT coalesce(max(id),0) FROM nouveautes").fetchone()[0]
+    con.execute("DELETE FROM abonnements WHERE session=? OR adresse=?", (req.session, url))
+    con.execute("INSERT INTO abonnements VALUES(?,?,?,?,?,?)", (req.session, req.moi, url, decalage, dernier, dernier))
+    if req.data.get("essai") is not True:
+        return {}
+    cle, contact = pousser.cle_privee(con), contact_push(con)
+    con.commit()
+    code = pousser.envoyer(cle, url, contact)
+    if not 200 <= code < 300:
+        con.execute("DELETE FROM abonnements WHERE adresse=?", (url,))
+        con.commit()
+        raise Erreur(f"Le service de notifications a refusé l'essai (code {code}). Réessaie plus tard." if code else "Ton serveur n'arrive pas à joindre le service de notifications.", 502)
+    return {}
+
+
+@route("DELETE", "/api/abonnement")
+def desabonner(req, con):
+    con.execute("DELETE FROM abonnements WHERE session=?", (req.session,))
+    return {}
+
+
+@route("POST", "/api/abonnement/lire")
+def lire_notifications(req, con):
+    """Appelé par le téléphone réveillé : ce qu'il doit afficher."""
+    a = con.execute("SELECT lu FROM abonnements WHERE session=?", (req.session,)).fetchone()
+    neuves = con.execute("SELECT n.*,(SELECT titre FROM oeuvres WHERE id=n.oeuvre) titre " + NEUVES + " AND n.id>? ORDER BY n.id",
+                         (req.moi, time.time() - 7 * JOUR, a["lu"])).fetchall() if a else []
+    if not neuves:
+        return [{"titre": "Étagère", "texte": "Tu seras prévenu ici quand un épisode sort.", "lien": "/", "sujet": "essai"}] if a else []
+    con.execute("UPDATE abonnements SET lu=? WHERE session=?", (neuves[-1]["id"], req.session))
+    if len(neuves) > 3:
+        return [{"titre": f"Nouveaux épisodes pour {len(neuves)} séries", "texte": ", ".join(n["titre"] for n in neuves)[:300], "lien": "/", "sujet": "groupe"}]
+    return [{"titre": n["titre"], "lien": f"/#/fiche/{n['oeuvre']}", "sujet": f"serie-{n['oeuvre']}", "texte":
+             f"{n['nombre']} nouveaux épisodes, à partir de la saison {n['saison']}, épisode {n['episode']}" if n["nombre"] > 1
+             else f"Saison {n['saison']}, épisode {n['episode']} est sorti"} for n in neuves]
+
+
+def contact_push(con):
+    a = reglage(con, "adresse")  # demandé par les services, qui refusent une adresse vide
+    return a if a.startswith("https://") else "https://github.com/remiboes/umbrel-applis"
+
+
+def prevenir():
+    """Réveille les téléphones qui ont du nouveau, entre 9 h et 22 h chez eux."""
+    with base() as con:
+        cle, contact = pousser.cle_privee(con), contact_push(con)
+        cibles = []
+        for a in con.execute("SELECT * FROM abonnements").fetchall():
+            n = con.execute("SELECT max(n.id) " + NEUVES + " AND n.id>?", (a["compte"], time.time() - 7 * JOUR, a["envoye"])).fetchone()[0]
+            if n and 9 <= time.gmtime(time.time() + a["decalage"] * 60).tm_hour < 22:
+                cibles.append((a["adresse"], n))
+    for url, n in cibles:
+        code = pousser.envoyer(cle, url, contact)
+        with base() as con:
+            if code in (404, 410):
+                con.execute("DELETE FROM abonnements WHERE adresse=?", (url,))
+            elif 200 <= code < 300:  # sinon, nouvel essai au prochain passage
+                con.execute("UPDATE abonnements SET envoye=? WHERE adresse=?", (n, url))
+            else:
+                print(f"Notification refusée par {urlsplit(url).hostname} : code {code}", file=sys.stderr, flush=True)
+
+
+def guetter():
+    while True:
+        time.sleep(PAUSE_PUSH)
+        try:
+            prevenir()
+        except Exception as err:  # noqa: BLE001 : ce fil ne doit jamais s'arrêter
+            print(f"Notifications : {type(err).__name__}", file=sys.stderr, flush=True)
 
 
 @route("POST", "/api/oeuvres")
@@ -1126,5 +1213,6 @@ if __name__ == "__main__":
     sources.menage()
     threading.Timer(5, completer).start()
     threading.Thread(target=veiller, daemon=True).start()
+    threading.Thread(target=guetter, daemon=True).start()
     print(f"Étagère écoute sur le port {PORT}", file=sys.stderr, flush=True)
     Serveur(("", PORT), Requete).serve_forever()

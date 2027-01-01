@@ -40,6 +40,10 @@ CREATE TABLE IF NOT EXISTS nouveautes(
   id INTEGER PRIMARY KEY AUTOINCREMENT, compte INTEGER NOT NULL REFERENCES comptes ON DELETE CASCADE,
   oeuvre INTEGER NOT NULL REFERENCES oeuvres ON DELETE CASCADE, saison INTEGER NOT NULL, episode INTEGER NOT NULL,
   nombre INTEGER NOT NULL, quand REAL NOT NULL, UNIQUE(compte, oeuvre));
+-- Un téléphone ou navigateur à prévenir. Il disparaît avec la session : déconnexion, expiration, changement de mot de passe.
+CREATE TABLE IF NOT EXISTS abonnements(
+  session TEXT PRIMARY KEY REFERENCES sessions ON DELETE CASCADE, compte INTEGER NOT NULL REFERENCES comptes ON DELETE CASCADE,
+  adresse TEXT NOT NULL UNIQUE, decalage INTEGER NOT NULL, envoye INTEGER NOT NULL, lu INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS envois(
   id INTEGER PRIMARY KEY AUTOINCREMENT, quand REAL NOT NULL, a TEXT NOT NULL, sujet TEXT NOT NULL, erreur TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS listes(
