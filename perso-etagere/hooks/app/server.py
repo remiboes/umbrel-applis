@@ -191,8 +191,8 @@ def verifier_mail(req, con):
     if con.execute("SELECT 1 FROM comptes WHERE email=?", (i["email"],)).fetchone():
         raise Erreur("Ce compte est déjà activé. Connecte-toi.", 410)
     c = con.execute("INSERT INTO comptes(email,nom,mdp,cree_le) VALUES(?,?,?,?)", (i["email"], i["nom"], i["mdp"], time.time())).lastrowid
-    liste = entrer(con, i["invitation"], c)
-    return {**ouvrir_session(req, con, c), "liste": liste}
+    suite = entrer(con, i["invitation"], c)
+    return {**ouvrir_session(req, con, c), "suite": suite}
 
 
 @route("POST", "/api/oubli", "public")
@@ -395,8 +395,9 @@ def oeuvre(req, con, ident):
     """L'œuvre, si elle est publique ou visible par ce compte."""
     o = con.execute("""SELECT * FROM oeuvres o WHERE id=? AND (source<>'manuel' OR cree_par=?
         OR EXISTS(SELECT 1 FROM suivis WHERE oeuvre=o.id AND compte=?)
+        OR EXISTS(SELECT 1 FROM partages WHERE oeuvre=o.id AND (a=? OR b=?))
         OR EXISTS(SELECT 1 FROM elements e JOIN membres m ON m.liste=e.liste WHERE e.oeuvre=o.id AND m.compte=?))""",
-                    (int(ident), req.moi, req.moi, req.moi)).fetchone()
+                    (int(ident), req.moi, req.moi, req.moi, req.moi, req.moi)).fetchone()
     if not o:
         raise Erreur("Cette fiche n'existe pas.", 404)
     return o
@@ -405,7 +406,7 @@ def oeuvre(req, con, ident):
 @route("GET", r"/api/oeuvres/(\d{1,15})")
 def fiche(req, con, ident):
     o = oeuvre(req, con, ident)
-    if o["source"] != "manuel" and o["maj"] < time.time() - 14 * JOUR:
+    if o["source"] != "manuel" and (o["maj"] < time.time() - 14 * JOUR or o["type"] == "film" and '"fond"' not in o["infos"]):
         c = cles(con)
         try:
             frais = sources.details(c, o["type"], o["source"], o["source_id"])
@@ -422,9 +423,11 @@ def fiche(req, con, ident):
             "vues": [dict(v) for v in con.execute("SELECT id,jour,lieu FROM vues WHERE compte=? AND oeuvre=? ORDER BY jour DESC,id DESC", (req.moi, o["id"]))],
             "listes": [dict(l) for l in con.execute("""SELECT l.id,l.nom,l.couleur, EXISTS(SELECT 1 FROM elements e WHERE e.liste=l.id AND e.oeuvre=?) dedans
                 FROM listes l JOIN membres m ON m.liste=l.id WHERE m.compte=? ORDER BY l.maj DESC""", (o["id"], req.moi))],
+            "amis": [dict(a) for a in con.execute("""SELECT c.id,c.nom,p.vu,p.jour FROM amis x JOIN comptes c ON c.id=x.ami LEFT JOIN partages p
+                ON p.oeuvre=? AND p.a=min(x.compte,x.ami) AND p.b=max(x.compte,x.ami) WHERE x.compte=? ORDER BY c.nom""", (o["id"], req.moi))],
             "autres": [dict(a) for a in con.execute("""SELECT DISTINCT c.id,c.nom,s.statut,s.note,s.avis FROM suivis s JOIN comptes c ON c.id=s.compte
-                WHERE s.oeuvre=? AND s.compte<>? AND (s.note IS NOT NULL OR s.avis<>'') AND EXISTS(SELECT 1 FROM elements e JOIN membres x ON x.liste=e.liste
-                JOIN membres y ON y.liste=e.liste WHERE e.oeuvre=s.oeuvre AND x.compte=s.compte AND y.compte=?)""", (o["id"], req.moi, req.moi))]}
+                WHERE s.oeuvre=? AND s.compte<>? AND (s.note IS NOT NULL OR s.avis<>'') AND (EXISTS(SELECT 1 FROM partages p WHERE p.oeuvre=s.oeuvre AND p.a=min(s.compte,?) AND p.b=max(s.compte,?)) OR EXISTS(SELECT 1 FROM elements e JOIN membres x ON x.liste=e.liste
+                JOIN membres y ON y.liste=e.liste WHERE e.oeuvre=s.oeuvre AND x.compte=s.compte AND y.compte=?))""", (o["id"], req.moi, req.moi, req.moi, req.moi))]}
 
 
 @route("PUT", r"/api/oeuvres/(\d{1,15})")
@@ -470,6 +473,7 @@ def suivre(req, con, ident):
 def ne_plus_suivre(req, con, ident):
     con.execute("DELETE FROM suivis WHERE compte=? AND oeuvre=?", (req.moi, int(ident)))
     con.execute("DELETE FROM vues WHERE compte=? AND oeuvre=?", (req.moi, int(ident)))
+    con.execute("DELETE FROM partages WHERE oeuvre=? AND (a=? OR b=?)", (int(ident), req.moi, req.moi))
     return {}
 
 
@@ -486,9 +490,17 @@ def supprimer_vue(req, con, ident):
     return {}
 
 
+def apercu(o):
+    i = json.loads(o["infos"])
+    return {"fond": i.get("fond", ""), "duree": i.get("duree", 0), "pages": i.get("pages", 0)}
+
+
 @route("GET", "/api/bibliotheque")
 def bibliotheque(req, con):
-    return [{**brut(o), "statut": o["statut"], "note": o["note"], "favori": bool(o["favori"]), "progres": o["progres"], "ajoute": o["ajoute"], "maj": o["smaj"],
+    avec = {}
+    for p in con.execute("SELECT oeuvre,a+b-? ami FROM partages WHERE a=? OR b=?", (req.moi,) * 3):
+        avec.setdefault(p["oeuvre"], []).append(p["ami"])
+    return [{**brut(o), **apercu(o), "avec": avec.get(o["id"], []), "statut": o["statut"], "note": o["note"], "favori": bool(o["favori"]), "progres": o["progres"], "ajoute": o["ajoute"], "maj": o["smaj"],
              "jour": o["jour"]} for o in con.execute("""SELECT o.*, s.statut,s.note,s.favori,s.progres,s.ajoute,s.maj smaj,
                 (SELECT max(jour) FROM vues v WHERE v.compte=s.compte AND v.oeuvre=s.oeuvre) jour
                 FROM suivis s JOIN oeuvres o ON o.id=s.oeuvre WHERE s.compte=? ORDER BY s.maj DESC""", (req.moi,))]
@@ -517,7 +529,7 @@ def listes(req, con):
         el = con.execute("""SELECT o.titre,o.image,o.type,c.nom,c.id FROM elements e JOIN oeuvres o ON o.id=e.oeuvre LEFT JOIN comptes c ON c.id=e.par
                             WHERE e.liste=? ORDER BY e.ajoute DESC""", (l["id"],)).fetchall()
         r.append({"id": l["id"], "nom": l["nom"], "couleur": l["couleur"], "nombre": len(el), "membres": membres(con, l["id"]),
-                  "apercu": [{"titre": e["titre"], "image": e["image"], "type": e["type"]} for e in el[:3]],
+                  "apercu": [{"titre": e["titre"], "image": e["image"], "type": e["type"]} for e in el[:5]],
                   "dernier": {"titre": el[0]["titre"], "par": el[0]["nom"], "moi": el[0]["id"] == req.moi} if el else None})
     return r
 
@@ -615,6 +627,10 @@ def lien(req, con, ident):
 def invitation(req, con):
     """Ce que montre un lien d'invitation avant de l'accepter."""
     essais_ip.compter(req.ip)
+    a = con.execute("SELECT c.nom par FROM liens_amis i JOIN comptes c ON c.id=i.de WHERE i.hash=? AND i.expire>?",
+                    (jeton_recu(req.data), time.time())).fetchone()
+    if a:
+        return {"ami": True, "par": a["par"]}
     i = con.execute("""SELECT l.nom liste, l.couleur, c.nom par FROM liens i JOIN listes l ON l.id=i.liste JOIN comptes c ON c.id=i.par
                        WHERE i.hash=? AND i.expire>?""", (jeton_recu(req.data), time.time())).fetchone()
     if not i:
@@ -623,19 +639,144 @@ def invitation(req, con):
 
 
 def entrer(con, h, compte):
+    """Accepte une invitation de liste ou d'ami, et renvoie la page à ouvrir."""
+    a = con.execute("SELECT de FROM liens_amis WHERE hash=? AND expire>? AND de<>?", (h, time.time(), compte)).fetchone()
+    if a:
+        con.execute("DELETE FROM liens_amis WHERE hash=?", (h,))  # un lien d'ami ne sert qu'une fois
+        lier(con, a["de"], compte)
+        return f"/ami/{a['de']}"
     i = con.execute("SELECT liste FROM liens WHERE hash=? AND expire>?", (h, time.time())).fetchone()
     if i:
         con.execute("INSERT OR IGNORE INTO membres VALUES(?,?)", (i["liste"], compte))
-        return i["liste"]
+        return f"/liste/{i['liste']}"
 
 
 @route("POST", "/api/rejoindre")
 def rejoindre(req, con):
     essais_ip.compter(req.ip)
-    l = entrer(con, jeton_recu(req.data), req.moi)
-    if not l:
+    suite = entrer(con, jeton_recu(req.data), req.moi)
+    if not suite:
         raise Erreur("Cette invitation a expiré. Demande un nouveau lien.", 410)
-    return {"id": l}
+    return {"suite": suite}
+
+
+# --- Amis -----------------------------------------------------------------
+def lier(con, x, y):
+    con.executemany("INSERT OR IGNORE INTO amis VALUES(?,?)", ((x, y), (y, x)))
+    con.execute("DELETE FROM demandes WHERE (de=? AND a=?) OR (de=? AND a=?)", (x, y, y, x))
+
+
+def ami(req, con, ident):
+    c = con.execute("SELECT c.id,c.nom FROM amis x JOIN comptes c ON c.id=x.ami WHERE x.compte=? AND x.ami=?", (req.moi, int(ident))).fetchone()
+    if not c:
+        raise Erreur("Cette personne n'est pas dans tes amis.", 404)
+    return c
+
+
+@route("GET", "/api/amis")
+def amis(req, con):
+    return {"amis": [dict(c) for c in con.execute("""SELECT c.id,c.nom,
+                (SELECT count(*) FROM partages p WHERE p.a=min(x.compte,x.ami) AND p.b=max(x.compte,x.ami) AND p.vu=0) avoir,
+                (SELECT count(*) FROM partages p WHERE p.a=min(x.compte,x.ami) AND p.b=max(x.compte,x.ami) AND p.vu=1) vus
+                FROM amis x JOIN comptes c ON c.id=x.ami WHERE x.compte=? ORDER BY avoir+vus DESC, c.nom""", (req.moi,))],
+            "demandes": [dict(c) for c in con.execute("SELECT c.id,c.nom,c.email FROM demandes d JOIN comptes c ON c.id=d.de WHERE d.a=?", (req.moi,))],
+            "nouveau": [{**brut(o), "par": o["par"], "nom": o["nom"], "vu": bool(o["vu"])} for o in con.execute("""SELECT o.*,p.par,p.vu,c.nom
+                FROM partages p JOIN oeuvres o ON o.id=p.oeuvre JOIN comptes c ON c.id=p.par WHERE (p.a=? OR p.b=?) AND p.par<>?
+                ORDER BY p.cree DESC LIMIT 6""", (req.moi,) * 3)]}
+
+
+def lien_ami(con, compte):
+    secret, h = jeton()
+    con.execute("DELETE FROM liens_amis WHERE expire<?", (time.time(),))
+    con.execute("INSERT INTO liens_amis VALUES(?,?,?)", (h, compte, time.time() + 14 * JOUR))
+    return secret
+
+
+@route("POST", "/api/amis/lien")
+def creer_lien_ami(req, con):
+    return {"jeton": lien_ami(con, req.moi), "adresse": reglage(con, "adresse")}
+
+
+@route("POST", "/api/amis")
+def demander(req, con):
+    """Même réponse que l'adresse ait un compte ou non."""
+    email = adresse_mail(req.data)
+    if email == req.compte["email"]:
+        raise Erreur("C'est ta propre adresse.")
+    if not courriel.pret(con):
+        raise Erreur("L'envoi d'e-mails n'est pas configuré. Partage plutôt un lien.", 503)
+    mails_ip.compter(("ami", req.moi))
+    limiter_mail(req, email)
+    c = con.execute("SELECT id FROM comptes WHERE email=?", (email,)).fetchone()
+    if c and not con.execute("SELECT 1 FROM amis WHERE compte=? AND ami=?", (req.moi, c["id"])).fetchone():
+        if con.execute("SELECT 1 FROM demandes WHERE de=? AND a=?", (c["id"], req.moi)).fetchone():
+            lier(con, c["id"], req.moi)  # les deux se sont demandés
+        else:
+            con.execute("INSERT OR IGNORE INTO demandes VALUES(?,?)", (req.moi, c["id"]))
+    nom = req.compte["nom"]
+    courriel.envoyer_plus_tard(con, email, f"{nom} veut partager ses films et ses livres avec toi",
+                               f"{nom} t'invite à devenir ami sur Étagère, pour garder en commun les films et les livres que vous voulez voir ou lire.\n\n"
+                               "Ce lien est valable 14 jours. Si tu ne connais pas cette personne, ignore cet e-mail.", "Voir l'invitation",
+                               f"{reglage(con, 'adresse')}/#/rejoindre/{lien_ami(con, req.moi)}")
+    return {}
+
+
+@route("POST", r"/api/amis/(\d{1,15})/accepter")
+def accepter(req, con, ident):
+    if not con.execute("SELECT 1 FROM demandes WHERE de=? AND a=?", (int(ident), req.moi)).fetchone():
+        raise Erreur("Cette demande n'existe plus.", 404)
+    lier(con, int(ident), req.moi)
+    return {}
+
+
+@route("DELETE", r"/api/amis/(\d{1,15})")
+def retirer_ami(req, con, ident):
+    """Refuse une demande ou retire un ami. Chacun garde ses propres films et livres."""
+    x, y = req.moi, int(ident)
+    con.execute("DELETE FROM demandes WHERE (de=? AND a=?) OR (de=? AND a=?)", (x, y, y, x))
+    con.execute("DELETE FROM amis WHERE (compte=? AND ami=?) OR (compte=? AND ami=?)", (x, y, y, x))
+    con.execute("DELETE FROM partages WHERE a=? AND b=?", (min(x, y), max(x, y)))
+    return {}
+
+
+@route("GET", r"/api/amis/(\d{1,15})")
+def voir_ami(req, con, ident):
+    c = ami(req, con, ident)
+    return {**dict(c), "elements": [{**brut(o), **apercu(o), "vu": bool(o["vu"]), "jour": o["jour"], "par": o["par"], "statut": o["statut"], "note": o["note"],
+                                     "sa_note": o["sa_note"]} for o in con.execute("""SELECT o.*,p.vu,p.jour,p.par,s.statut,s.note,t.note sa_note
+                FROM partages p JOIN oeuvres o ON o.id=p.oeuvre LEFT JOIN suivis s ON s.oeuvre=o.id AND s.compte=? LEFT JOIN suivis t ON t.oeuvre=o.id AND t.compte=?
+                WHERE p.a=? AND p.b=? ORDER BY coalesce(p.jour,'') DESC, p.cree DESC""", (req.moi, c["id"], min(req.moi, c["id"]), max(req.moi, c["id"])))]}
+
+
+@route("PUT", r"/api/amis/(\d{1,15})/oeuvres/(\d{1,15})")
+def partager(req, con, ident, quoi):
+    """Met un titre en commun, et le range aussi chez l'ami sans toucher à sa note ni à son avis."""
+    c, o, t = ami(req, con, ident), oeuvre(req, con, quoi), time.time()
+    vu, le = req.data.get("vu") is True, jour(req.data) if req.data.get("jour") else None
+    statut = "fini" if vu else "envie"
+    s = con.execute("SELECT statut FROM suivis WHERE compte=? AND oeuvre=?", (c["id"], o["id"])).fetchone()
+    if not s:
+        con.execute("INSERT INTO suivis(compte,oeuvre,statut,ajoute,maj) VALUES(?,?,?,?,?)", (c["id"], o["id"], statut, t, t))
+    elif vu and s["statut"] != "fini":
+        con.execute("UPDATE suivis SET statut='fini',maj=? WHERE compte=? AND oeuvre=?", (t, c["id"], o["id"]))
+    if vu and le and not con.execute("SELECT 1 FROM vues WHERE compte=? AND oeuvre=? AND jour=?", (c["id"], o["id"], le)).fetchone():
+        con.execute("INSERT INTO vues(compte,oeuvre,jour) VALUES(?,?,?)", (c["id"], o["id"], le))
+    con.execute("""INSERT INTO partages VALUES(?,?,?,?,?,?,?,?) ON CONFLICT(a,b,oeuvre) DO UPDATE SET vu=excluded.vu, jour=coalesce(excluded.jour,jour)""",
+                (min(req.moi, c["id"]), max(req.moi, c["id"]), o["id"], req.moi, int(vu), le, t, int(not s)))
+    return {}
+
+
+@route("DELETE", r"/api/amis/(\d{1,15})/oeuvres/(\d{1,15})")
+def ne_plus_partager(req, con, ident, quoi):
+    c, o = ami(req, con, ident), int(quoi)
+    cle = (min(req.moi, c["id"]), max(req.moi, c["id"]), o)
+    p = con.execute("SELECT * FROM partages WHERE a=? AND b=? AND oeuvre=?", cle).fetchone()
+    con.execute("DELETE FROM partages WHERE a=? AND b=? AND oeuvre=?", cle)
+    # « Annuler » juste après l'ajout : on l'enlève aussi chez l'ami, s'il n'y a pas touché.
+    if p and p["par"] == req.moi and p["suivi_cree"] and p["cree"] > time.time() - 120:
+        if con.execute("DELETE FROM suivis WHERE compte=? AND oeuvre=? AND maj=?", (c["id"], o, p["cree"])).rowcount:
+            con.execute("DELETE FROM vues WHERE compte=? AND oeuvre=?", (c["id"], o))
+    return {}
 
 
 # --- Import et export -----------------------------------------------------
@@ -693,6 +834,15 @@ def completer():
             with base() as con:
                 con.execute("BEGIN IMMEDIATE")
                 remplacer(con, o["id"], enregistrer(con, complet))
+        with base() as con:  # films ajoutés avant que l'appli garde l'image de fond
+            sans_fond = con.execute("SELECT source_id FROM oeuvres WHERE source='tmdb' AND infos NOT LIKE '%\"fond\"%' LIMIT 500").fetchall() if cle else []
+        for o in sans_fond:
+            try:
+                complet = sources.film(cle, o["source_id"])
+            except (Erreur, sources.Indisponible):
+                continue
+            with base() as con:
+                enregistrer(con, complet)
     finally:
         _completion.release()
 
@@ -702,6 +852,7 @@ def remplacer(con, ancien, nouveau):
     con.execute("UPDATE vues SET oeuvre=? WHERE oeuvre=?", (nouveau, ancien))
     con.execute("INSERT OR IGNORE INTO elements SELECT liste,?,par,ajoute,fait FROM elements WHERE oeuvre=?", (nouveau, ancien))
     con.execute("INSERT OR IGNORE INTO votes SELECT liste,?,compte FROM votes WHERE oeuvre=?", (nouveau, ancien))
+    con.execute("UPDATE OR IGNORE partages SET oeuvre=? WHERE oeuvre=?", (nouveau, ancien))
     con.execute("DELETE FROM oeuvres WHERE id=?", (ancien,))
 
 

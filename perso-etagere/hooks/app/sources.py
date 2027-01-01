@@ -89,7 +89,7 @@ def film(cle, ident):
     ou = (((f.get("watch/providers") or {}).get("results") or {}).get("FR") or {})
     o["createur"] = ", ".join(c["name"] for c in gens.get("crew", []) if c.get("job") == "Director")[:200]
     o["resume"] = (f.get("overview") or "")[:5000]
-    o["infos"] = {"vo": f.get("original_title") or "", "duree": f.get("runtime") or 0,
+    o["infos"] = {"fond": "tmdbf" + f["backdrop_path"] if f.get("backdrop_path") else "", "vo": f.get("original_title") or "", "duree": f.get("runtime") or 0,
                   "genres": [g["name"] for g in f.get("genres", [])],
                   "acteurs": [c["name"] for c in gens.get("cast", [])[:6]],
                   "ou": [p["provider_name"] for p in ou.get("flatrate", [])[:6]],
@@ -191,6 +191,8 @@ def details(cles, type_, source, ident):
 def _adresses(ref):
     if re.fullmatch(r"tmdb/[\w-]{5,60}\.(jpg|png)", ref, re.A):
         return [f"{TMDB_IMG}/w342/{ref[5:]}"]
+    if re.fullmatch(r"tmdb[gf]/[\w-]{5,60}\.(jpg|png)", ref, re.A):  # grande affiche, image de fond
+        return [f"{TMDB_IMG}/{'w780' if ref[4] == 'g' else 'w1280'}/{ref[6:]}"]
     if re.fullmatch(r"ol/\d{1,12}", ref, re.A):
         return [f"{OL_IMG}/b/id/{ref[3:]}-L.jpg?default=false"]
     if re.fullmatch(r"gb/[\w-]{5,30}", ref, re.A):
