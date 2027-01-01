@@ -1,5 +1,5 @@
 """Étagère : films et livres, seul ou à plusieurs. Serveur Python sans dépendance."""
-import hmac, json, os, re, sys, threading, time
+import hashlib, hmac, json, os, re, sys, threading, time
 from datetime import date
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -17,6 +17,9 @@ STATUTS = ("envie", "encours", "fini")
 TYPES = {".html": "text/html; charset=utf-8", ".css": "text/css; charset=utf-8", ".js": "text/javascript; charset=utf-8",
          ".png": "image/png", ".svg": "image/svg+xml", ".woff2": "font/woff2", ".wasm": "application/wasm",
          ".webmanifest": "application/manifest+json", ".json": "application/json", ".apk": "application/vnd.android.package-archive"}
+
+# Cloudflare fait garder les .css et .js plusieurs heures : leur adresse change donc avec leur contenu.
+VERSION = hashlib.sha256(b"".join(f.read_bytes() for f in sorted(STATIC.glob("*.*")))).hexdigest()[:12]
 
 essais_ip, essais_compte = Limite(30, 900), Limite(8, 900)
 mails_adresse, mails_ip, mails_total = Limite(3, 3600), Limite(10, 3600), Limite(90, JOUR)  # sous la limite des offres gratuites
@@ -817,7 +820,10 @@ class Requete(BaseHTTPRequestHandler):
         f = (STATIC / (self.chemin.lstrip("/") or "index.html")).resolve() if "\0" not in self.chemin else STATIC
         if not f.is_relative_to(STATIC) or not f.is_file() or f.suffix not in TYPES:
             return self.repondre(404, b"Introuvable", "text/plain; charset=utf-8")
-        self.repondre(200, f.read_bytes(), TYPES[f.suffix], "no-cache")
+        corps, cache = f.read_bytes(), "no-cache"
+        if f.name in ("index.html", "sw.js"):
+            corps, cache = corps.replace(b"__V__", VERSION.encode()), "no-store"
+        self.repondre(200, corps, TYPES[f.suffix], cache)
 
     def log_message(self, *args):
         pass
