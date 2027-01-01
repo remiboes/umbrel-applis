@@ -314,10 +314,14 @@ def livre(cle, source, ident):
 FORMES = {"tmdb": r"\d{1,10}", "google": r"[\w-]{5,30}", "ol": r"OL\d{1,12}W"}
 
 
-def details(cles, type_, source, ident):
+def reconnaitre(type_, source, ident):
     attendu = {"film": ("tmdb",), "serie": ("tmdb",), "livre": ("google", "ol")}.get(type_, ())
     if source not in attendu or not isinstance(ident, str) or not re.fullmatch(FORMES[source], ident, re.A):
         raise Erreur("Cette œuvre n'est pas reconnue.")
+
+
+def details(cles, type_, source, ident):
+    reconnaitre(type_, source, ident)
     if type_ == "serie":
         return serie(cles["tmdb"], ident)
     return film(cles["tmdb"], ident) if type_ == "film" else livre(cles["google"], source, ident)

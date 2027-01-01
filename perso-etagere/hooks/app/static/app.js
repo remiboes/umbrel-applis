@@ -339,18 +339,19 @@ const PAGES = {
     const [am, abonne] = await Promise.all([api('amis'), monAbonnement().then(s => !!s && localStorage.notifs === '1')]);
     return `<div class="ligne">${avatar(moi)}<div class="plein"><h1>${E(moi.nom)}</h1><p class="sub" style="overflow-wrap:anywhere">${E(moi.email)}</p></div></div>
     <section class="pile"><h2>Mes amis</h2>${demandes(am.demandes)}${rangAmis(am.amis)}${am.amis.length ? '<p class="sub">Touche un ami pour voir vos titres en commun ou le retirer.</p>' : '<p class="sub">Ajoute un ami pour garder en commun les titres à voir ensemble et ceux que vous avez vus.</p>'}</section>
-    <div class="rangs">${moi.admin ? '<a href="#/reglages"><strong class="plein">Réglages de l’appli</strong></a>' : ''}${!window.EtagereAndroid ? `<button data-a="push"><strong class="plein">Notifications</strong><span class="${abonne ? 'ok' : 'sub'}">${abonne ? 'Activées' : 'Désactivées'}</span></button>` : EtagereAndroid.reglerNotifications ? '<button data-a="notifs"><strong class="plein">Notifications</strong></button>' : '<a href="/etagere.apk?v=4"><span class="plein"><strong>Mettre à jour l’appli Android</strong><span class="sub">Pour être prévenu des nouveaux épisodes</span></span></a>'}<button data-a="compte"><strong class="plein">Prénom et mot de passe</strong></button><a href="/api/exporter" download><strong class="plein">Télécharger mes données</strong></a><button data-a="credits"><strong class="plein">À propos</strong></button>${moi.admin ? '' : '<button data-a="supprimer-compte" class="danger"><strong class="plein" style="color:var(--err)">Supprimer mon compte</strong></button>'}</div>
+    <div class="rangs">${moi.admin ? '<a href="#/reglages"><strong class="plein">Réglages de l’appli</strong></a>' : ''}${!window.EtagereAndroid ? `<button data-a="push"><strong class="plein">Notifications</strong><span class="${abonne ? 'ok' : 'sub'}">${abonne ? 'Activées' : 'Désactivées'}</span></button>` : EtagereAndroid.reglerNotifications ? '<button data-a="notifs"><strong class="plein">Notifications</strong></button>' : '<a href="/etagere.apk?v=4"><span class="plein"><strong>Mettre à jour l’appli Android</strong><span class="sub">Pour être prévenu des nouveaux épisodes</span></span></a>'}<button data-a="compte"><strong class="plein">Prénom et mot de passe</strong></button><button data-a="sauvegarde"><strong class="plein">Sauvegarde</strong>${copieAuto() ? '<span class="ok">Chaque semaine</span>' : ""}</button><button data-a="credits"><strong class="plein">À propos</strong></button>${moi.admin ? '' : '<button data-a="supprimer-compte" class="danger"><strong class="plein" style="color:var(--err)">Supprimer mon compte</strong></button>'}</div>
     <button class="bt" data-a="sortir">Me déconnecter</button>`;
   },
 
   async reglages() {
     if (!moi.admin) return PAGES.profil();
-    moi = await api('moi'); const mails = await api('envois'), r = moi.reglages, cs = await api('comptes'), etat = ok => ok ? '<span class="ok">Activé</span>' : '<span class="sub">À faire</span>';
+    moi = await api('moi'); const mails = await api('envois'), r = moi.reglages, cs = await api('comptes'), svs = await api('sauvegardes'), etat = ok => ok ? '<span class="ok">Activé</span>' : '<span class="sub">À faire</span>';
     return `<div class="ligne"><button class="rond" data-a="retour" aria-label="Retour">${ic('back')}</button><h1>Réglages</h1></div><div>
     <details ${r.adresse ? '' : 'open'}><summary>Adresse publique ${etat(r.adresse)}</summary>${formulaire('reglages', `<p class="sub">L'adresse que tout le monde utilise. Elle sert dans les e-mails et les invitations.</p>${champ('adresse', 'Adresse', 'type="url" required maxlength="200" placeholder="https://etagere.exemple.com"', r.adresse || location.origin)}`, 'Enregistrer')}</details>
     <details><summary>Recherche de films et séries ${etat(r.tmdb)}</summary>${formulaire('reglages', `<p class="sub">Crée un compte gratuit sur themoviedb.org, puis ouvre Paramètres, API, et copie la clé d'API ou le jeton d'accès.</p>${champ('tmdb', 'Clé TMDB', `required autocomplete="off" maxlength="600" ${r.tmdb ? 'placeholder="Clé enregistrée"' : ''}`)}`, 'Vérifier et enregistrer')}</details>
     <details><summary>Recherche de livres ${r.google ? etat(1) : '<span class="ok">Activé (base)</span>'}</summary>${formulaire('reglages', `<p class="sub">Avec une clé Google Books, la recherche est plus rapide et trouve plus d'éditions françaises. Sans clé, ou si Google ne répond pas, l'appli utilise Open Library.</p>${champ('google', 'Clé Google Books', `required autocomplete="off" maxlength="600" ${r.google ? 'placeholder="Clé enregistrée"' : ''}`)}`, 'Enregistrer')}</details>
     <details><summary>Envoi d'e-mails ${mails[0]?.erreur ? '<span style="color:var(--err)">Problème</span>' : etat(r.mail)}</summary>${mails.length ? `<b>Derniers envois</b><div class="rangs envois" style="margin-bottom:16px">${mails.slice(0, 5).map(m => `<div><span class="plein"><strong>${E(m.a)}</strong><span class="sub">${E(m.sujet)}, ${new Date(m.quand * 1000).toLocaleString('fr-FR', { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' })}</span>${m.erreur ? `<br><span style="color:var(--err);font-size:14px">Refusé : ${E(m.erreur)}</span>` : ''}</span>${m.erreur ? '' : '<span class="ok">Accepté</span>'}</div>`).join('')}</div>` : ''}${formulaire('reglages', `<p class="sub">Nécessaire pour les inscriptions et les mots de passe oubliés. Ces informations viennent de ton service d'e-mail.</p>${champ('smtp_hote', 'Serveur SMTP', 'required maxlength="254" autocapitalize="off" autocomplete="off"', r.smtp_hote)}${champ('smtp_port', 'Port', 'type="number" required min="1" max="65535"', r.smtp_port || 587)}${champ('smtp_compte', 'Identifiant', 'maxlength="254" autocapitalize="off" autocomplete="off"', r.smtp_compte)}${champ('smtp_mdp', 'Mot de passe ou clé SMTP', 'type="password" autocomplete="new-password" maxlength="600" placeholder="Inchangé si vide"')}${champ('smtp_de', "Adresse d'expédition", 'type="email" required maxlength="254" autocomplete="off"', r.smtp_de)}`, 'Enregistrer')}${r.mail ? '<button class="bt" style="margin-top:12px;width:100%" data-a="test-mail">M’envoyer un e-mail de test</button>' : ''}</details>
+    <details><summary>Sauvegardes ${svs.length ? `<span class="sub">${ilYa(svs[0].quand)}</span>` : etat(0)}</summary><p class="sub" style="margin-bottom:12px">Chaque nuit, le serveur copie toute l'appli : comptes, amis, listes et titres. Il garde les 14 derniers jours et une copie par mois pendant un an. Ces copies sont sur le même disque que l'appli : active aussi les sauvegardes d'Umbrel vers un autre disque.</p><div class="rangs">${svs.map(s => `<div><span class="plein"><strong>${new Date(s.quand * 1000).toLocaleString('fr-FR', { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' })}</strong>${s.genre ? `<span class="sub">${{ maj: 'Avant une mise à jour', retour: 'Avant un retour en arrière', main: 'Faite à la main' }[s.genre]}</span>` : ''}</span><button class="bt petit bord" data-a="retour-copie" data-v="${E(s.nom)}" data-quand="${s.quand}">Revenir</button></div>`).join('')}</div><button class="bt" style="margin-top:12px;width:100%" data-a="sauver">Faire une copie maintenant</button></details>
     <details><summary>Comptes <span class="sub">${cs.length}</span></summary><label class="coche ligne" style="margin-bottom:10px"><input type="checkbox" id="ouvert" ${r.inscriptions ? 'checked' : ''}><span>Tout le monde peut créer un compte</span></label><div class="rangs">${cs.map(c => `<div>${avatar(c)}<span class="plein"><strong>${E(c.nom)}</strong><span class="sub" style="overflow-wrap:anywhere">${E(c.email)}</span></span>${c.id === moi.id ? '' : `<button class="rond nu" data-a="oter-compte" data-id="${c.id}" data-nom="${E(c.nom)}" aria-label="Supprimer le compte de ${E(c.nom)}">${ic('x')}</button>`}</div>`).join('')}</div></details></div>`;
   },
 };
@@ -669,6 +670,36 @@ async function noterJour(j) { await api(`oeuvres/${dernierEtat.id}/vues`, 'POST'
 const feuilleLien = (t, p, lien, texte) => { ecran.partage = texte; ouvrir(`${tete(t)}<div class="pile"><p>${p}</p><input readonly aria-label="Lien d'invitation" value="${E(lien)}" class="lien-champ"><button class="bt fort" data-a="partager">${navigator.share || window.EtagereAndroid ? 'Partager le lien' : 'Copier le lien'}</button></div>`); };
 const confirmer = (t, p, a, bouton, d = '') => ouvrir(`${tete(t)}<div class="pile"><p>${p}</p><button class="bt fort" style="background:var(--err);color:var(--fond)" data-a="${a}" ${d}>${bouton}</button></div>`);
 
+// --- Sauvegarde ------------------------------------------------------------
+/** La copie automatique concerne ce téléphone et ce compte. */
+const cleCopie = () => 'copie-' + moi.id, copieAuto = () => Number(localStorage.getItem(cleCopie())) || 0;
+const ilYa = s => { const j = Math.round((new Date().setHours(0, 0, 0, 0) - new Date(s * 1000).setHours(0, 0, 0, 0)) / 864e5); return j < 1 ? 'Aujourd’hui' : j < 2 ? 'Hier' : `Il y a ${j} jours`; };
+async function telechargerCopie() {
+  const d = await api('exporter'); if (!d.exporte_le) throw new Error('La sauvegarde n’a pas pu être préparée.');
+  const u = URL.createObjectURL(new Blob([JSON.stringify(d)], { type: 'application/json' })), a = document.createElement('a');
+  a.href = u; a.download = `etagere-${jourIso()}.json`; document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(u), 6e4);
+}
+/** À l'ouverture, une fois par semaine. */
+async function copieHebdo() {
+  if (!moi?.id || window.EtagereAndroid || !copieAuto() || Date.now() - copieAuto() < 7 * 864e5) return;
+  try { await telechargerCopie(); localStorage.setItem(cleCopie(), Date.now()); dire('Sauvegarde rangée dans tes téléchargements'); } catch {} // on réessaie à la prochaine ouverture
+}
+const feuilleSauvegarde = () => ouvrir(`${tete('Sauvegarde')}<div class="pile">
+  <p>Le fichier contient tes titres, notes, avis, dates, épisodes vus et listes. Il se range dans les téléchargements de ton appareil.</p>
+  ${window.EtagereAndroid ? '<a class="bt fort" href="/api/exporter" download>Télécharger maintenant</a>' : `<label class="coche ligne"><input type="checkbox" id="copie-auto" ${copieAuto() ? 'checked' : ''}><span class="plein">Chaque semaine sur cet appareil<br><span class="sub">${copieAuto() ? `Dernière copie : ${ilYa(copieAuto() / 1000).toLowerCase()}` : 'Quand tu ouvres Étagère'}</span></span></label>
+  <button class="bt fort" data-a="copie">Télécharger maintenant</button>`}
+  <h2>Restaurer</h2><button class="bt" data-a="historique">Choisir une date</button>
+  <label class="bt">Choisir un fichier<input type="file" id="fichier-copie" accept=".json,application/json" class="invisible"></label></div>`);
+async function lireCopie(f) {
+  let d; try { if (f.size > 19e6) throw 0; d = JSON.parse(await f.text()); } catch { throw new Error('Ce fichier n’est pas une sauvegarde d’Étagère.'); }
+  await apercuCopie({ fichier: d });
+}
+async function apercuCopie(d) {
+  const r = await api('restaurer', 'POST', { ...d, essai: true }); ecran.copie = d;
+  const quoi = [r.titres && pluriel(r.titres, 'titre'), r.listes && pluriel(r.listes, 'liste')].filter(Boolean).join(' et ');
+  ouvrir(`${tete('Restaurer')}<div class="pile"><p>${/^\d{4}-\d\d-\d\d$/.test(r.date) ? `Sauvegarde du ${dateFr(r.date)}. ` : ''}${quoi ? `<b>${quoi}</b> à remettre.` : 'Tu as déjà tous les titres et toutes les listes de cette sauvegarde.'}</p>${quoi && (r.deja || r.listes_deja) ? '<p class="sub">Ce que tu as déjà ne changera pas.</p>' : ''}${quoi ? '<button class="bt fort" data-a="restaurer">Restaurer</button>' : '<button class="bt" data-a="fermer">Fermer</button>'}</div>`);
+}
+
 // --- Actions ----------------------------------------------------------------
 // --- Notifications du site et du raccourci -----------------------------------
 const surIphone = /iPhone|iPad/.test(navigator.userAgent) || navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1;
@@ -753,6 +784,17 @@ document.addEventListener('touchend', e => { if (appui?.long && e.cancelable) e.
 document.addEventListener('click', e => { if (e.target.closest('[data-ferme]')) fermer(); });
 
 const ACTIONS = {
+  sauvegarde: () => feuilleSauvegarde(),
+  async historique() {
+    const hs = await api('historique');
+    ouvrir(`${tete('Choisir une date')}<p class="sub" style="margin-bottom:12px">Chaque nuit, ton serveur garde une copie : les 14 derniers jours, puis une par mois pendant un an. Tu verras ce qui revient avant de valider.</p>${hs.length ? `<div class="rangs">${hs.map(h => `<button data-a="copie-du" data-v="${E(h.nom)}"><strong class="plein">${new Date(h.quand * 1000).toLocaleString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' }).replace(/^./, c => c.toUpperCase())}</strong><span class="sub">${new Date(h.quand * 1000).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })}</span></button>`).join('')}</div>` : '<p>La première copie sera faite cette nuit.</p>'}`);
+  },
+  'copie-du': b => apercuCopie({ copie: b.dataset.v }),
+  async copie() { await telechargerCopie(); if (copieAuto()) localStorage.setItem(cleCopie(), Date.now()); dire('Sauvegarde téléchargée'); },
+  async restaurer() { const r = await api('restaurer', 'POST', { ...ecran.copie, essai: false }); ecran.copie = null; fermer(); await rafraichir(); dire([r.titres && pluriel(r.titres, 'titre'), r.listes && pluriel(r.listes, 'liste')].filter(Boolean).join(' et ') + ' de retour'); },
+  async sauver() { await api('sauvegardes', 'POST', {}); await rafraichir(); dire('Copie faite'); },
+  'retour-copie': b => confirmer('Revenir à cette copie ?', `Toute l’appli reprendra son état du ${new Date(b.dataset.quand * 1000).toLocaleString('fr-FR', { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' })}, <b>pour tout le monde</b>. Une copie de l’état actuel est faite juste avant, pour pouvoir annuler. Les mots de passe ne changent pas.`, 'retour-copie-oui', 'Revenir à cette copie', `data-v="${E(b.dataset.v)}"`),
+  async 'retour-copie-oui'(b) { await api('sauvegardes/retour', 'POST', { nom: b.dataset.v }); await oublierLocal(); location.reload(); },
   async push() {
     if (!pushPossible) return ouvrir(`${tete('Notifications')}<p>${surIphone ? 'Sur iPhone, ajoute d’abord Étagère à ton écran d’accueil : dans Safari, touche Partager, puis « Sur l’écran d’accueil ». Ouvre ensuite Étagère depuis cette icône et reviens ici.' : 'Ce navigateur ne permet pas les notifications. Essaie avec Chrome, Firefox ou Edge.'}</p>`);
     if (localStorage.notifs === '1' && await monAbonnement()) { await couperPush(); await rafraichir(); return dire('Notifications désactivées'); }
@@ -858,7 +900,7 @@ const ACTIONS = {
   compte: () => ouvrir(tete('Ton compte') + formulaire('compte', champ('nom', 'Prénom', 'required maxlength="40" autocomplete="given-name"', moi.nom) + `<p class="sub">Laisse les deux cases vides pour garder ton mot de passe. Le changer déconnecte tes autres appareils.</p>` + mdpChamp('Mot de passe actuel', 'current-password', 'ancien').replace(' required', '') + mdpChamp('Nouveau mot de passe', 'new-password').replace(' required', ''), 'Enregistrer')),
   credits: () => ouvrir(`${tete('À propos')}<div class="pile"><p>Étagère garde tes films, tes séries et tes livres sur ton propre serveur.</p><img src="/tmdb.svg" alt="TMDB" width="56" height="56"><p>This product uses the TMDB API but is not endorsed or certified by TMDB.</p><p class="sub">Les films et les séries viennent de TMDB, les plateformes de JustWatch, les livres de Google Books et d'Open Library.</p></div>`),
   sortir: async () => { await couperPush().catch(() => {}); await api('deconnexion', 'POST', {}); await oublierLocal(); moi = await api('moi'); aller('/', true); },
-  'supprimer-compte': () => ouvrir(tete('Supprimer ton compte ?') + '<p style="margin-bottom:16px">Tes films, séries, livres, avis et les listes que tu as créées seront effacés pour toujours.</p>' + formulaire('supprimer-compte', mdpChamp('Ton mot de passe', 'current-password'), 'Tout supprimer')),
+  'supprimer-compte': () => ouvrir(tete('Supprimer ton compte ?') + '<p style="margin-bottom:16px">Tes films, séries, livres, avis et les listes que tu as créées seront effacés. Les copies de secours du serveur les gardent encore un an au plus.</p>' + formulaire('supprimer-compte', mdpChamp('Ton mot de passe', 'current-password'), 'Tout supprimer')),
   'test-mail': async () => { dire('Envoi en cours'); const r = await api('reglages/test-mail', 'POST', {}); dire('E-mail envoyé à ' + r.a); },
   'oter-compte': b => confirmer(`Supprimer le compte de ${E(b.dataset.nom)} ?`, 'Ses avis et les listes créées par cette personne seront effacés pour toujours.', 'oter-compte-oui', 'Supprimer', `data-id="${b.dataset.id}"`),
   'oter-compte-oui': async b => { await api('comptes/' + b.dataset.id, 'DELETE'); fermer(); await rafraichir(); },
@@ -914,6 +956,8 @@ document.addEventListener('change', async e => {
   if (t.id === 'progres' && t.validity.valid) tenter(async () => { const p = 100 * t.value / t.dataset.max; await suivre(dernierEtat.id, { progres: p }); if (p === 100) { await classer(dernierEtat); aj.statut = 'fini'; feuilleClasser(); } });
   if (t.id === 'aj-date' && t.value && t.checkValidity()) { aj.jour = t.value; feuilleClasser(); }
   if (t.id === 'autre-jour' && t.value && t.checkValidity()) tenter(() => noterJour(t.value));
+  if (t.id === 'fichier-copie' && t.files[0]) { const f = t.files[0]; t.value = ''; tenter(() => lireCopie(f)); }
+  if (t.id === 'copie-auto') tenter(async () => { if (t.checked) { await telechargerCopie(); localStorage.setItem(cleCopie(), Date.now()); } else localStorage.removeItem(cleCopie()); await rafraichir(); dire(t.checked ? 'Première sauvegarde téléchargée' : 'Sauvegarde automatique arrêtée'); });
   if (t.id === 'ouvert') tenter(async () => { moi = await api('reglages', 'PUT', { inscriptions: t.checked }); });
 });
 feuille.addEventListener('close', () => { if (ecran.derriere) { dernierEtat = ecran.derriere.etat; ecran.derriere = null; } document.body.append(toast); feuille.innerHTML = ''; });
@@ -921,5 +965,5 @@ feuille.addEventListener('close', () => { if (ecran.derriere) { dernierEtat = ec
 (async () => {
   if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').catch(() => {});
   try { moi = await api('moi'); } catch (err) { vue.innerHTML = vide('Serveur injoignable', E(err.message), '<button class="bt fort" data-a="recharger">Réessayer</button>'); return; }
-  afficher(); entretenirPush();
+  afficher(); entretenirPush(); setTimeout(copieHebdo, 4000);
 })();

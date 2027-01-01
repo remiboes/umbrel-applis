@@ -1,11 +1,12 @@
 """Étagère : films et livres, seul ou à plusieurs. Serveur Python sans dépendance."""
-import hashlib, hmac, json, os, re, sys, threading, time
+import hashlib, hmac, json, os, re, sqlite3, sys, threading, time
+from contextlib import closing
 from datetime import date
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 
-import courriel, pousser, sources
+import courriel, pousser, sauvegarde, sources
 from base import (DATA, Erreur, Limite, base, empreinte, hacher, jeton, preparer, reglage, regler, simple, verifier)
 
 STATIC = Path(__file__).resolve().parent / "static"
@@ -20,6 +21,8 @@ TYPES = {".html": "text/html; charset=utf-8", ".css": "text/css; charset=utf-8",
 
 # Cloudflare fait garder les .css et .js plusieurs heures : leur adresse change donc avec leur contenu.
 VERSION = hashlib.sha256(b"".join(f.read_bytes() for f in sorted(STATIC.glob("*.*")))).hexdigest()[:12]
+
+CODE_VERSION = hashlib.sha256(VERSION.encode() + b"".join(f.read_bytes() for f in sorted(Path(__file__).resolve().parent.glob("*.py")))).hexdigest()[:12]
 
 essais_ip, essais_compte = Limite(30, 900), Limite(8, 900)
 mails_adresse, mails_ip, mails_total = Limite(3, 3600), Limite(10, 3600), Limite(90, JOUR)  # sous la limite des offres gratuites
@@ -1082,10 +1085,12 @@ def completer():
                 con.execute("BEGIN IMMEDIATE")
                 remplacer(con, o["id"], enregistrer(con, complet))
         with base() as con:  # titres ajoutés avant que l'appli reconnaisse les animés
-            sans_fond = con.execute("SELECT type,source_id FROM oeuvres WHERE source='tmdb' AND infos NOT LIKE '%\"anime\"%' LIMIT 2000").fetchall() if cle else []
+            c = cles(con)
+            sans_fond = con.execute("""SELECT type,source,source_id FROM oeuvres WHERE source='tmdb' AND infos NOT LIKE '%"anime"%' AND ?
+                                       OR source IN('google','ol') AND infos='{}' LIMIT 2000""", (bool(cle),)).fetchall()  # et titres restaurés
         for o in sans_fond:
             try:
-                complet = sources.details({"tmdb": cle}, o["type"], "tmdb", o["source_id"])
+                complet = sources.details(c, o["type"], o["source"], o["source_id"])
             except (Erreur, sources.Indisponible):
                 continue
             with base() as con:
@@ -1128,14 +1133,130 @@ def remplacer(con, ancien, nouveau):
 @route("GET", "/api/exporter")
 def exporter(req, con):
     req.entetes["Content-Disposition"] = f'attachment; filename="etagere-{date.today()}.json"'
+    return contenu(con, req.moi)
+
+
+def contenu(con, compte):
+    """Tout ce qu'un compte a rangé, dans le format du fichier de sauvegarde."""
     return {"exporte_le": str(date.today()),
             "oeuvres": [dict(o) for o in con.execute("""SELECT o.type,o.titre,o.annee,o.createur,o.source,o.source_id,s.statut,s.note,s.avis,s.favori,s.progres,
+                s.ajoute,s.maj,o.infos LIKE '%"anime": true%' anime,
                 (SELECT group_concat(jour) FROM vues v WHERE v.compte=s.compte AND v.oeuvre=s.oeuvre) dates,
+                (SELECT group_concat(lieu) FROM vues v WHERE v.compte=s.compte AND v.oeuvre=s.oeuvre) lieux,
                 (SELECT group_concat('S'||saison||'E'||episode) FROM episodes v WHERE v.compte=s.compte AND v.oeuvre=s.oeuvre) episodes
-                FROM suivis s JOIN oeuvres o ON o.id=s.oeuvre WHERE s.compte=?""", (req.moi,))],
-            "listes": [{"nom": l["nom"], "oeuvres": [dict(o) for o in con.execute("""SELECT o.type,o.titre,o.annee,o.createur,o.source,o.source_id,e.fait
+                FROM suivis s JOIN oeuvres o ON o.id=s.oeuvre WHERE s.compte=?""", (compte,))],
+            "listes": [{"nom": l["nom"], "couleur": l["couleur"], "oeuvres": [dict(o) for o in con.execute("""SELECT o.type,o.titre,o.annee,o.createur,o.source,o.source_id,e.fait
                 FROM elements e JOIN oeuvres o ON o.id=e.oeuvre WHERE e.liste=?""", (l["id"],))]}
-                       for l in con.execute("SELECT l.* FROM listes l JOIN membres m ON m.liste=l.id WHERE m.compte=?", (req.moi,)).fetchall()]}
+                       for l in con.execute("SELECT l.* FROM listes l JOIN membres m ON m.liste=l.id WHERE m.compte=?", (compte,)).fetchall()]}
+
+
+def oeuvre_du_fichier(con, compte, d):
+    """Retrouve le titre, ou le crée. Le catalogue est partagé : rien de ce qui existe n'est modifié, et TMDB complète ensuite les nouveaux."""
+    if not isinstance(d, dict) or d.get("type") not in ("film", "serie", "livre"):
+        raise Erreur("Ce fichier n'est pas une sauvegarde d'Étagère.")
+    source, ident = d.get("source"), d.get("source_id")
+    if source == "manuel":
+        connu = con.execute("SELECT id FROM oeuvres WHERE type=? AND source='manuel' AND source_id=? AND cree_par=?", (d["type"], str(ident), compte)).fetchone()
+        ident = ident if isinstance(ident, str) and re.fullmatch(r"[\w:-]{20,100}", ident, re.A) and not con.execute(
+            "SELECT 1 FROM oeuvres WHERE source='manuel' AND source_id=?", (ident,)).fetchone() else jeton()[0]
+    else:
+        sources.reconnaitre(d["type"], source, ident)
+        connu = con.execute("SELECT id FROM oeuvres WHERE type=? AND source=? AND source_id=?", (d["type"], source, ident)).fetchone()
+    if connu:
+        return connu["id"]
+    infos = {"anime": True} if source == "manuel" and d.get("anime") == 1 and d["type"] != "livre" else {}
+    return con.execute("INSERT INTO oeuvres(type,source,source_id,titre,annee,createur,infos,cree_par,maj) VALUES(?,?,?,?,?,?,?,?,0)", (
+        d["type"], source, ident, texte(d, "titre", 300, "Un titre du fichier n'a pas de nom."), entier(d, "annee", -3000, 2200),
+        texte(d, "createur", 500), json.dumps(infos), compte if source == "manuel" else None)).lastrowid
+
+
+def moment(v):
+    return float(v) if isinstance(v, (int, float)) and not isinstance(v, bool) and 0 < v <= time.time() else time.time()
+
+
+@route("POST", "/api/restaurer")
+def restaurer(req, con):
+    """Remet les titres et les listes qui manquent. Ceux qui sont déjà là ne changent pas. Avec « essai », compte sans rien écrire."""
+    f = du_passe(req, texte(req.data, "copie", 60)) if "copie" in req.data else req.data.get("fichier")
+    if not isinstance(f, dict) or not isinstance(f.get("oeuvres"), list) or not isinstance(f.get("listes"), list):
+        raise Erreur("Ce fichier n'est pas une sauvegarde d'Étagère.")
+    if len(f["oeuvres"]) > 20000 or len(f["listes"]) > 500:
+        raise Erreur("Ce fichier est trop gros.", 413)
+    r = {"date": str(f.get("exporte_le") or "")[:10], "titres": 0, "deja": 0, "listes": 0, "listes_deja": 0}
+    con.execute("BEGIN IMMEDIATE")
+    for d in f["oeuvres"]:
+        o = oeuvre_du_fichier(con, req.moi, d)
+        if con.execute("SELECT 1 FROM suivis WHERE compte=? AND oeuvre=?", (req.moi, o)).fetchone():
+            r["deja"] += 1
+            continue
+        note, progres = d.get("note"), d.get("progres") or 0
+        if d.get("statut") not in STATUTS or note is not None and note not in [n / 2 for n in range(1, 11)] or not isinstance(progres, (int, float)) or not 0 <= progres <= 100:
+            raise Erreur("Ce fichier est abîmé.")
+        con.execute("INSERT INTO suivis VALUES(?,?,?,?,?,?,?,?,?)", (req.moi, o, d["statut"], note, texte(d, "avis", 5000, lignes=True),
+                    int(d.get("favori") == 1), progres, moment(d.get("ajoute")), moment(d.get("maj"))))
+        dates, lieux = [x for x in texte(d, "dates", 100000).split(",") if x], texte(d, "lieux", 100000).split(",")
+        con.executemany("INSERT INTO vues(compte,oeuvre,jour,lieu) VALUES(?,?,?,?)", [
+            (req.moi, o, jour({"jour": j}), lieux[n].strip()[:40] if len(lieux) == len(dates) else "") for n, j in enumerate(dates)])
+        cocher(con, req.moi, o, [(int(s), int(e)) for s, e in re.findall(r"S(\d{1,4})E(\d{1,5})", texte(d, "episodes", 400000), re.A)])
+        r["titres"] += 1
+    miennes = {l["nom"] for l in con.execute("SELECT l.nom FROM listes l JOIN membres m ON m.liste=l.id WHERE m.compte=?", (req.moi,))}
+    for d in f["listes"]:
+        if not isinstance(d, dict) or not isinstance(d.get("oeuvres"), list) or len(d["oeuvres"]) > 20000:
+            raise Erreur("Ce fichier est abîmé.")
+        nom = texte(d, "nom", 60, "Une liste du fichier n'a pas de nom.")
+        if nom in miennes:
+            r["listes_deja"] += 1
+            continue
+        l = con.execute("INSERT INTO listes(nom,couleur,proprio,maj) VALUES(?,?,?,?)", (
+            nom, d.get("couleur") if d.get("couleur") in COULEURS else COULEURS[0], req.moi, time.time())).lastrowid
+        con.execute("INSERT INTO membres VALUES(?,?)", (l, req.moi))
+        for n, x in enumerate(d["oeuvres"]):
+            con.execute("INSERT OR IGNORE INTO elements VALUES(?,?,?,?,?)", (l, oeuvre_du_fichier(con, req.moi, x), req.moi, time.time() + n / 1000, int(x.get("fait") == 1)))
+        r["listes"] += 1
+    if req.data.get("essai") is not False:
+        con.rollback()
+    else:
+        con.commit()
+        threading.Thread(target=completer, daemon=True).start()
+    return r
+
+
+def du_passe(req, nom):
+    """Ce que ce compte, et lui seul, avait rangé au moment d'une copie du serveur."""
+    f = next((f for f, _, _ in sauvegarde.copies() if f.name == nom), None)
+    if not f:
+        raise Erreur("Cette copie n'existe plus.", 404)
+    try:
+        with closing(sqlite3.connect(f"{f.as_uri()}?mode=ro", uri=True)) as con:
+            con.row_factory = sqlite3.Row
+            if not con.execute("SELECT 1 FROM comptes WHERE id=? AND cree_le=?", (req.moi, req.compte["cree_le"])).fetchone():
+                raise Erreur("Ton compte n'existait pas encore à cette date.")
+            return {**contenu(con, req.moi), "exporte_le": str(date.fromtimestamp(f.stat().st_mtime))}
+    except sqlite3.DatabaseError:
+        raise Erreur("Cette copie est abîmée. Choisis-en une autre.") from None
+
+
+@route("GET", "/api/historique")
+def historique(req, con):
+    return [{"nom": f.name, "quand": f.stat().st_mtime} for f, _, _ in sauvegarde.copies() if f.stat().st_mtime > req.compte["cree_le"]]
+
+
+@route("GET", "/api/sauvegardes", "admin")
+def sauvegardes(req, con):
+    return [{"nom": f.name, "quand": f.stat().st_mtime, "genre": g[1:], "taille": f.stat().st_size} for f, _, g in sauvegarde.copies()]
+
+
+@route("POST", "/api/sauvegardes", "admin")
+def sauver(req, con):
+    sauvegarde.copier("-main")
+    return {}
+
+
+@route("POST", "/api/sauvegardes/retour", "admin")
+def retour_sauvegarde(req, con):
+    con.commit()
+    sauvegarde.revenir(texte(req.data, "nom", 60))
+    return {}
 
 
 # --- HTTP -----------------------------------------------------------------
@@ -1166,7 +1287,7 @@ class Requete(BaseHTTPRequestHandler):
             taille = int(self.headers.get("Content-Length", ""))
         except ValueError:
             raise Erreur("Requête incomplète.") from None
-        if not 0 <= taille <= (5_000_000 if self.chemin == "/api/importer" else 50_000):
+        if not 0 <= taille <= (20_000_000 if self.chemin == "/api/restaurer" else 50_000):
             raise Erreur("Envoi trop gros.", 413)
         try:
             return json.loads(self.rfile.read(taille) or b"{}")
@@ -1225,8 +1346,13 @@ class Requete(BaseHTTPRequestHandler):
         if methode == "DELETE" and self.headers.get("Sec-Fetch-Site") == "cross-site":
             raise Erreur("Requête refusée.", 403)
         self.query = {k: v[0] for k, v in parse_qs(u.query).items()}
+        if self.chemin == "/api/restaurer":  # gros envoi : seulement pour quelqu'un de connecté
+            with base() as con:
+                self.identifier(con)
+            if not self.compte:
+                raise Erreur("Connecte-toi pour continuer.", 401)
         self.data = self.lire_corps() if methode in ("POST", "PUT") else {}
-        if methode in ("POST", "PUT") and not isinstance(self.data, dict) and self.chemin != "/api/importer":
+        if methode in ("POST", "PUT") and not isinstance(self.data, dict):
             raise Erreur("Données illisibles.")
         with base() as con:
             self.identifier(con)
@@ -1256,10 +1382,14 @@ class Serveur(ThreadingHTTPServer):
 
 
 if __name__ == "__main__":
+    sauvegarde.avant_mise_a_jour(CODE_VERSION)
     preparer()
+    with base() as con:
+        regler(con, "version", CODE_VERSION)
     sources.menage()
     threading.Timer(5, completer).start()
     threading.Thread(target=veiller, daemon=True).start()
     threading.Thread(target=guetter, daemon=True).start()
+    threading.Thread(target=sauvegarde.chaque_nuit, daemon=True).start()
     print(f"Étagère écoute sur le port {PORT}", file=sys.stderr, flush=True)
     Serveur(("", PORT), Requete).serve_forever()
