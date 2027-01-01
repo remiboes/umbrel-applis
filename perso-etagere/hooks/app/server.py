@@ -878,35 +878,7 @@ def ne_plus_partager(req, con, ident, quoi):
     return {}
 
 
-# --- Import et export -----------------------------------------------------
-@route("POST", "/api/importer")
-def importer(req, con):
-    """Sauvegarde de « Films vus » : chaque visionnage est repris une seule fois."""
-    if not isinstance(req.data, list) or len(req.data) > 20000:
-        raise Erreur("Ce fichier n'est pas une sauvegarde de Films vus.")
-    ajoutes = ignores = 0
-    for f in req.data:
-        if not isinstance(f, dict):
-            raise Erreur("Ce fichier n'est pas une sauvegarde de Films vus.")
-        titre, annee, le = texte(f, "titre", 300, "Un film n'a pas de titre."), entier(f, "annee", 1870, 2200), jour({"jour": f.get("vu_le")})
-        cle = f"import:{req.moi}:{simple(titre) or titre}:{annee or ''}"
-        o = con.execute("""SELECT o.id FROM oeuvres o LEFT JOIN suivis s ON s.oeuvre=o.id AND s.compte=? WHERE (o.source='manuel' AND o.source_id=?)
-                           OR (s.compte IS NOT NULL AND o.type='film' AND o.titre=? AND o.annee IS ?)""", (req.moi, cle, titre, annee)).fetchone()
-        o = o["id"] if o else enregistrer(con, {"type": "film", "source": "manuel", "source_id": cle, "titre": titre, "annee": annee,
-                                                "createur": texte(f, "realisateur", 300)[:200], "image": ""}, req.moi)
-        if con.execute("SELECT 1 FROM vues WHERE compte=? AND oeuvre=? AND jour=?", (req.moi, o, le)).fetchone():
-            ignores += 1
-            continue
-        note, avis, t = f.get("note"), texte(f, "avis", 5000, lignes=True), time.time()
-        note = note if isinstance(note, (int, float)) and not isinstance(note, bool) and 0.5 <= note <= 5 and note * 2 == int(note * 2) else None
-        con.execute("INSERT INTO vues(compte,oeuvre,jour,lieu) VALUES(?,?,?,?)", (req.moi, o, le, texte(f, "lieu", 40)))
-        con.execute("""INSERT INTO suivis VALUES(?,?,'fini',?,?,0,0,?,?) ON CONFLICT(compte,oeuvre) DO UPDATE SET statut='fini',
-                       note=coalesce(suivis.note,excluded.note), avis=CASE WHEN suivis.avis='' THEN excluded.avis ELSE suivis.avis END""", (req.moi, o, note, avis, t, t))
-        ajoutes += 1
-    threading.Timer(1, completer).start()
-    return {"ajoutes": ajoutes, "ignores": ignores}
-
-
+# --- Fiches à compléter et export -----------------------------------------
 _completion = threading.Lock()
 
 

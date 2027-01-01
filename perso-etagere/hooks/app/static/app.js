@@ -251,8 +251,8 @@ const PAGES = {
     <section class="pile"><h2>Mes amis</h2>${demandes(am.demandes)}${rangAmis(am.amis)}${am.amis.length ? '<p class="sub">Touche un ami pour voir vos titres en commun ou le retirer.</p>' : '<p class="sub">Ajoute un ami pour garder en commun les titres à voir ensemble et ceux que vous avez vus.</p>'}</section>
     <div class="deux">${[['Films vus', b.filter(range('film', 'fini')).length], [`Films en ${an}`, cette('film')], ['Séries vues', b.filter(range('serie', 'fini')).length], ['Séries en cours', b.filter(range('serie', 'encours')).length], ['Livres lus', b.filter(range('livre', 'fini')).length], [`Livres en ${an}`, cette('livre')]].map(([l, n]) => `<div class="compteur"><strong>${n}</strong>${l}</div>`).join('')}</div>
     ${notes.length ? `<p class="sub">Ta note moyenne pour les films : <b>${(notes.reduce((t, o) => t + o.note, 0) / notes.length).toFixed(1).replace('.', ',')} sur 5</b></p>` : ''}
-    <div class="rangs">${/Android/.test(navigator.userAgent) && !window.EtagereAndroid ? '<a href="/etagere.apk?v=3" download="etagere-1.2.apk"><strong class="plein">Installer l’appli Android</strong></a>' : ''}${moi.admin ? '<a href="#/reglages"><strong class="plein">Réglages de l’appli</strong></a>' : ''}<button data-a="compte"><strong class="plein">Prénom et mot de passe</strong></button><button data-a="importer"><strong class="plein">Importer depuis Films vus</strong></button><a href="/api/exporter" download><strong class="plein">Télécharger mes données</strong></a><button data-a="credits"><strong class="plein">À propos</strong></button>${moi.admin ? '' : '<button data-a="supprimer-compte" class="danger"><strong class="plein" style="color:var(--err)">Supprimer mon compte</strong></button>'}</div>
-    <button class="bt" data-a="sortir">Me déconnecter</button><input type="file" id="fichier" accept=".json,application/json" hidden>`;
+    <div class="rangs">${moi.admin ? '<a href="#/reglages"><strong class="plein">Réglages de l’appli</strong></a>' : ''}<button data-a="compte"><strong class="plein">Prénom et mot de passe</strong></button><a href="/api/exporter" download><strong class="plein">Télécharger mes données</strong></a><button data-a="credits"><strong class="plein">À propos</strong></button>${moi.admin ? '' : '<button data-a="supprimer-compte" class="danger"><strong class="plein" style="color:var(--err)">Supprimer mon compte</strong></button>'}</div>
+    <button class="bt" data-a="sortir">Me déconnecter</button>`;
   },
 
   async reglages() {
@@ -589,7 +589,6 @@ const ACTIONS = {
   },
   rejoindre: async () => { const j = localStorage.getItem('invitation'); const r = await api('rejoindre', 'POST', { jeton: j }); localStorage.removeItem('invitation'); aller(r.suite, true); },
   compte: () => ouvrir(tete('Ton compte') + formulaire('compte', champ('nom', 'Prénom', 'required maxlength="40" autocomplete="given-name"', moi.nom) + `<p class="sub">Laisse les deux cases vides pour garder ton mot de passe. Le changer déconnecte tes autres appareils.</p>` + mdpChamp('Mot de passe actuel', 'current-password', 'ancien').replace(' required', '') + mdpChamp('Nouveau mot de passe', 'new-password').replace(' required', ''), 'Enregistrer')),
-  importer: () => $('#fichier').click(),
   credits: () => ouvrir(`${tete('À propos')}<div class="pile"><p>Étagère garde tes films, tes séries et tes livres sur ton propre serveur.</p><img src="/tmdb.svg" alt="TMDB" width="56" height="56"><p>This product uses the TMDB API but is not endorsed or certified by TMDB.</p><p class="sub">Les films et les séries viennent de TMDB, les plateformes de JustWatch, les livres de Google Books et d'Open Library.</p></div>`),
   sortir: async () => { await api('deconnexion', 'POST', {}); await oublierLocal(); moi = await api('moi'); aller('/', true); },
   'supprimer-compte': () => ouvrir(tete('Supprimer ton compte ?') + '<p style="margin-bottom:16px">Tes films, séries, livres, avis et les listes que tu as créées seront effacés pour toujours.</p>' + formulaire('supprimer-compte', mdpChamp('Ton mot de passe', 'current-password'), 'Tout supprimer')),
@@ -648,14 +647,6 @@ document.addEventListener('change', async e => {
   if (t.id === 'aj-date' && t.value && t.checkValidity()) { aj.jour = t.value; feuilleClasser(); }
   if (t.id === 'autre-jour' && t.value && t.checkValidity()) tenter(() => noterJour(t.value));
   if (t.id === 'ouvert') tenter(async () => { moi = await api('reglages', 'PUT', { inscriptions: t.checked }); });
-  if (t.id === 'fichier' && t.files[0]) {
-    await tenter(async () => {
-      let d; try { d = JSON.parse(await t.files[0].text()); } catch { throw new Error("Ce fichier n'est pas une sauvegarde de Films vus."); }
-      const r = await api('importer', 'POST', Array.isArray(d) ? d : d.films ?? d);
-      await rafraichir(); dire(r.ajoutes ? `${pluriel(r.ajoutes, 'film')} importé${r.ajoutes > 1 ? 's' : ''}` : 'Tout était déjà importé');
-    });
-    t.value = '';
-  }
 });
 feuille.addEventListener('close', () => { document.body.append(toast); feuille.innerHTML = ''; });
 
