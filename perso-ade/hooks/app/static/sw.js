@@ -1,6 +1,6 @@
 // Réseau d'abord, copie locale si le serveur est injoignable.
 const V = 'ade-__V__', DATA = 'ade-data';
-const FICHIERS = ['/', '/style.css?v=__V__', '/app.js?v=__V__', '/manifest.webmanifest', '/icon.svg', '/icon-192.png', '/fonts/sg.woff2', '/fonts/sg-ext.woff2'];
+const FICHIERS = ['/', '/style.css?v=__V__', '/app.js?v=__V__', '/scenes.js?v=__V__', '/manifest.webmanifest', '/icon.svg', '/icon-192.png', '/fonts/sg.woff2', '/fonts/sg-ext.woff2'];
 self.addEventListener('install', e => e.waitUntil(caches.open(V).then(c => c.addAll(FICHIERS)).then(() => self.skipWaiting())));
 self.addEventListener('activate', e => e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => ![V, DATA].includes(k)).map(k => caches.delete(k)))).then(() => self.clients.claim())));
 self.addEventListener('fetch', e => {
