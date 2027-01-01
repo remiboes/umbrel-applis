@@ -344,6 +344,8 @@ def recherche(req, con):
         try:
             if type_ == "livre" or not c["tmdb"]:
                 return []
+            if type_ == "anime":
+                return marquer(con, req.moi, [dict(x) for x in sources.tendances_animes(c["tmdb"])])
             groupes = [f(c["tmdb"]) for t, f in (("film", sources.tendances), ("serie", sources.tendances_series)) if type_ in (t, "video", "tout")]
             return marquer(con, req.moi, [dict(x) for i in range(12) for g in groupes for x in g[i:i + 1]])
         except sources.Indisponible:
@@ -353,10 +355,10 @@ def recherche(req, con):
         r = sources.isbn(c["google"], code)
         return marquer(con, req.moi, [dict(r)] if r else [])
     groupes, erreurs = [], []
-    futurs = [sources.pool.submit(f, c["tmdb"], q) for t, f in (("film", sources.films), ("serie", sources.series)) if type_ in (t, "video", "tout")]
+    futurs = [sources.pool.submit(f, c["tmdb"], q) for t, f in (("film", sources.films), ("serie", sources.series)) if type_ in (t, "video", "anime", "tout")]
     for obtenir in [f.result for f in futurs] + ([lambda: sources.livres(c["google"], q)] if type_ in ("livre", "tout") else []):
         try:
-            groupes.append(obtenir())
+            groupes.append([r for r in obtenir() if type_ != "anime" or r.get("anime")])
         except (Erreur, sources.Indisponible) as err:
             erreurs.append(err)
     if erreurs and not any(groupes):
@@ -388,7 +390,7 @@ def filmographie(req, con, ident):
 
 
 def brut(o):
-    return {k: o[k] for k in ("id", "type", "titre", "annee", "createur", "image", "source")}
+    return {**{k: o[k] for k in ("id", "type", "titre", "annee", "createur", "image", "source")}, "anime": '"anime": true' in o["infos"].partition('"proches"')[0]}
 
 
 def enregistrer(con, o, compte=None):
@@ -407,7 +409,8 @@ def ajouter_oeuvre(req, con):
         if d.get("type") not in ("film", "serie", "livre"):
             raise Erreur("Choisis film, série ou livre.")
         o = {"type": d["type"], "source": "manuel", "source_id": jeton()[0], "titre": texte(d, "titre", 300, "Il manque le titre."),
-             "annee": entier(d, "annee", -3000, 2200), "createur": texte(d, "createur", 200), "image": ""}
+             "annee": entier(d, "annee", -3000, 2200), "createur": texte(d, "createur", 200), "image": "",
+             "infos": {"anime": True} if d.get("anime") is True and d["type"] != "livre" else {}}
         return {"id": enregistrer(con, o, req.moi)}
     recherches.compter(req.moi)
     connu = con.execute("SELECT id FROM oeuvres WHERE type=? AND source=? AND source_id=?",
@@ -438,7 +441,7 @@ def oeuvre(req, con, ident):
 @route("GET", r"/api/oeuvres/(\d{1,15})")
 def fiche(req, con, ident):
     o = oeuvre(req, con, ident)
-    if o["source"] != "manuel" and (o["maj"] < time.time() - (1 if o["type"] == "serie" else 14) * JOUR or o["type"] == "film" and '"fond"' not in o["infos"]):
+    if o["source"] != "manuel" and (o["maj"] < time.time() - (1 if o["type"] == "serie" else 14) * JOUR or o["source"] == "tmdb" and '"anime"' not in o["infos"]):
         c = cles(con)
         try:
             frais = sources.details(c, o["type"], o["source"], o["source_id"])
@@ -588,10 +591,12 @@ def apercu(o):
 
 @route("GET", "/api/bibliotheque")
 def bibliotheque(req, con):
-    avec = {}
-    for p in con.execute("SELECT oeuvre,a+b-? ami FROM partages WHERE a=? OR b=?", (req.moi,) * 3):
+    avec, ensemble = {}, {}
+    for p in con.execute("SELECT oeuvre,a+b-? ami,vu FROM partages WHERE a=? OR b=?", (req.moi,) * 3):
         avec.setdefault(p["oeuvre"], []).append(p["ami"])
-    return [{**brut(o), **apercu(o), **({"suivi": avancement(con, req.moi, o)} if o["type"] == "serie" else {}), "avec": avec.get(o["id"], []), "statut": o["statut"], "note": o["note"], "favori": bool(o["favori"]), "progres": o["progres"], "ajoute": o["ajoute"], "maj": o["smaj"],
+        if p["vu"]:
+            ensemble.setdefault(p["oeuvre"], []).append(p["ami"])
+    return [{**brut(o), **apercu(o), **({"suivi": avancement(con, req.moi, o)} if o["type"] == "serie" else {}), "avec": avec.get(o["id"], []), "ensemble": ensemble.get(o["id"], []), "statut": o["statut"], "note": o["note"], "favori": bool(o["favori"]), "progres": o["progres"], "ajoute": o["ajoute"], "maj": o["smaj"],
              "jour": o["jour"]} for o in con.execute("""SELECT o.*, s.statut,s.note,s.favori,s.progres,s.ajoute,s.maj smaj,
                 (SELECT max(jour) FROM vues v WHERE v.compte=s.compte AND v.oeuvre=s.oeuvre) jour
                 FROM suivis s JOIN oeuvres o ON o.id=s.oeuvre WHERE s.compte=? ORDER BY s.maj DESC""", (req.moi,))]
@@ -905,8 +910,8 @@ def completer():
             with base() as con:
                 con.execute("BEGIN IMMEDIATE")
                 remplacer(con, o["id"], enregistrer(con, complet))
-        with base() as con:  # films ajoutés avant que l'appli garde l'image de fond
-            sans_fond = con.execute("SELECT type,source_id FROM oeuvres WHERE source='tmdb' AND infos NOT LIKE '%\"fond\"%' LIMIT 500").fetchall() if cle else []
+        with base() as con:  # titres ajoutés avant que l'appli reconnaisse les animés
+            sans_fond = con.execute("SELECT type,source_id FROM oeuvres WHERE source='tmdb' AND infos NOT LIKE '%\"anime\"%' LIMIT 2000").fetchall() if cle else []
         for o in sans_fond:
             try:
                 complet = sources.details({"tmdb": cle}, o["type"], "tmdb", o["source_id"])

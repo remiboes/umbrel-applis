@@ -69,10 +69,15 @@ def tmdb(cle, chemin, **params):
     return lire(f"{TMDB}{chemin}?{urlencode(params)}", entetes)
 
 
+def _anime(f):
+    """Animation japonaise, film ou série."""
+    return f.get("original_language") == "ja" and 16 in (f.get("genre_ids") or [g["id"] for g in f.get("genres") or []])
+
+
 def _film(f):
     titre, vo = f.get("title") or "", f.get("original_title") or ""
     return {"type": "film", "source": "tmdb", "source_id": str(f["id"]), "titre": titre or vo, "annee": _annee(f.get("release_date")),
-            "createur": vo if simple(vo) != simple(titre) else "", "image": "tmdb" + f["poster_path"] if f.get("poster_path") else ""}
+            "anime": _anime(f), "createur": vo if simple(vo) != simple(titre) else "", "image": "tmdb" + f["poster_path"] if f.get("poster_path") else ""}
 
 
 def films(cle, q):
@@ -93,7 +98,7 @@ def film(cle, ident):
     ou = (((f.get("watch/providers") or {}).get("results") or {}).get("FR") or {})
     o["createur"] = ", ".join(c["name"] for c in gens.get("crew", []) if c.get("job") == "Director")[:200]
     o["resume"] = (f.get("overview") or "")[:5000]
-    o["infos"] = {"fond": "tmdbf" + f["backdrop_path"] if f.get("backdrop_path") else "", "vo": f.get("original_title") or "", "duree": f.get("runtime") or 0,
+    o["infos"] = {"anime": o["anime"], "fond": "tmdbf" + f["backdrop_path"] if f.get("backdrop_path") else "", "vo": f.get("original_title") or "", "duree": f.get("runtime") or 0,
                   "genres": [g["name"] for g in f.get("genres", [])],
                   "acteurs": [c["name"] for c in gens.get("cast", [])[:6]],
                   "ou": [p["provider_name"] for p in ou.get("flatrate", [])[:6]],
@@ -110,6 +115,11 @@ def series(cle, q):
     return [{**_serie(f), "votes": f.get("vote_count") or 0, "vo": f.get("original_name") or ""} for f in tmdb(cle, "/search/tv", query=q, include_adult="false").get("results", [])[:20]]
 
 
+def tendances_animes(cle):
+    f = tmdb(cle, "/discover/tv", with_genres=16, with_original_language="ja", sort_by="popularity.desc", include_adult="false")
+    return [_serie(x) for x in f.get("results", [])[:20]]
+
+
 def serie(cle, ident):
     f = tmdb(cle, f"/tv/{ident}", append_to_response="credits,recommendations,watch/providers")
     o, gens = _serie(f), f.get("credits") or {}
@@ -118,7 +128,7 @@ def serie(cle, ident):
     suivant = f.get("next_episode_to_air") or {}
     o["createur"] = ", ".join(c["name"] for c in f.get("created_by") or [])[:200]
     o["resume"] = (f.get("overview") or "")[:5000]
-    o["infos"] = {"fond": "tmdbf" + f["backdrop_path"] if f.get("backdrop_path") else "", "vo": f.get("original_name") or "",
+    o["infos"] = {"anime": o["anime"], "fond": "tmdbf" + f["backdrop_path"] if f.get("backdrop_path") else "", "vo": f.get("original_name") or "",
                   "genres": [g["name"] for g in f.get("genres", [])],
                   "acteurs": [c["name"] for c in gens.get("cast", [])[:6]],
                   "ou": [p["provider_name"] for p in ou.get("flatrate", [])[:6]],
