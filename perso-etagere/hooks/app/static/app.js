@@ -13,12 +13,13 @@ const ICONES = {
   share: '<circle cx="9" cy="8" r="3.5"/><path d="M2.5 19.5c.7-3.5 3.2-5.5 6.5-5.5s5.8 2 6.5 5.5M18 7v6M15 10h6"/>', more: '<path d="M5 12h.01M12 12h.01M19 12h.01"/>',
 };
 ICONES.tele = '<rect x="3.5" y="7" width="17" height="12" rx="2"/><path d="M8 3l4 4 4-4"/>';
+ICONES.biblio = '<path d="M5 4v16M9.5 4v16M14 4.6l4.8 15"/><path d="M3 20h18"/>'; ICONES.tri = '<path d="M4 7h16M7 12h10M10 17h4"/>';
 const ic = n => `<svg class="i" viewBox="0 0 24 24" aria-hidden="true">${ICONES[n]}</svg>`;
 const COULEURS = ['#c93a12', '#2743c9', '#0f6e56', '#8a2a6b', '#8a5a00', '#3d4250'];
 const jourIso = (d = new Date()) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 const dateFr = j => new Date(j + 'T12:00').toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', year: 'numeric' });
 const pluriel = (n, mot) => `${n} ${mot}${n > 1 ? 's' : ''}`;
-const plat = s => s.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
+const net = s => String(s || '').normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().replace(/œ/g, 'oe').replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
 
 let arreterCamera, niveau = history.state?.p || 0, moi = null, biblio = null, dernierEtat = null, retourArriere = true;
 const ecran = { q: '', type: 'tout', resultats: null, tri: 'ajout', cible: null, avec: 0, ami: 0, avecAmi: 0, amiVue: 'avoir' }, positions = {};
@@ -72,7 +73,7 @@ const collage = (os, couleur = '#3d4250') => `<div class="collage" style="--c:${
 const rangAmis = (amis, actif, action, avant = '') => `<div class="gens">${avant}${amis.map(a => action ? `<button data-a="${action}" data-id="${a.id}" aria-pressed="${actif === a.id}">${avatar(a)}${E(a.nom)}</button>` : `<a href="#/ami/${a.id}">${avatar(a)}${E(a.nom)}</a>`).join('')}<button data-a="ajouter-ami"><span class="av vide-av">${ic('plus')}</span>Ajouter</button></div>`;
 const demandes = ds => ds.map(d => `<div class="tuile">${avatar(d)}<span class="plein"><strong>${E(d.nom)} veut être ton ami</strong><br><span class="sub" style="overflow-wrap:anywhere">${E(d.email)}</span></span><button class="rond" data-a="refuser-ami" data-id="${d.id}" aria-label="Refuser">${ic('x')}</button><button class="rond actif" data-a="accepter-ami" data-id="${d.id}" aria-label="Accepter">${ic('check')}</button></div>`).join('');
 const lienFiche = o => `#/fiche/${o.id}`;
-const cartes = os => os.map(o => `<a class="carte" href="${lienFiche(o)}">${couv(o)}<strong>${E(o.titre)}</strong>${o.note ? pts(o.note) : o.type === 'serie' && o.statut === 'encours' && o.suivi?.total ? `<span class="sub">${ouEnEst(o)}</span>` : ''}</a>`).join('');
+const cartes = (os, types) => os.map(o => `<a class="carte" href="${lienFiche(o)}">${couv(o)}<strong>${E(o.titre)}</strong>${o.note ? pts(o.note) : o.type === 'serie' && o.statut === 'encours' && o.suivi?.total ? `<span class="sub">${ouEnEst(o)}</span>` : types ? `<span class="sub">${TYPES[o.type].nom}</span>` : ''}</a>`).join('');
 const titre = (t, droite = '') => `<div class="entre"><h1>${t}</h1>${droite}</div>`;
 const lienTitre = (t, h) => `<div class="entre"><h2>${t}</h2><a class="lien" href="#/${h}">Tout voir</a></div>`;
 const vide = (t, p, action = '') => `<div class="vide"><h2>${t}</h2><p>${p}</p>${action}</div>`;
@@ -86,9 +87,9 @@ const mail = (v = '') => champ('email', 'Adresse e-mail', 'type="email" autocomp
 
 async function maBiblio(frais) { if (!biblio || frais) biblio = await api('bibliotheque'); return biblio; }
 const TYPES = {
-  film: { nom: 'Film', un: 'un film', des: 'films', route: 'films', vides: ['Aucun film à voir', 'Aucun film en cours', 'Aucun film vu'] },
-  serie: { nom: 'Série', un: 'une série', des: 'séries', route: 'series', vides: ['Aucune série à voir', 'Aucune série en cours', 'Aucune série vue'] },
-  livre: { nom: 'Livre', un: 'un livre', des: 'livres', route: 'livres', vides: ['Aucun livre à lire', 'Aucune lecture en cours', 'Aucun livre lu'] },
+  film: { nom: 'Film', des: 'films' },
+  serie: { nom: 'Série', des: 'séries' },
+  livre: { nom: 'Livre', des: 'livres' },
 };
 const STATUTS = {
   film: [['envie', 'À voir'], ['encours', 'En cours'], ['fini', 'Déjà vu']],
@@ -102,20 +103,20 @@ const barre = n => `<span class="barre" role="img" aria-label="${n} %"><i style=
 /** Où on en est, en quelques mots. */
 const ouEnEst = o => o.type === 'serie' && o.suivi?.total ? o.suivi.suite ? episode(o.suivi.suite) : 'À jour' : o.type === 'livre' ? o.pages && o.progres ? `Encore ${Math.round(o.pages * (100 - o.progres) / 100)} pages environ` : E(o.createur) : 'À finir';
 const reprise = o => `<div class="tuile"><a class="ligne plein" href="${lienFiche(o)}">${couv(o, 'c52')}<span class="plein pile" style="gap:8px"><span><strong>${E(o.titre)}</strong><br><span class="sub">${ouEnEst(o)}</span></span>${o.type === 'livre' ? barre(o.progres) : o.suivi?.total ? barre(Math.round(100 * o.suivi.vus / o.suivi.total)) : ''}</span></a>${o.type === 'livre' ? '' : `<button class="bt petit clair2" data-a="${o.suivi?.suite ? 'episode-suivant' : 'terminer'}" data-id="${o.id}" aria-label="${o.suivi?.suite ? episode(o.suivi.suite) + ' vu' : 'Terminé'} : ${E(o.titre)}">${ic('check')}Vu</button>`}</div>`;
-const profilLien = () => `<a href="#/profil" aria-label="Ton profil">${avatar(moi)}</a>`;
-function onglet(type) {
-  const noms = { envie: type === 'livre' ? 'À lire' : 'À voir', encours: 'En cours', fini: { film: 'Vus', serie: 'Vues', livre: 'Lus' }[type] }, { route, un, vides } = TYPES[type];
-  return async arg => {
-    const [b, am] = await Promise.all([maBiblio(true), api('amis')]), st = noms[arg] ? arg : 'envie', tous = b.filter(range(type, st));
-    if (ecran.rayon !== route) { ecran.ami = 0; if (ecran.tri === 'favori') ecran.tri = 'ajout'; }
-    ecran.rayon = route; if (type !== 'livre') ecran.rayonVideo = route;
-    if (!am.amis.some(a => a.id === ecran.ami)) ecran.ami = 0;
-    setTimeout(() => remplirRayon(tous));
-    return `${type === 'livre' ? titre('Livres', profilLien()) : `<div class="entre"><div class="double">${[['films', 'Films'], ['series', 'Séries']].map(([r, l]) => r === route ? `<h1>${l}</h1>` : `<button data-a="onglet" data-v="/${r}">${l}</button>`).join('')}</div>${profilLien()}</div>`}
-    <div class="segment">${STATUTS[type].map(([k]) => `<button data-a="onglet" data-v="/${route}/${k}" aria-pressed="${k === st}">${noms[k]} <span>${b.filter(range(type, k)).length}</span></button>`).join('')}</div>
-    ${tous.length ? `<div class="pile"><div class="cherche"><label style="border-width:1px;border-color:var(--trait)">${ic('search')}<input id="filtre" type="search" aria-label="Filtrer" placeholder="Retrouver un titre"></label></div><div class="puces">${[['ajout', 'Récents'], ['favori', 'Favoris'], ...(st === 'fini' ? [['note', 'Mieux notés']] : []), ['titre', 'A à Z'], ['annee', 'Année']].map(([v, l]) => `<button class="bt petit" data-a="tri" data-v="${v}" aria-pressed="${ecran.tri === v}">${l}</button>`).join('')}</div>${am.amis.length ? `<div class="puces">${[{ id: 0, nom: 'Tous' }, ...am.amis].map(a => `<button class="bt petit bord" data-a="filtre-ami" data-id="${a.id}" aria-pressed="${ecran.ami === a.id}">${a.id ? avatar(a, 'p') + 'Avec ' : ''}${E(a.nom)}</button>`).join('')}</div>` : ''}</div><div class="grille" id="grille"></div>`
-      : vide(vides[['envie', 'encours', 'fini'].indexOf(st)], 'Cherche un titre, puis choisis où le ranger.', `<a class="bt fort" href="#/rechercher">${ic('plus')}Ajouter ${un}</a>`)}`;
-  };
+const VERBES = { tout: ['Envies', 'En cours', 'Terminés'], film: ['À voir', 'En cours', 'Vus'], serie: ['À voir', 'En cours', 'Vues'], livre: ['À lire', 'En cours', 'Lus'] };
+const TRIS = { ajout: 'Récents', note: 'Mieux notés', titre: 'De A à Z', annee: 'Année' };
+async function collection(arg = '') {
+  const [b, am] = await Promise.all([maBiblio(true), api('amis')]), [t, s] = arg.split('-'), type = TYPES[t] ? t : 'tout', st = ['envie', 'encours', 'fini'].includes(s) ? s : '';
+  if (ecran.rayon !== 'collection') Object.assign(ecran, { rayon: 'collection', ami: 0, favoris: false, filtre: '' });
+  if (!am.amis.some(a => a.id === ecran.ami)) ecran.ami = 0;
+  const duType = b.filter(o => type === 'tout' || o.type === type), tous = duType.filter(o => !st || o.statut === st), lien = (ty, x) => `/collection/${ty}${x ? '-' + x : ''}`;
+  setTimeout(() => remplirRayon(b, tous, type));
+  if (!b.length) return titre('Collection') + vide('Ta collection est vide', 'Cherche un film, une série ou un livre, puis choisis où le ranger.', `<a class="bt fort" href="#/rechercher">${ic('plus')}Ajouter un titre</a>`);
+  return `${titre('Collection')}<div class="cherche"><label>${ic('search')}<input id="filtre" type="search" enterkeyhint="search" autocomplete="off" spellcheck="false" aria-label="Chercher dans ta collection" placeholder="Titre, auteur, acteur, genre" value="${E(ecran.filtre)}"></label></div>
+  <div class="pile" id="filtres" style="gap:14px"><div class="segment">${[['tout', 'Tout'], ['film', 'Films'], ['serie', 'Séries'], ['livre', 'Livres']].map(([k, l]) => `<button data-a="onglet" data-v="${lien(k, st)}" aria-pressed="${k === type}">${l}</button>`).join('')}</div>
+    <div class="puces">${['envie', 'encours', 'fini'].map((k, i) => `<button class="bt petit" data-a="onglet" data-v="${lien(type, k === st ? '' : k)}" aria-pressed="${k === st}">${VERBES[type][i]} <span class="nb">${duType.filter(o => o.statut === k).length}</span></button>`).join('')}</div>
+    <div class="puces"><button class="bt petit bord" data-a="trier" id="tri">${ic('tri')}${TRIS[ecran.tri]}</button><button class="bt petit bord" data-a="favoris" aria-pressed="${!!ecran.favoris}">${ic('heart')}Favoris</button>${am.amis.map(a => `<button class="bt petit bord" data-a="filtre-ami" data-id="${a.id}" aria-pressed="${ecran.ami === a.id}">${avatar(a, 'p')}Avec ${E(a.nom)}</button>`).join('')}</div></div>
+  <div id="grille" aria-live="polite"></div>`;
 }
 
 function champRecherche() {
@@ -138,7 +139,7 @@ const PAGES = {
     ecran.hero = o?.id; ecran.heros = o;
     const soir = new Date().getHours() < 5 || new Date().getHours() >= 17 ? 'Ce soir' : "Aujourd'hui", fond = o && grande(o);
     const duree = o?.duree ? `${Math.floor(o.duree / 60)} h ${String(o.duree % 60).padStart(2, '0')}` : '';
-    return `<section class="hero">${o ? (fond ? `<img class="hfond" src="${E(fond)}" alt="">` : `<div class="hfond">${Affiches.dessiner(o.titre).svg}</div>`) : collage(b.slice(0, 10))}<a class="profil" href="#/profil" aria-label="Ton profil">${avatar(moi)}</a>
+    return `<section class="hero">${o ? (fond ? `<img class="hfond" src="${E(fond)}" alt="">` : `<div class="hfond">${Affiches.dessiner(o.titre).svg}</div>`) : collage(b.slice(0, 10))}
       <div class="htexte">${o ? `<a href="${lienFiche(o)}"><span>${soir}${avec ? ' avec ' + E(avec.nom) : ''}</span><h1>${E(o.titre)}</h1><span>${[o.annee, duree, E(o.createur)].filter(Boolean).join(', ')}</span></a><div class="ligne"><button class="bt plein clair" data-a="regarder">${avec ? 'On le regarde' : 'Je le regarde'}</button>${voir.length > 1 ? `<button class="bt verre" data-a="autre">${ic('dice')}Un autre</button>` : ''}</div>`
         : `<div><span>${soir}${avec ? ' avec ' + E(avec.nom) : ''}</span><h1>${avec ? "Rien à voir ensemble pour l'instant" : 'On regarde quoi ?'}</h1></div><a class="bt clair" href="#/rechercher${avec ? '/' + avec.id : ''}">${ic('plus')}Ajouter un film</a>`}</div></section>
     ${rangAmis(am.amis, avec?.id || 0, 'avec', `<button data-a="avec" data-id="0" aria-pressed="${!avec}">${avatar(moi)}Moi</button>`)}
@@ -146,12 +147,12 @@ const PAGES = {
     ${moi.admin && (!moi.reglages.tmdb || !moi.reglages.mail) ? `<a class="avis-conf" href="#/reglages"><span class="plein"><b>Termine l'installation</b><br>Il reste ${[!moi.reglages.tmdb && 'la recherche de films et de séries', !moi.reglages.mail && "l'envoi d'e-mails"].filter(Boolean).join(' et ')} à activer.</span><b>Ouvrir</b></a>` : ''}
     ${cours.length ? `<section class="pile"><h2>Reprendre</h2>${cours.slice(0, 4).map(reprise).join('')}</section>` : ''}
     ${am.nouveau.length ? `<section class="pile"><h2>Ajouté par tes amis</h2><div class="defile">${am.nouveau.map(o => `<a class="carte" href="${lienFiche(o)}"><span class="pose">${couv(o)}<span class="par">${avatar({ id: o.par, nom: o.nom })}</span></span><strong>${E(o.titre)}</strong></a>`).join('')}</div></section>` : ''}
-    ${series.length ? `<section class="pile">${avec ? `<h2>Séries à voir avec ${E(avec.nom)}</h2>` : lienTitre('Séries à voir', 'series/envie')}<div class="defile">${cartes(series.slice(0, 15))}</div></section>` : ''}
-    ${voir.length > 1 ? `<section class="pile">${avec ? `<h2>Films à voir avec ${E(avec.nom)}</h2>` : lienTitre('Films à voir', 'films/envie')}<div class="defile">${cartes(voir.filter(x => x !== o).slice(0, 15))}</div></section>` : ''}
-    ${lire.length ? `<section class="pile">${lienTitre('À lire', 'livres/envie')}<div class="defile">${cartes(lire.slice(0, 15))}</div></section>` : ''}`;
+    ${series.length ? `<section class="pile">${avec ? `<h2>Séries à voir avec ${E(avec.nom)}</h2>` : lienTitre('Séries à voir', 'collection/serie-envie')}<div class="defile">${cartes(series.slice(0, 15))}</div></section>` : ''}
+    ${voir.length > 1 ? `<section class="pile">${avec ? `<h2>Films à voir avec ${E(avec.nom)}</h2>` : lienTitre('Films à voir', 'collection/film-envie')}<div class="defile">${cartes(voir.filter(x => x !== o).slice(0, 15))}</div></section>` : ''}
+    ${lire.length ? `<section class="pile">${lienTitre('À lire', 'collection/livre-envie')}<div class="defile">${cartes(lire.slice(0, 15))}</div></section>` : ''}`;
   },
 
-  films: onglet('film'), series: onglet('serie'), livres: onglet('livre'),
+  collection,
 
   async ajouter(id) {
     const l = await api('listes/' + id);
@@ -163,12 +164,12 @@ const PAGES = {
     if (ecran.cible) { ecran.cible = null; ecran.q = ''; ecran.memoire = null; }
     const avec = ami && (await api('amis')).amis.find(a => a.id === +ami); ecran.avecAmi = avec ? avec.id : 0;
     if (avec) return `<div class="ligne"><button class="rond" data-a="retour" aria-label="Retour">${ic('back')}</button><h1 class="plein" style="font-size:26px">Ajouter avec ${E(avec.nom)}</h1></div>${champRecherche()}`;
-    return titre('Ajouter', profilLien()) + champRecherche();
+    return titre('Ajouter') + champRecherche();
   },
 
   async listes() {
     const [ls, am] = await Promise.all([api('listes'), api('amis')]);
-    return `${titre('Listes', profilLien())}
+    return `${titre('Listes')}
     <section class="pile"><h2>Tes amis</h2>${demandes(am.demandes)}${rangAmis(am.amis)}${am.amis.length ? '' : '<p class="sub">Ajoute un ami pour garder en commun les films à voir ensemble et ceux que vous avez vus.</p>'}</section>
     <section class="pile"><div class="entre"><h2>Tes listes</h2><button class="bt petit" data-a="nouvelle-liste">${ic('plus')}Nouvelle</button></div>${ls.length ? `<div class="murs">${ls.map(l => `<a class="mur" href="#/liste/${l.id}">${collage(l.apercu, l.couleur)}<span class="mtexte"><strong>${E(l.nom)}</strong><span>${pluriel(l.nombre, 'titre')}</span></span>${l.membres.length > 1 ? avatars(l.membres) : ''}</a>`).join('')}</div>` : vide('Pas encore de liste', 'Soirées ciné, lectures de vacances... Une liste peut être pour toi, ou partagée avec plusieurs personnes.')}</section>`;
   },
@@ -291,7 +292,7 @@ async function entrer(compte) {
 let tour = 0;
 async function afficher(garder) {
   const n = ++tour, [page = '', arg] = location.hash.replace(/^#\/?/, '').split('/');
-  if (!['films', 'series', 'livres', 'fiche'].includes(page)) ecran.rayon = ''; // les filtres ne survivent qu'à un aller-retour sur une fiche
+  if (!['collection', 'fiche'].includes(page)) ecran.rayon = ''; // les filtres ne survivent qu'à un aller-retour sur une fiche
   const arriere = retourArriere; retourArriere = true;
   const connecte = !!moi.id, libre = Object.hasOwn(LIBRES, page) && arg;
   const f = libre ? LIBRES[page] : connecte ? (Object.hasOwn(PAGES, page) ? PAGES[page] : PAGES['']) : (Object.hasOwn(PUBLIQUES, page) ? PUBLIQUES[page] : PUBLIQUES['']);
@@ -301,9 +302,9 @@ async function afficher(garder) {
   clearTimeout(attente);
   if (n !== tour || html === null) return;
   vue.className = !connecte || libre ? 'seul' : ''; vue.innerHTML = html; vue.classList.toggle('entre-page', !garder);
-  const actif = { '': 0, films: 1, series: 1, rechercher: 2, livres: 3, listes: 4, liste: 4, ajouter: 4, ami: 4, fiche: { film: 1, serie: 1, livre: 3 }[dernierEtat?.type] }[page];
+  const actif = { '': 0, collection: 1, fiche: 1, rechercher: 2, listes: 3, liste: 3, ajouter: 3, ami: 3, profil: 4, reglages: 4 }[page];
   const nav = $('#nav'); nav.hidden = !connecte || !!libre;
-  nav.innerHTML = [['home', 'Accueil', ''], ['film', 'Films, séries', ecran.rayonVideo || 'films'], ['plus', 'Ajouter', 'rechercher'], ['livre', 'Livres', 'livres'], ['list', 'Listes', 'listes']].map(([i, l, h], k) => `<a href="#/${h}" ${k === actif ? 'aria-current="page"' : ''} ${k === 2 ? 'class="central"' : ''}><i>${ic(i)}</i>${l}</a>`).join('');
+  nav.innerHTML = [['home', 'Accueil', ''], ['biblio', 'Collection', 'collection'], ['plus', 'Ajouter', 'rechercher'], ['list', 'Listes et amis', 'listes'], ['user', 'Profil', 'profil']].map(([i, l, h], k) => `<a href="#/${h}" aria-label="${l}" title="${l}" ${k === actif ? 'aria-current="page"' : ''} ${k === 2 ? 'class="central"' : ''}><i>${ic(i)}</i></a>`).join('');
   if (!garder) { scrollTo(0, arriere ? positions[location.hash] || 0 : 0); if (!arriere) vue.focus({ preventScroll: true }); }
   const h = $('h1', vue); document.title = (h && page ? h.textContent + ' · ' : '') + 'Étagère';
 }
@@ -440,12 +441,26 @@ async function parIsbn(code) {
   await destination(r);
 }
 
-function remplirRayon(tous) {
+/** Recherche dans toute la collection : chaque mot doit s'y trouver, dans n'importe quel ordre. Les titres passent avant le reste. */
+function trouver(b, q) {
+  const mots = net(q).split(' ');
+  const rang = o => { const t = net(o.titre), c = net(o.createur), tout = `${t} ${c} ${o.annee || ''} ${net(o.mots)} ${net(TYPES[o.type].nom)}`; return !mots.every(m => (' ' + tout).includes(' ' + m)) ? 0 : t.startsWith(net(q)) ? 4 : mots.every(m => (' ' + t).includes(' ' + m)) ? 3 : mots.every(m => (' ' + c).includes(' ' + m)) ? 2 : 1; };
+  return b.map(o => [rang(o), o]).filter(x => x[0]).sort((x, y) => y[0] - x[0] || x[1].titre.localeCompare(y[1].titre, 'fr')).map(x => x[1]);
+}
+function remplirRayon(b, tous, type) {
   const g = $('#grille'); if (!g) return;
-  const tris = { ajout: (a, b) => (b.jour || '').localeCompare(a.jour || '') || b.ajoute - a.ajoute, note: (a, b) => (b.note || 0) - (a.note || 0), titre: (a, b) => a.titre.localeCompare(b.titre, 'fr'), annee: (a, b) => (b.annee || 0) - (a.annee || 0) };
-  tris.favori = tris.ajout; if (ecran.tri === 'note' && !$('[data-v=note]')) { ecran.tri = 'ajout'; $('[data-v=ajout]').setAttribute('aria-pressed', true); }
-  const dessiner = () => { const q = plat($('#filtre').value.trim()); g.innerHTML = cartes(tous.filter(o => plat(o.titre + ' ' + o.createur).includes(q) && (ecran.tri !== 'favori' || o.favori) && (!ecran.ami || o.avec.includes(ecran.ami))).sort(tris[ecran.tri])) || `<p class="sub" style="grid-column:1/-1">${ecran.tri === 'favori' && !q ? 'Aucun favori ici. Touche le cœur sur une fiche pour en ajouter.' : 'Aucun titre ne correspond.'}</p>`; };
-  $('#filtre').oninput = dessiner; ecran.dessiner = dessiner; dessiner(); scrollTo(0, positions[location.hash] || 0);
+  const tris = { ajout: (x, y) => (y.jour || '').localeCompare(x.jour || '') || y.ajoute - x.ajoute, note: (x, y) => (y.note || 0) - (x.note || 0), titre: (x, y) => x.titre.localeCompare(y.titre, 'fr'), annee: (x, y) => (y.annee || 0) - (x.annee || 0) };
+  const dessiner = () => {
+    const q = ecran.filtre.trim(); $('#filtres').hidden = !!net(q);
+    if (net(q)) {
+      const rs = trouver(b, q);
+      g.className = 'pile'; g.innerHTML = `<p class="sub">${rs.length ? pluriel(rs.length, 'titre') + ' dans ta collection' : `Rien dans ta collection pour « ${E(q)} ».`}</p>${rs.length ? `<div class="rangs">${rs.slice(0, 100).map(o => `<a href="${lienFiche(o)}">${couv(o, 'c52')}<span class="plein"><strong>${E(o.titre)}</strong>${o.createur ? `<span class="sub">${E(o.createur)}</span><br>` : ''}<span style="font-size:14px">${nature(o)}</span></span><span class="sub">${nomStatut(o.type, o.statut)}</span></a>`).join('')}</div>` : ''}<button class="bt" data-a="chercher-ailleurs">${ic('plus')}Chercher un nouveau titre</button>`;
+      return;
+    }
+    const rs = tous.filter(o => (!ecran.favoris || o.favori) && (!ecran.ami || o.avec.includes(ecran.ami))).sort(tris[ecran.tri]);
+    g.className = rs.length ? 'grille' : ''; g.innerHTML = rs.length ? cartes(rs, type === 'tout') : vide('Aucun titre ici', ecran.favoris ? 'Touche le cœur sur une fiche pour l’ajouter aux favoris.' : 'Enlève un filtre, ou ajoute un titre.', `<a class="bt" href="#/rechercher">${ic('plus')}Ajouter un titre</a>`);
+  };
+  $('#filtre').oninput = e => { ecran.filtre = e.target.value; dessiner(); }; ecran.dessiner = dessiner; dessiner(); scrollTo(0, positions[location.hash] || 0);
 }
 const choixCouleur = c => `<fieldset style="border:0;padding:0;margin:0"><legend style="font-weight:600;margin-bottom:10px;font-size:15px">Couleur</legend><div class="couleurs">${COULEURS.map((k, i) => `<label><input type="radio" name="couleur" value="${k}" aria-label="${['Rouge', 'Bleu', 'Vert', 'Prune', 'Ocre', 'Gris'][i]}" ${k === c ? 'checked' : ''}><i style="background:${k}"></i></label>`).join('')}</div></fieldset>`;
 const formListe = (f, l = {}) => formulaire(f, champ('nom', 'Nom', 'required maxlength="60" placeholder="Soirées ciné"', l.nom) + choixCouleur(l.couleur || COULEURS[0]), l.id ? 'Enregistrer' : 'Créer la liste');
@@ -459,7 +474,10 @@ const ACTIONS = {
   fermer, recharger: () => location.reload(),
   retour: () => niveau > 0 ? history.back() : aller('/', true),
   type: b => { ecran.type = b.dataset.v; $$('[data-a=type]').forEach(x => x.setAttribute('aria-pressed', x === b)); chercher(); },
-  tri: b => { ecran.tri = b.dataset.v; $$('[data-a=tri]').forEach(x => x.setAttribute('aria-pressed', x === b)); ecran.dessiner(); },
+  trier: () => ouvrir(`${tete('Trier')}<div class="rangs">${Object.entries(TRIS).map(([k, l]) => `<button data-a="tri" data-v="${k}"><strong class="plein">${l}</strong>${ecran.tri === k ? ic('check') : ''}</button>`).join('')}</div>`),
+  tri: b => { ecran.tri = b.dataset.v; fermer(); $('#tri').innerHTML = ic('tri') + TRIS[ecran.tri]; ecran.dessiner(); },
+  favoris: b => { ecran.favoris = !ecran.favoris; b.setAttribute('aria-pressed', ecran.favoris); ecran.dessiner(); },
+  'chercher-ailleurs': () => { ecran.q = ecran.filtre.trim(); ecran.type = 'tout'; aller('/rechercher'); },
   scanner,
   resultat: async b => aller('/fiche/' + await identifiant(ecran.resultats[b.dataset.n])),
   async ajout(b) {
@@ -497,7 +515,7 @@ const ACTIONS = {
   saison: async b => { const s = +b.dataset.v, oui = b.dataset.oui === '1', vus = new Set(dernierEtat.infos.suivi.episodes.map(x => x.join('-'))); await cocher(dernierEtat, sortis(dernierEtat.infos, s).filter(x => vus.has(x.join('-')) !== oui), oui, amisEpisodes()); },
   'ep-avec': b => { ecran.sansAmis = b.getAttribute('aria-pressed') === 'true' ? dernierEtat.id : 0; b.setAttribute('aria-pressed', !ecran.sansAmis); },
   renvoyer: async () => { await api('inscription', 'POST', ecran.inscription); dire('E-mail renvoyé'); },
-  'filtre-ami': b => { ecran.ami = +b.dataset.id; $$('[data-a=filtre-ami]').forEach(x => x.setAttribute('aria-pressed', x === b)); ecran.dessiner(); },
+  'filtre-ami': b => { ecran.ami = ecran.ami === +b.dataset.id ? 0 : +b.dataset.id; $$('[data-a=filtre-ami]').forEach(x => x.setAttribute('aria-pressed', +x.dataset.id === ecran.ami)); ecran.dessiner(); },
   'ami-vue': b => { ecran.amiVue = b.dataset.v; return rafraichir(); },
   'ajouter-ami': () => ouvrir(`${tete('Ajouter un ami')}<p style="margin-bottom:16px">Vous verrez seulement les titres que vous mettez en commun.</p>${formulaire('ami', mail(), "Envoyer l'invitation")}<button class="bt" style="width:100%;margin-top:12px" data-a="lien-ami">Partager un lien</button>`),
   async 'lien-ami'() {

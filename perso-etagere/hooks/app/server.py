@@ -362,10 +362,7 @@ def recherche(req, con):
     if erreurs and not any(groupes):
         err = erreurs[0]
         raise err if isinstance(err, Erreur) else panne(err)
-    melange = [dict(x) for i in range(20) for g in groupes for x in g[i:i + 1]]
-    s = simple(q)
-    melange.sort(key=lambda r: 0 if simple(r["titre"]) == s else 1 if simple(r["titre"]).startswith(s) else 2)
-    return marquer(con, req.moi, melange)
+    return marquer(con, req.moi, sources.classer(groupes, q))
 
 
 def brut(o):
@@ -563,7 +560,8 @@ def supprimer_vue(req, con, ident):
 
 def apercu(o):
     i = json.loads(o["infos"])
-    return {"fond": i.get("fond", ""), "duree": i.get("duree", 0), "pages": i.get("pages", 0)}
+    return {"fond": i.get("fond", ""), "duree": i.get("duree", 0), "pages": i.get("pages", 0),
+            "mots": " ".join([i.get("vo") or "", *i.get("acteurs", []), *i.get("genres", [])])}  # pour chercher dans sa collection
 
 
 @route("GET", "/api/bibliotheque")

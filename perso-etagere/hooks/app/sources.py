@@ -1,5 +1,5 @@
 """Infos et images : TMDB pour les films, Google Books et Open Library pour les livres."""
-import html, json, os, re, threading, time
+import html, json, math, os, re, threading, time
 import urllib.error, urllib.request
 from concurrent.futures import ThreadPoolExecutor
 from urllib.parse import quote, urlencode
@@ -13,7 +13,7 @@ OL_IMG = os.environ.get("OL_IMG_URL", "https://covers.openlibrary.org")
 GB = os.environ.get("GB_URL", "https://www.googleapis.com/books/v1")
 GB_IMG = os.environ.get("GB_IMG_URL", "https://books.google.com/books")
 AGENT = "Etagere/1.0 (application personnelle)"
-OL_CHAMPS = "key,title,author_name,first_publish_year,cover_i,number_of_pages_median,editions,editions.title,editions.cover_i"
+OL_CHAMPS = "key,title,author_name,first_publish_year,cover_i,number_of_pages_median,edition_count,editions,editions.title,editions.cover_i"
 
 pool = ThreadPoolExecutor(12)
 _memoire, _verrou = {}, threading.Lock()
@@ -76,7 +76,7 @@ def _film(f):
 
 
 def films(cle, q):
-    return [_film(f) for f in tmdb(cle, "/search/movie", query=q, include_adult="false").get("results", [])[:20]]
+    return [{**_film(f), "votes": f.get("vote_count") or 0, "vo": f.get("original_title") or ""} for f in tmdb(cle, "/search/movie", query=q, include_adult="false").get("results", [])[:20]]
 
 
 def tendances(cle):
@@ -107,7 +107,7 @@ def _serie(f):
 
 
 def series(cle, q):
-    return [_serie(f) for f in tmdb(cle, "/search/tv", query=q, include_adult="false").get("results", [])[:20]]
+    return [{**_serie(f), "votes": f.get("vote_count") or 0, "vo": f.get("original_name") or ""} for f in tmdb(cle, "/search/tv", query=q, include_adult="false").get("results", [])[:20]]
 
 
 def serie(cle, ident):
@@ -156,7 +156,7 @@ def _livres_google(cle, q, **plus):
 
 def _livres_ol(q):
     docs = lire(f"{OL}/search.json?{urlencode({'q': q, 'lang': 'fr', 'limit': 15, 'fields': OL_CHAMPS})}").get("docs", [])
-    return [_ol(d) for d in docs if d.get("key")]
+    return [{**_ol(d), "editions": d.get("edition_count") or 0, "vo": d.get("title") or ""} for d in docs if d.get("key")]
 
 
 def livres(cle, q):
@@ -169,13 +169,41 @@ def livres(cle, q):
             pannes += 1
     if not trouves and pannes:
         raise Indisponible("livres")
-    vus, garde = set(), []
+    vus, garde = {}, []
     for l in trouves:
         k = (simple(l["titre"].partition(" : ")[0]), simple(l["createur"].partition(",")[0]))
         if l["titre"] and k not in vus:
-            vus.add(k)
+            vus[k] = l
             garde.append(l)
+        elif k in vus:  # même livre dans les deux catalogues : on garde le nombre d'éditions
+            vus[k]["editions"] = max(vus[k].get("editions", 0), l.get("editions", 0))
     return garde[:20]
+
+
+def sans_article(t):
+    return re.sub(r"^(le|la|les|l|un|une|the|a|an) (?=.)", "", simple(t))
+
+
+def classer(groupes, q):
+    """Classe les résultats : ressemblance du titre, notoriété, puis ordre donné par chaque catalogue."""
+    s, mots = sans_article(q), simple(q).split()
+
+    def note(r, rang):
+        noms = [sans_article(r["titre"]), sans_article(r.get("vo") or "")]
+        tout = f"{simple(r['titre'])} {simple(r.get('vo') or '')} {simple(r['createur'])} {r['annee'] or ''}".split()
+        if s in noms:
+            texte = 4
+        elif any(n.startswith(s + " ") for n in noms):
+            texte = 3.2
+        elif all(any(t.startswith(m) for t in tout) for m in mots):
+            texte = 2.5
+        else:
+            texte = 0
+        connu = math.log10(1 + r.get("votes", 0)) * .7 if r["type"] != "livre" else math.log10(1 + r.get("editions", 0)) * 1.2
+        return texte + min(connu, 3) + 1 - rang / 20
+    notes = [(note(r, i), -i, r) for g in groupes for i, r in enumerate(g)]
+    notes.sort(key=lambda x: x[:2], reverse=True)
+    return [{k: v for k, v in r.items() if k not in ("votes", "editions", "vo")} for *_, r in notes]
 
 
 def isbn(cle, code):
