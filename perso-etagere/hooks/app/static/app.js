@@ -13,7 +13,7 @@ const ICONES = {
   share: '<circle cx="9" cy="8" r="3.5"/><path d="M2.5 19.5c.7-3.5 3.2-5.5 6.5-5.5s5.8 2 6.5 5.5M18 7v6M15 10h6"/>', more: '<path d="M5 12h.01M12 12h.01M19 12h.01"/>',
 };
 ICONES.tele = '<rect x="3.5" y="7" width="17" height="12" rx="2"/><path d="M8 3l4 4 4-4"/>';
-ICONES.filtre = '<path d="M4 7h16M7 12h10M10 17h4"/>'; ICONES.biblio = '<path d="M5 4v16M9.5 4v16M14 4.6l4.8 15"/><path d="M3 20h18"/>';
+ICONES.moins = '<path d="M5 12h14"/>'; ICONES.filtre = '<path d="M4 7h16M7 12h10M10 17h4"/>'; ICONES.biblio = '<path d="M5 4v16M9.5 4v16M14 4.6l4.8 15"/><path d="M3 20h18"/>';
 const ic = n => `<svg class="i" viewBox="0 0 24 24" aria-hidden="true">${ICONES[n]}</svg>`;
 const COULEURS = ['#c93a12', '#2743c9', '#0f6e56', '#8a2a6b', '#8a5a00', '#3d4250'];
 const jourIso = (d = new Date()) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
@@ -145,6 +145,14 @@ function champPos(o, progres, id) {
 }
 const ouEnEst = o => o.type === 'serie' && o.suivi?.total ? o.suivi.suite ? episode(o.suivi.suite) : 'À jour' : o.type === 'livre' ? o.pages && o.progres ? `Encore ${Math.round(o.pages * (100 - o.progres) / 100)} pages environ` : E(o.createur) : o.duree && o.progres ? `Encore ${heures(Math.round(o.duree * (100 - o.progres) / 100))}` : 'À finir';
 const reprise = o => `<div class="tuile"><a class="ligne plein" href="${lienFiche(o)}">${couv(o, 'c52')}<span class="plein pile" style="gap:8px"><span><strong>${E(o.titre)}</strong><br><span class="sub">${o.nouveau ? '<b class="neuf">Nouvel épisode</b> ' : ''}${ouEnEst(o)}</span></span>${o.type === 'livre' || o.progres ? barre(Math.round(o.progres)) : o.suivi?.total ? barre(Math.round(100 * o.suivi.vus / o.suivi.total)) : ''}</span></a>${o.type === 'livre' ? '' : `<button class="bt petit clair2" data-a="${o.suivi?.suite ? 'episode-suivant' : 'terminer'}" data-id="${o.id}" aria-label="${o.suivi?.suite ? episode(o.suivi.suite) + ' vu' : 'Terminé'} : ${E(o.titre)}">${ic('check')}Vu</button>`}</div>`;
+/** Une série dont tous les épisodes sortis sont vus : rien à reprendre pour l'instant. */
+const aJour = o => o.type === 'serie' && !!o.suivi?.total && !o.suivi.suite;
+const tuileAJour = o => `<div class="tuile"><a class="ligne plein" href="${lienFiche(o)}">${couv(o, 'c52')}<span class="plein"><strong>${E(o.titre)}</strong><br><span class="sub">${o.prochain >= jourIso() ? `Prochain épisode le ${dateFr(o.prochain)}` : 'Pas de nouvel épisode annoncé'}</span></span></a></div>`;
+/** Les titres en cours se lisent en liste : où on en est, et le bouton pour avancer. */
+function listeEnCours(rs) {
+  const suite = rs.filter(o => !aJour(o)), finis = rs.filter(aJour);
+  return (suite.length ? `<section class="pile"><h2>À reprendre</h2>${suite.map(reprise).join('')}</section>` : '') + (finis.length ? `<section class="pile"><h2>À jour</h2>${finis.map(tuileAJour).join('')}</section>` : '');
+}
 const VERBES = { tout: ['Envies', 'En cours', 'Terminés'], film: ['À voir', 'En cours', 'Vus'], serie: ['À voir', 'En cours', 'Vues'], anime: ['À voir', 'En cours', 'Vus'], livre: ['À lire', 'En cours', 'Lus'] };
 const TRIS = { ajout: 'Récents', titre: 'Titre', auteur: 'Auteur', note: 'Note', annee: 'Année' };
 /** Nom de famille du premier auteur ou réalisateur. */
@@ -202,7 +210,7 @@ const PAGES = {
   '': async () => {
     const [b, ls, am] = await Promise.all([maBiblio(true), api('listes'), api('amis')]);
     const avec = am.amis.find(a => a.id === ecran.avec), pour = o => !avec || o.avec.includes(avec.id);
-    const voir = b.filter(aVoir).filter(pour), animes = b.filter(range('anime', 'envie')).filter(pour), films = b.filter(range('film', 'envie')).filter(pour), cours = b.filter(o => o.statut === 'encours' && !(o.type === 'serie' && o.suivi?.total && !o.suivi.suite)).filter(pour).sort((x, y) => y.maj - x.maj), series = b.filter(range('serie', 'envie')).filter(pour), lire = b.filter(range('livre', 'envie'));
+    const voir = b.filter(aVoir).filter(pour), animes = b.filter(range('anime', 'envie')).filter(pour), films = b.filter(range('film', 'envie')).filter(pour), cours = b.filter(o => o.statut === 'encours' && !aJour(o)).filter(pour).sort((x, y) => y.maj - x.maj), series = b.filter(range('serie', 'envie')).filter(pour), lire = b.filter(range('livre', 'envie'));
     const o = voir.find(x => x.id === ecran.hero) || voir[Math.floor(Math.random() * voir.length)];
     ecran.hero = o?.id; ecran.heros = o;
     if (b.some(x => x.type === 'serie' && x.statut !== 'envie')) window.EtagereAndroid?.notifications?.(); // demandé une seule fois par l'appli
@@ -215,7 +223,7 @@ const PAGES = {
     ${demandes(am.demandes)}
     ${!window.EtagereAndroid || EtagereAndroid.reglerNotifications ? '' : `<a class="avis-conf" href="/etagere.apk?v=4"><span class="plein"><b>Nouvelle version de l’appli</b><br>Pour être prévenu quand un épisode sort. Ouvre ensuite le fichier téléchargé.</span><b>Installer</b></a>`}
     ${moi.admin && (!moi.reglages.tmdb || !moi.reglages.mail) ? `<a class="avis-conf" href="#/reglages"><span class="plein"><b>Termine l'installation</b><br>Il reste ${[!moi.reglages.tmdb && 'la recherche de films et de séries', !moi.reglages.mail && "l'envoi d'e-mails"].filter(Boolean).join(' et ')} à activer.</span><b>Ouvrir</b></a>` : ''}
-    ${cours.length ? `<section class="pile"><h2>Reprendre</h2>${cours.slice(0, 4).map(reprise).join('')}</section>` : ''}
+    ${cours.length ? `<section class="pile">${avec ? '<h2>Reprendre</h2>' : lienTitre('Reprendre', 'collection/tout-encours')}${cours.slice(0, avec ? 50 : 4).map(reprise).join('')}</section>` : ''}
     ${am.nouveau.length ? `<section class="pile"><h2>Ajouté par tes amis</h2><div class="defile">${am.nouveau.map(o => `<a class="carte" href="${lienFiche(o)}"><span class="pose">${couv(o)}<span class="par">${avatar({ id: o.par, nom: o.nom })}</span></span><strong>${E(o.titre)}</strong></a>`).join('')}</div></section>` : ''}
     ${series.length ? `<section class="pile">${avec ? `<h2>Séries à voir avec ${E(avec.nom)}</h2>` : lienTitre('Séries à voir', 'collection/serie-envie')}<div class="defile">${cartes(series.slice(0, 15))}</div></section>` : ''}
     ${animes.length ? `<section class="pile">${avec ? `<h2>Animés à voir avec ${E(avec.nom)}</h2>` : lienTitre('Animés à voir', 'collection/anime-envie')}<div class="defile">${cartes(animes.slice(0, 15))}</div></section>` : ''}
@@ -473,8 +481,13 @@ function avancee() {
   if (!i && r.source !== 'manuel') return '<p class="sub">Un instant...</p>';
   if (r.type !== 'serie') return champPos({ type: r.type, pages: i?.pages, duree: i?.duree }, aj.progres, 'aj-pos');
   const dispo = (i?.saisons || []).filter(([s]) => sortis(i, s).length); if (!dispo.length) return '';
-  return `<div class="deux choix-ep"><select id="aj-saison" aria-label="Saison"><option value="0" ${vu ? '' : 'selected'}>Pas commencé</option>${dispo.map(([s]) => `<option value="${s}" ${vu?.[0] === s ? 'selected' : ''}>Saison ${s}</option>`).join('')}</select>${vu ? `<select id="aj-ep-${vu[0]}" aria-label="Épisode">${sortis(i, vu[0]).map(([, e]) => `<option value="${e}" ${vu[1] === e ? 'selected' : ''}>Épisode ${e}</option>`).join('')}</select>` : ''}</div>${vu ? `<p class="sub">Les épisodes d’avant seront cochés aussi${aj.avec.size ? ', pour toi et ' + E(noms(aj.amis.filter(a => aj.avec.has(a.id)).map(a => a.nom))) : ''}.</p>` : ''}`;
+  const n = vu ? sortis(i, vu[0]).length : 0, aussi = aj.amis.filter(a => aj.avec.has(a.id)).map(a => a.nom), bouton = (sens, l, non) => `<button class="rond gros" data-a="aj-pas" data-v="${sens}" aria-label="${l}" ${non ? 'disabled' : ''}>${ic(sens > 0 ? 'plus' : 'moins')}</button>`;
+  return `${dispo.length > 1 ? `<div class="puces">${dispo.map(([s]) => `<button class="bt petit" data-a="aj-saison" data-v="${s}" aria-pressed="${vu?.[0] === s}">Saison ${s}</button>`).join('')}</div>` : ''}
+    <div class="ou-ep"><div class="entre">${bouton(-1, 'Épisode précédent', !vu)}${vu ? `<label><span>Épisode</span><input id="aj-ep" type="number" inputmode="numeric" min="1" max="${n}" value="${vu[1]}" aria-label="Numéro du dernier épisode vu"><span>sur ${n}</span></label>` : '<b>Pas encore commencé</b>'}${bouton(1, 'Épisode suivant', vu && vu[0] === dispo.at(-1)[0] && vu[1] >= n)}</div>
+      ${vu && n > 1 ? `<input type="range" id="aj-glisse" min="1" max="${n}" value="${vu[1]}" aria-label="Dernier épisode vu" style="--p:${100 * (vu[1] - 1) / (n - 1)}%">` : ''}</div>
+    ${vu && (vu[1] > 1 || vu[0] !== dispo[0][0]) ? `<p class="sub">Tout ce qui précède sera coché${aussi.length ? ', pour toi et ' + E(noms(aussi)) : ''}.</p>` : aussi.length && vu ? `<p class="sub">Coché aussi pour ${E(noms(aussi))}.</p>` : ''}`;
 }
+function dernierVu(s, e) { aj.vu = s ? [s, Math.max(1, Math.min(e, sortis(aj.infos, s).length))] : null; aj.vuTouche = true; feuilleClasser(); $('.puces [data-a=aj-saison][aria-pressed=true]', feuille)?.scrollIntoView({ block: 'nearest', inline: 'center' }); }
 /** Coche tout jusqu'au dernier épisode vu, et décoche ce qui vient après. */
 async function enregistrerEpisodes(id) {
   if (!aj.vuTouche) return null;
@@ -588,12 +601,12 @@ function remplirRayon() {
       g.className = 'pile'; poser(g, `<p class="sub">${rs.length ? pluriel(rs.length, 'titre') + ' dans ta collection' : `Rien dans ta collection pour « ${E(q)} ».`}</p>${rs.length ? `<div class="rangs">${rs.slice(0, 100).map(o => `<a href="${lienFiche(o)}">${couv(o, 'c52')}<span class="plein"><strong>${E(o.titre)}</strong>${o.createur ? `<span class="sub">${E(o.createur)}</span><br>` : ''}<span style="font-size:14px">${nature(o)}</span></span><span class="sub">${nomStatut(o.type, o.statut)}</span></a>`).join('')}</div>` : ''}<button class="bt" data-a="chercher-ailleurs">${ic('plus')}Chercher un nouveau titre</button>`);
       return;
     }
-    const ok = duType.filter(o => passe(o)), rs = ok.filter(o => !st || o.statut === st).sort(tris[ecran.tri]), actifs = filtresActifs();
+    const ok = duType.filter(o => passe(o)), rs = ok.filter(o => !st || o.statut === st).sort(st === 'encours' && ecran.tri === 'ajout' ? (x, y) => y.maj - x.maj : tris[ecran.tri]), actifs = filtresActifs();
     poser($('#etats'), [['', 'Tout'], ...['envie', 'encours', 'fini'].map((k, i) => [k, VERBES[type][i]])].map(([k, l]) => `<button data-a="onglet" data-v="${lien(type, k)}" aria-pressed="${k === st}">${l}${k ? ` <span>${ok.filter(o => o.statut === k).length}</span>` : ''}</button>`).join(''));
     poser($('#filtrer'), ic('filtre') + (actifs.length ? `<b>${actifs.length}</b>` : ''));
     $('#actifs').hidden = !actifs.length;
     poser($('#actifs'), actifs.map(([a, v, l]) => `<button class="bt petit actif" data-a="${a}" data-v="${E(v)}" aria-label="Enlever le filtre ${E(l)}">${E(l)}${ic('x')}</button>`).join('') + (actifs.length > 1 ? '<button class="bt petit bord" data-a="sans-filtre">Tout effacer</button>' : ''));
-    g.className = rs.length ? 'grille' : ''; poser(g, rs.length ? cartes(rs, type === 'tout', ecran.tri === 'auteur') : vide('Aucun titre ici', actifs.length ? 'Aucun ne correspond à tous tes filtres.' : 'Ajoute un titre pour commencer.', actifs.length ? '<button class="bt" data-a="sans-filtre">Enlever les filtres</button>' : `<a class="bt" href="#/rechercher">${ic('plus')}Ajouter un titre</a>`));
+    g.className = !rs.length ? '' : st === 'encours' ? 'pile aere' : 'grille'; poser(g, rs.length ? st === 'encours' ? listeEnCours(rs) : cartes(rs, type === 'tout', ecran.tri === 'auteur') : vide('Aucun titre ici', actifs.length ? 'Aucun ne correspond à tous tes filtres.' : 'Ajoute un titre pour commencer.', actifs.length ? '<button class="bt" data-a="sans-filtre">Enlever les filtres</button>' : `<a class="bt" href="#/rechercher">${ic('plus')}Ajouter un titre</a>`));
   };
   $('#filtre').oninput = e => { ecran.filtre = e.target.value; dessiner(); }; ecran.dessiner = dessiner; dessiner(); if (neuf) scrollTo(0, positions[location.hash] || 0);
 }
@@ -728,6 +741,14 @@ const ACTIONS = {
   'retour-liste': b => niveau > 0 ? history.back() : aller(b.dataset.v, true),
   classer: () => classer(dernierEtat),
   'aj-statut': b => { aj.statut = aj.statut === b.dataset.v && !aj.avant ? null : b.dataset.v; if (!aj.touche) cocherAmis(); feuilleClasser(); if (aj.statut === 'encours') return chargerAvancee(); },
+  'aj-saison': b => dernierVu(+b.dataset.v, 1),
+  'aj-pas': b => { // passe d'une saison à l'autre au bout ; avant le premier épisode, « pas commencé »
+    const pas = +b.dataset.v, ss = aj.infos.saisons.map(x => x[0]).filter(s => sortis(aj.infos, s).length), k = aj.vu ? ss.indexOf(aj.vu[0]) : -1, e = aj.vu ? aj.vu[1] + pas : 0;
+    if (!aj.vu) return dernierVu(ss[0], 1);
+    if (e < 1) return k > 0 ? dernierVu(ss[k - 1], Infinity) : dernierVu(null);
+    if (e > sortis(aj.infos, aj.vu[0]).length) return dernierVu(ss[k + 1], 1);
+    dernierVu(aj.vu[0], e);
+  },
   'aj-ami': b => { const a = +b.dataset.id; aj.touche = true; aj.avec.has(a) ? aj.avec.delete(a) : aj.avec.add(a); aj.statut ||= 'envie'; feuilleClasser(); },
   'aj-jour': b => { aj.jour = b.dataset.v || null; feuilleClasser(); },
   'aj-liste': b => { const l = +b.dataset.id; aj.choisies.has(l) ? aj.choisies.delete(l) : aj.choisies.add(l); feuilleClasser(); },
@@ -838,13 +859,13 @@ document.addEventListener('input', e => {
   if (t.id === 'note') { $('.etoiles .pts').style.setProperty('--n', t.value); $('#ntxt').textContent = +t.value ? t.value.replace('.', ',') : ''; }
   if (t.id === 'aj-note') { aj.note = +t.value; $('.etoiles .pts', feuille).style.setProperty('--n', t.value); $('#aj-ntxt').textContent = aj.note ? t.value.replace('.', ',') : ''; }
   if ((t.id === 'progres' || t.id === 'aj-pos') && t.type === 'range') { const r = t.id === 'progres' ? dernierEtat : aj.r, i = (t.id === 'progres' ? dernierEtat : aj).infos || {}; $(`#${t.id}-t`).textContent = posTexte({ type: r.type, pages: i.pages, duree: i.duree }, +t.value); }
+  if (t.id === 'aj-glisse') { $('#aj-ep').value = t.value; t.style.setProperty('--p', `${100 * (t.value - 1) / (t.max - 1)}%`); }
   if (t.id === 'aj-pos' && t.validity.valid) aj.progres = 100 * t.value / t.dataset.max;
 });
 document.addEventListener('change', async e => {
   const t = e.target;
   if (t.id === 'note') tenter(async () => { await suivre(dernierEtat.id, { note: +t.value || null }); });
-  if (t.id === 'aj-saison') { aj.vu = +t.value ? [+t.value, 1] : null; aj.vuTouche = true; feuilleClasser(); }
-  if (t.id.startsWith('aj-ep-')) { aj.vu = [aj.vu[0], +t.value]; aj.vuTouche = true; feuilleClasser(); }
+  if (t.id === 'aj-ep' || t.id === 'aj-glisse') dernierVu(aj.vu[0], Math.round(+t.value) || 1);
   if (t.id === 'progres' && t.validity.valid) tenter(async () => { const p = 100 * t.value / t.dataset.max; await suivre(dernierEtat.id, { progres: p }); if (p === 100) { await classer(dernierEtat); aj.statut = 'fini'; feuilleClasser(); } });
   if (t.id === 'aj-date' && t.value && t.checkValidity()) { aj.jour = t.value; feuilleClasser(); }
   if (t.id === 'autre-jour' && t.value && t.checkValidity()) tenter(() => noterJour(t.value));

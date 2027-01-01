@@ -712,7 +712,7 @@ def genres(liste):
 
 def apercu(o):
     i = json.loads(o["infos"])
-    return {"fond": i.get("fond", ""), "duree": i.get("duree", 0), "pages": i.get("pages", 0), "genres": genres(i.get("genres", [])),
+    return {"fond": i.get("fond", ""), "duree": i.get("duree", 0), "prochain": i.get("prochain", ""), "pages": i.get("pages", 0), "genres": genres(i.get("genres", [])),
             "mots": " ".join([i.get("vo") or "", *i.get("acteurs", []), *i.get("genres", [])])}  # pour chercher dans sa collection
 
 
