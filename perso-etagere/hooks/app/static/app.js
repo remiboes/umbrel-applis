@@ -129,7 +129,7 @@ async function collection(arg = '') {
   if (ecran.rayon !== 'collection') Object.assign(ecran, { rayon: 'collection', ami: 0, favoris: false, filtre: '' });
   if (!am.amis.some(a => a.id === ecran.ami)) ecran.ami = 0;
   const duType = b.filter(o => type === 'tout' || o.type === type), tous = duType.filter(o => !st || o.statut === st), lien = (ty, x) => `/collection/${ty}${x ? '-' + x : ''}`;
-  setTimeout(() => remplirRayon(b, tous, type));
+  apres(() => remplirRayon(b, tous, type));
   if (!b.length) return titre('Collection') + vide('Ta collection est vide', 'Cherche un film, une série ou un livre, puis choisis où le ranger.', `<a class="bt fort" href="#/rechercher">${ic('plus')}Ajouter un titre</a>`);
   return `${titre('Collection')}<div class="cherche"><label>${ic('search')}<input id="filtre" type="search" enterkeyhint="search" autocomplete="off" spellcheck="false" aria-label="Chercher dans ta collection" placeholder="Titre, auteur, acteur, genre" value="${E(ecran.filtre)}"></label></div>
   <div class="pile" id="filtres" style="gap:14px"><div class="segment">${[['tout', 'Tout'], ['film', 'Films'], ['serie', 'Séries'], ['livre', 'Livres']].map(([k, l]) => `<button data-a="onglet" data-v="${lien(k, st)}" aria-pressed="${k === type}">${l}</button>`).join('')}</div>
@@ -139,7 +139,7 @@ async function collection(arg = '') {
 }
 
 function champRecherche() {
-  setTimeout(chercher);
+  apres(chercher);
   return `<div class="pile" style="gap:16px"><div class="cherche"><label>${ic('search')}<input id="q" type="search" enterkeyhint="search" autocomplete="off" autocapitalize="off" spellcheck="false" maxlength="200" aria-label="Titre, auteur, acteur ou réalisateur" placeholder="Titre, auteur, acteur" value="${E(ecran.q)}"></label><button class="rond" data-a="scanner" aria-label="Scanner le code-barres d'un livre">${ic('scan')}</button></div>
     <div class="puces">${[['tout', 'Tout'], ['film', 'Films'], ['serie', 'Séries'], ['livre', 'Livres']].map(([k, l]) => `<button class="bt petit" data-a="type" data-v="${k}" aria-pressed="${ecran.type === k}">${l}</button>`).join('')}</div></div><div id="res" data-garde aria-live="polite"></div>`;
 }
@@ -309,9 +309,11 @@ async function entrer(compte) {
 }
 
 // --- Navigation -------------------------------------------------------------
-let tour = 0;
+let tour = 0, aFaire = [], dernierOnglet = 0;
+/** À lancer dès que la page préparée est en place. */
+const apres = f => aFaire.push(f);
 async function afficher(garder) {
-  const n = ++tour, [page = '', arg] = location.hash.replace(/^#\/?/, '').split('/');
+  aFaire = []; const n = ++tour, [page = '', arg] = location.hash.replace(/^#\/?/, '').split('/');
   if (!['collection', 'fiche'].includes(page)) ecran.rayon = ''; // les filtres ne survivent qu'à un aller-retour sur une fiche
   const arriere = retourArriere; retourArriere = true;
   const connecte = !!moi.id, libre = Object.hasOwn(LIBRES, page) && arg;
@@ -321,12 +323,24 @@ async function afficher(garder) {
   try { html = await f(arg); } catch (err) { html = vide('Impossible d’afficher cette page', E(err.message), '<button class="bt fort" data-a="recharger">Réessayer</button>') + (page ? '<a class="lien" style="align-self:center" href="#/">Accueil</a>' : ''); }
   clearTimeout(attente);
   if (n !== tour || html === null) return;
+  const suite = aFaire, placer = () => {
+  if (n !== tour) return;
   vue.className = !connecte || libre ? 'seul' : ''; if (garder) poser(vue, html); else vue.innerHTML = html;
   const actif = { '': 0, collection: 1, fiche: 1, rechercher: 2, listes: 3, liste: 3, ajouter: 3, ami: 4, profil: 4, reglages: 4 }[page];
   const nav = $('#nav'); nav.hidden = !connecte || !!libre;
   poser(nav, [['home', 'Accueil', ''], ['biblio', 'Collection', 'collection'], ['plus', 'Ajouter', 'rechercher'], ['list', 'Listes', 'listes'], ['user', 'Profil', 'profil']].map(([i, l, h], k) => `<a href="#/${h}" aria-label="${l}" title="${l}" ${k === actif ? 'aria-current="page"' : ''} ${k === 2 ? 'class="central"' : ''}><i>${ic(i)}</i></a>`).join(''));
+  suite.forEach(f => f());
   if (!garder) { scrollTo(0, arriere ? positions[location.hash] || 0 : 0); if (!arriere) vue.focus({ preventScroll: true }); }
   const h = $('h1', vue); document.title = (h && page ? h.textContent + ' · ' : '') + 'Étagère';
+  dernierOnglet = actif ?? dernierOnglet;
+  };
+  // Un seul mouvement entre deux pages : vers la droite si on avance, vers la gauche si on revient.
+  const but = { '': 0, collection: 1, rechercher: 2, listes: 3, profil: 4 }[page];
+  if (garder || !document.startViewTransition || !vue.childNodes.length || !connecte) return placer();
+  document.documentElement.dataset.sens = (but !== undefined && but !== dernierOnglet ? but > dernierOnglet : !arriere) ? 'avant' : 'retour';
+  const t = document.startViewTransition(placer);
+  t.ready.catch(() => {}); t.finished.catch(() => {});
+  await t.updateCallbackDone;
 }
 const rafraichir = () => afficher(true);
 addEventListener('scroll', () => { positions[location.hash] = scrollY; }, { passive: true });
