@@ -1,0 +1,23 @@
+services:
+  app_proxy:
+    environment:
+      APP_HOST: perso-etagere_server_1
+      APP_PORT: 8080
+      # L'appli a ses propres comptes : pas de deuxième connexion Umbrel.
+      PROXY_AUTH_ADD: "false"
+
+  server:
+    image: python:3.13-alpine@sha256:2dafa4c95926379dcc636436837cce19e084c7c42cf65f141e011529febca06e
+    command: ["python", "/app/server.py"]
+    user: "1000:1000"
+    init: true
+    restart: on-failure
+    environment:
+      DATA_DIR: /data
+      PORT: "8080"
+      APP_PASSWORD: ${APP_PASSWORD}
+      PYTHONDONTWRITEBYTECODE: "1"
+    volumes:
+      # Le code est dans hooks/ car umbrelOS recopie ce dossier à chaque mise à jour.
+      - ${APP_DATA_DIR}/hooks/app:/app:ro
+      - ${APP_DATA_DIR}/data/db:/data
