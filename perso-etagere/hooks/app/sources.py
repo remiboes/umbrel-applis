@@ -130,6 +130,44 @@ def serie(cle, ident):
     return o
 
 
+# --- Acteurs et réalisateurs -----------------------------------------------
+def personnes(cle, q):
+    mots, trouves = simple(q).split(), []
+    for p in tmdb(cle, "/search/person", query=q, include_adult="false").get("results", []):
+        nom = simple(p.get("name") or "").split()
+        votes = max([f.get("vote_count") or 0 for f in p.get("known_for") or []], default=0)
+        # Un seul mot : seulement les gens connus, sinon « Dune » ramènerait des inconnus.
+        if not mots or not all(any(n.startswith(m) for n in nom) for m in mots) or not p.get("known_for") or len(mots) == 1 and (votes < 500 or mots[0] not in nom):
+            continue
+        trouves.append({"id": p["id"], "nom": p["name"], "exact": nom == mots, "image": "tmdb" + p["profile_path"] if p.get("profile_path") else "",
+                        "metier": {"Directing": "Réalisation", "Acting": "Interprétation", "Writing": "Scénario"}.get(p.get("known_for_department"), "")})
+    return trouves[:4]
+
+
+def filmographie(cle, ident):
+    """Films et séries réalisés, créés ou joués : le métier principal d'abord, puis les plus connus."""
+    p = tmdb(cle, f"/person/{ident}", append_to_response="combined_credits")
+    credits, trouves = p.get("combined_credits") or {}, {}
+    def garder(c, role, principal):
+        type_ = {"movie": "film", "tv": "serie"}.get(c.get("media_type"))
+        if not type_ or type_ == "serie" and {10763, 10767} & set(c.get("genre_ids") or []):  # journaux et talk-shows
+            return
+        r = trouves.setdefault((type_, c["id"]), {**(_film(c) if type_ == "film" else _serie(c)), "roles": [], "n": (False, 0)})
+        r["n"] = max(r["n"], (principal, c.get("vote_count") or 0))
+        if role and role not in r["roles"]:
+            r["roles"].append(role)
+    metier = p.get("known_for_department")
+    for c in credits.get("crew") or []:
+        if c.get("job") in ("Director", "Creator"):
+            garder(c, "Réalisation" if c["job"] == "Director" else "Création", metier != "Acting")
+    for c in credits.get("cast") or []:
+        role = (c.get("character") or "")[:80]
+        if not re.match(r"(self|himself|herself|lui-même|elle-même)\b", role, re.I):
+            garder(c, role, metier == "Acting")
+    liste = sorted(trouves.values(), key=lambda r: r["n"], reverse=True)[:60]
+    return [{**{k: v for k, v in r.items() if k not in ("n", "roles")}, "role": ", ".join(r["roles"][:2])} for r in liste]
+
+
 # --- Livres --------------------------------------------------------------
 def _google(v):
     i = v.get("volumeInfo") or {}

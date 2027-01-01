@@ -365,6 +365,28 @@ def recherche(req, con):
     return marquer(con, req.moi, sources.classer(groupes, q))
 
 
+@route("GET", "/api/personnes")
+def personnes(req, con):
+    recherches.compter(req.moi)
+    q, cle = texte(req.query, "q", 200), cles(con)["tmdb"]
+    con.commit()
+    try:
+        return sources.personnes(cle, q) if q and cle else []
+    except sources.Indisponible as err:
+        raise panne(err)
+
+
+@route("GET", r"/api/personnes/(\d{1,10})")
+def filmographie(req, con, ident):
+    recherches.compter(req.moi)
+    cle = cles(con)["tmdb"]
+    con.commit()
+    try:
+        return marquer(con, req.moi, sources.filmographie(cle, int(ident)))
+    except sources.Indisponible as err:
+        raise panne(err)
+
+
 def brut(o):
     return {k: o[k] for k in ("id", "type", "titre", "annee", "createur", "image", "source")}
 
