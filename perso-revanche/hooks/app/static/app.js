@@ -175,8 +175,8 @@ let retire = '';
 
 // --- Écrans -----------------------------------------------------------------
 const JEUX = {};
-const NOMS = { zou: 'Zou', bataille: 'Bataille navale', domino: 'Dominos', mancala: 'Mancala', flechettes: 'Fléchettes', bowling: 'Bowling', billard: 'Billard', aligne: 'Aligne 4', mots: 'Duel de mots' };
-const LES = { zou: 'Zou', bataille: 'la bataille navale', domino: 'les dominos', mancala: 'le mancala', flechettes: 'les fléchettes', bowling: 'le bowling', billard: 'le billard', aligne: 'Aligne 4', mots: 'le duel de mots' };
+const NOMS = { zou: 'Zou', bataille: 'Bataille navale', domino: 'Dominos', mancala: 'Mancala', flechettes: 'Fléchettes', bowling: 'Bowling', billard: 'Billard', aligne: 'Aligne 4', mots: 'Duel de mots', murs: 'Murs' };
+const LES = { zou: 'Zou', bataille: 'la bataille navale', domino: 'les dominos', mancala: 'le mancala', flechettes: 'les fléchettes', bowling: 'le bowling', billard: 'le billard', aligne: 'Aligne 4', mots: 'le duel de mots', murs: 'Murs' };
 const route = () => decodeURIComponent(location.hash.slice(1));
 const nomMode = (jeu, o) => o.mode === 'zinzin' ? 'Zou zinzin' : o.mode === 'obstacles' ? 'Bowling à obstacles' : NOMS[jeu];
 let peint = '', monte = '';
@@ -299,6 +299,7 @@ const BUTS = {
   mancala: 'Tes trous sont à droite, ton grenier en haut. Sème tes billes une par une, en montant. La dernière tombe dedans ? Tu rejoues. Le grenier le plus rempli gagne.',
   aligne: 'Chacun son tour, glisse le doigt sur la grille pour choisir une colonne, puis lâche ton jeton. Le premier qui en aligne quatre gagne, en ligne, en colonne ou en diagonale.',
   mots: 'Un mot est caché, le même pour vous deux, et vous le cherchez en même temps. Tu as six essais. Vert : la lettre est à sa place. Jaune : elle est ailleurs dans le mot. Les accents ne comptent pas : É s’écrit E. Le plus rapide marque le point.',
+  murs: 'Amène ton pion de l’autre côté du plateau avant l’autre. À ton tour, avance d’une case ou pose un mur pour rallonger son chemin. Il doit toujours rester un passage.',
   domino: 'Le premier qui a posé tous ses dominos marque les points restés dans la main de l’autre. Si tout est bloqué, c’est celui qui en a le moins en main. On redonne jusqu’au but.',
 };
 const EFFETS = {

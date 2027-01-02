@@ -8,7 +8,7 @@ icon: https://raw.githubusercontent.com/remiboes/umbrel-applis/main/perso-revanc
 version: "0.9.0"
 tagline: Vos mini-jeux à deux, en direct
 description: >-
-  Des mini-jeux pour deux joueurs, chacun sur son téléphone : Zou (un jeu de cartes, avec un mode zinzin), la bataille navale, le mancala, les dominos, les fléchettes, le bowling, le billard, Aligne 4 et un duel de mots. Les parties se jouent en direct, reprennent après une coupure, et l'appli garde le score de vos duels.
+  Des mini-jeux pour deux joueurs, chacun sur son téléphone : Zou (un jeu de cartes, avec un mode zinzin), la bataille navale, le mancala, les dominos, les fléchettes, le bowling, le billard, Aligne 4, Murs et un duel de mots. Les parties se jouent en direct, reprennent après une coupure, et l'appli garde le score de vos duels.
 
 
   Le mot de passe affiché par Umbrel est le code d'installation : il sert à la première ouverture, puis si quelqu'un perd l'accès à son compte.
