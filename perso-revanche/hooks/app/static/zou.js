@@ -17,6 +17,7 @@ JEUX.zou = (() => {
   const BRUITS = { pose: ['zou-pose-1-14b5f0c4.m4a', 'zou-pose-2-d626786b.m4a', 'zou-pose-3-32268f3b.m4a', 'zou-pose-4-92de6b41.m4a'], glisse: ['zou-glisse-1-3db42e60.m4a', 'zou-glisse-2-f80532aa.m4a', 'zou-glisse-3-720a2fb4.m4a'], melange: ['zou-melange-ac9d20ce.m4a'] };
   let el, zone, table, manche, vu, p, choix = null, don = null, T3 = null, sc = null, g = null, passage = 0;
   let lieux = [], defil = 0, large = 0, doigt = null, survol = 0; // ma main à l'écran, son défilement, le geste en cours, la carte soulevée
+  let reel = null, tEtape = 0, tAuto = 0; // le dernier état reçu, et les pioches automatiques à montrer l'une après l'autre
   const borne = (v, a, b) => Math.max(a, Math.min(b, v)), doux = k => k * k * (3 - 2 * k), sort = k => 1 - (1 - k) ** 3, alea = n => { const s = Math.sin(n * 127.1 + 3.7) * 43758.5453; return s - Math.floor(s); };
   const trier = m => [...m].sort((a, b) => ordre[a.k] - ordre[b.k] || (a.v < b.v ? -1 : a.v > b.v ? 1 : a.i - b.i));
   let charge = null;
@@ -55,9 +56,9 @@ JEUX.zou = (() => {
   }
   const redim = () => { if (p) { g = null; if (sc) mesurer(); ranger(p, true); } };
   function demonter() {
-    passage++; removeEventListener('resize', redim); el.onclick = null; p = null; doigt = null;
+    passage++; removeEventListener('resize', redim); el.onclick = null; p = reel = null; clearTimeout(tEtape); clearTimeout(tAuto); tEtape = 0; doigt = null;
     if (!sc) return;
-    cancelAnimationFrame(sc.rid); clearTimeout(sc.appel);
+    cancelAnimationFrame(sc.rid);
     sc.scene.traverse(o => { o.geometry?.dispose(); o.dispose?.(); for (const m of [o.material].flat()) if (m) { for (const t of ['map', 'bumpMap']) m[t]?.dispose(); m.dispose(); } o.customDepthMaterial?.dispose(); });
     sc.scene.environment?.dispose(); sc.scene.background?.dispose?.(); sc.soleil.shadow.map?.dispose(); sc.rendu.dispose(); sc.rendu.forceContextLoss(); sc.rendu.domElement.remove(); sc = null;
   }
@@ -149,7 +150,7 @@ JEUX.zou = (() => {
     const jeu = new T.InstancedMesh(geo, mat, MAX); jeu.instanceColor = new T.InstancedBufferAttribute(new Float32Array(MAX * 3).fill(1), 3); jeu.castShadow = jeu.receiveShadow = true; jeu.customDepthMaterial = ombre; jeu.frustumCulled = false; jeu.count = 0; for (const a of [jeu.instanceMatrix, jeu.instanceColor, cases]) a.setUsage(T.DynamicDrawUsage); scene.add(jeu);
     // l'œil sur mes cartes que l'autre connaît
     const yeux = new T.InstancedMesh(new T.CircleGeometry(.155, 28), new T.MeshLambertMaterial({ map: texture(toile(128, 128, c => { c.fillStyle = ZINZIN.V.bg; c.fillRect(0, 0, 128, 128); c.fillStyle = ZINZIN.V.ink; c.translate(20, 20); c.scale(88 / 24, 88 / 24); c.fill(new Path2D(ZINZIN.V.d), 'evenodd'); })) }), 64); yeux.count = 0; yeux.frustumCulled = false; yeux.receiveShadow = true; scene.add(yeux);
-    sc = { rendu, scene, oeil, soleil, jeu, cases, yeux, halo, rid: 0, dernier: 0, anims: new Set(), cartes: new Map(), tas: [], talon: 0, saut: 0, lent: 0, dpr: Math.min(devicePixelRatio || 1, 2.5), col: '' };
+    sc = { rendu, scene, oeil, soleil, jeu, cases, yeux, halo, rid: 0, dernier: 0, anims: new Set(), cartes: new Map(), tas: [], talon: 0, lent: 0, dpr: Math.min(devicePixelRatio || 1, 2.5), col: '' };
     sc.du = jeton3D(); sc.fete = jeton3D();
     const X = new T.Vector3(1, 0, 0); sc.Q = { face: new T.Quaternion().setFromAxisAngle(X, -Math.PI / 2), dos: new T.Quaternion().setFromAxisAngle(X, Math.PI / 2), oeil: oeil.quaternion.clone() };
     mesurer(); rendu.compile(scene, oeil); // tout est prêt avant le premier effet
@@ -264,7 +265,7 @@ JEUX.zou = (() => {
       if (b.vu && y < 64) { const o = new T3.Vector3(-.28 * b.s, .79 * b.s, .03).applyQuaternion(b.q).add(b.p); M.compose(o, b.q, V.set(b.s, b.s, 1)); sc.yeux.setMatrixAt(y++, M); }
     }
     sc.talonV ??= []; for (let i = sc.talonV.length; i < sc.talon; i++) sc.talonV.push(surTalon(i));
-    for (let i = 0; i < sc.talon; i++) { const a = sc.talonV[i], haut = i === sc.talon - 1 && sc.saut; if (haut) { V.copy(a.p); const o = V.clone(); o.y += sc.saut; met(o, Qz.copy(a.q).premultiply(tourne(sc.saut * .5, 0, 0)), 1, EP, 1, 0, 1); } else met(a.p, a.q, 1, EP, 1, 0, 1); }
+    for (let i = 0; i < sc.talon; i++) { const a = sc.talonV[i]; met(a.p, a.q, 1, EP, 1, 0, 1); }
     jeu.count = n; jeu.instanceMatrix.needsUpdate = jeu.instanceColor.needsUpdate = cases.needsUpdate = true; sc.yeux.count = y; sc.yeux.instanceMatrix.needsUpdate = true;
   }
 
@@ -351,11 +352,6 @@ JEUX.zou = (() => {
     }, 400);
   }
   function secouer(f) { if (!sc || calme.matches) return; const o = sc.oeil, P = o.position.clone(); anime(260, k => { const a = f * (1 - k); o.position.set(P.x + Math.sin(k * 40) * a, P.y + Math.cos(k * 33) * a * .6, P.z); if (k === 1) o.position.set(0, Math.sin(ANGLE) * LOIN, Math.cos(ANGLE) * LOIN); }, 520); }
-  function appeler(oui) { // la pioche se fait remarquer
-    if (!sc || sc.appelle === oui) return; sc.appelle = oui; clearTimeout(sc.appel); const s = sc;
-    const saute = () => { if (s !== sc || !s.appelle) return; anime(520, k => { s.saut = .2 * Math.sin(Math.PI * k) ** 2; if (k === 1) s.saut = 0; }); s.appel = setTimeout(saute, 1500); };
-    if (oui && !calme.matches) s.appel = setTimeout(saute, 700);
-  }
 
   // --- Des boutons invisibles doublent ma main : clavier et lecteurs d'écran ---
   function boutons(q) {
@@ -416,17 +412,50 @@ JEUX.zou = (() => {
     if (q.fini) return '';
     if (q.danger) return 'Vite, dis Zou !';
     if (don) return 'Touche la carte à offrir';
-    if (!q.tour) return !S.present ? 'Hors ligne, la partie attend' : attente ? '' : q.due ? `+${q.due} à encaisser ou à renvoyer` : d?.t === 'pioche' && d.j ? 'Tu as pioché' : 'Joue en ce moment';
-    if (q.due) return ok ? `Réponds, ou pioche ${q.due} cartes` : `Pioche ${q.due} cartes`;
+    if (!q.tour) return q.seul ? (q.due ? `Encaisse ${q.due} cartes` : 'Rien à poser, et pioche') : !S.present ? 'Hors ligne, la partie attend' : attente ? '' : q.due ? `+${q.due} à encaisser ou à renvoyer` : d?.t === 'pioche' && d.j ? (d.nb > 1 ? `Tu as pioché ${d.nb} cartes` : 'Tu as pioché') : 'Joue en ce moment';
+    if (q.contre && !ok) return 'Dis Contre ! avant de piocher';
+    if (q.seul) return q.due ? `Rien à répondre : ${q.due} cartes pour toi` : 'Rien ne va, tu pioches';
+    if (q.due) return ok ? `Réponds, ou pioche ${q.due} cartes` : `Rien à répondre : ${q.due} cartes pour toi`;
     if (q.tiree) return 'Pose ta carte, ou garde-la';
     if (q.main.length === 2 && !q.dit && ok && q.options.oubli) return 'Dis Zou avant de jouer';
     if (d && !d.j && d.t === 'pioche') return d.nb > 1 ? `${nom} a pioché ${d.nb} cartes` : `${nom} a pioché`;
-    return ok ? 'Joue une carte levée' : 'Rien ne va, pioche';
+    return ok ? 'Joue une carte levée' : 'Rien ne va, tu pioches';
   }
 
+  // --- La pioche automatique : le serveur a déjà tout joué, on le montre dans l'ordre ---
+  /** La table telle qu'elle était juste avant la pioche e. */
+  function avant(q, e) {
+    const pris = new Set(q.evts.filter(x => x.n >= e.n).flatMap(x => x.ids ?? []));
+    return { ...q, main: q.main.filter(c => !pris.has(c.i)).map(c => ({ ...c, ok: false })), autre: q.autre.filter(c => !pris.has(c.i)), talon: e.avant[0], tas: e.avant[1], due: e.force ? e.nb : 0, tour: e.j, tiree: null, dit: true, contre: false, danger: false, seul: true, evts: q.evts.filter(x => x.n < e.n) };
+  }
+  /** Le temps de voir ce qui vient de se passer, avant la pioche suivante. */
+  function lecture(l) {
+    const e = l.at(-1); if (!e) return 450;
+    if (e.t === 'pioche') return 900 + (e.nb - 1) * 110 - Math.min(l.rang, 5) * 70;
+    return e.t === 'pose' ? { T: 2500, E: 1750, '+4': 1700, '+2': 1500, B: 1500 }[e.c.v] ?? 1050 : e.t === 'contre' ? 1250 : 500;
+  }
+  function etape(n, rang = 0) {
+    const neufs = reel.evts.filter(e => e.n > vu), e = neufs.find(e => e.auto && e.n > n); tEtape = 0;
+    if (!e) return affiche(reel);
+    affiche(avant(reel, e)); tEtape = setTimeout(etape, lecture(Object.assign(neufs.filter(x => x.n < e.n), { rang })), e.n, rang + 1);
+  }
   function maj(q) {
     if (!q || !el) return;
-    const change = p?.id !== q.id || (p && !p.tour && q.tour);
+    reel = q; armer(q);
+    const neufs = q.evts.filter(e => e.n > vu), k = neufs.findIndex(e => e.auto);
+    // trop de retard, ou l'autre a déjà rejoué : on va droit au résultat
+    if (p?.id === q.id && k >= 0 && neufs[0].n === vu + 1 && neufs.slice(k).every(e => e.auto) && !document.hidden) { if (!tEtape) etape(0); return; }
+    clearTimeout(tEtape); tEtape = 0; affiche(q);
+  }
+  /** Le serveur a laissé un délai pour « Zou ! » ou « Contre ! » : à la fin, on le prévient. Le téléphone de l'autre ne s'en mêle que plus tard. */
+  function armer(q) {
+    clearTimeout(tAuto); if (q.auto == null || q.fini) return;
+    q.quand ??= Date.now() + Math.max(1200, q.auto * 1000 + 80) + (q.tour ? 0 : 900);
+    const va = () => { if (reel?.id !== q.id) return; if (attente) tAuto = setTimeout(va, 300); else jouer('zou', { t: 'auto' }); };
+    tAuto = setTimeout(va, q.quand - Date.now());
+  }
+  function affiche(q) {
+    const change = p?.id !== q.id || (p && (!p.tour || p.seul) && q.tour && !q.seul);
     if (p?.id !== q.id) { don = choix = null; el.querySelector('.couleurs').hidden = true; if (p) vu = 0; }
     if (!q.tour) { don = null; }
     p = q;
@@ -446,8 +475,7 @@ JEUX.zou = (() => {
     const pret = !q.fini && !q.dit && (k === 1 || k === 2 && q.tour);
     z.hidden = !pret && (q.contre || !!q.tiree);
     z.classList.toggle('pret', pret);
-    poserTexte(el.querySelector('.etiq.p'), q.due && q.tour ? `Piocher ${q.due}` : 'Piocher');
-    appeler(q.tour && !q.tiree && !q.fini && !attente && !q.main.some(c => c.ok));
+    poserTexte(el.querySelector('.etiq.p'), q.due && q.tour && !q.seul && q.main.some(c => c.ok) ? `Piocher ${q.due}` : 'Pioche');
     const c = COULEURS[q.col], e = el.querySelector('.etiq.coul');
     if (e.dataset.c !== q.col) { e.dataset.c = q.col; e.innerHTML = `<svg aria-hidden="true" viewBox="0 0 24 24"><path d="${SYMBOLES[q.col]}" fill="${c.c}"/></svg>${c.n}`; }
     if (change && q.tour && !q.fini && !attente && !document.hidden) { vibrer(25); Sons.jouer('tour'); }
@@ -457,7 +485,7 @@ JEUX.zou = (() => {
   function evenement(e, q) {
     const nom = S.autre;
     if (e.t === 'zou') { Sons.jouer('zou'); return bulle(e.j, 'Zou !'); }
-    if (e.t === 'pioche' && !e.j) sonPioche(e.nb);
+    if (e.t === 'pioche' && (!e.j || e.auto)) sonPioche(e.nb);
     if (e.t === 'contre') { Sons.jouer('contre'); vibrer(e.j ? 20 : [60, 40, 60]); return banniere(e.j ? 'Contré ! +2 cartes' : 'Contré… +2 pour toi'); }
     if (e.t !== 'pose') return;
     const v = e.c.v;
@@ -499,6 +527,7 @@ JEUX.zou = (() => {
     if (attente) return;
     if (b.classList.contains('passer')) return jouer('zou', { t: 'passe' }, q => { q.tour = false; q.tiree = null; q.main.forEach(c => { c.ok = false; }); });
     if (b.classList.contains('pioche')) {
+      if (p.seul) return; // elle est déjà en route
       if (!p.tour || p.tiree || p.fini || don) return refuser();
       if (!p.due && p.main.some(c => c.ok)) { dire('Tu peux poser une carte levée.'); return refuser(); }
       vibrer(8); sonPioche(p.due || 1);
