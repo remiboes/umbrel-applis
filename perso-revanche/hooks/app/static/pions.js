@@ -189,7 +189,8 @@ float boite(vec2 q,vec2 c,vec2 d,float r){vec2 a=abs(q-c)-d+r;return length(max(
       if (!seul) { const X = w / 2, Y = h - bas * U - .1 * U; x.font = `900 ${.47 * U * Math.min(1, H / 1.02)}px SG, system-ui, sans-serif`; x.textAlign = 'center'; x.lineJoin = 'round'; x.strokeStyle = k ? '#eef4fb' : '#fff3dc'; x.lineWidth = .085 * U; x.strokeText(r, X, Y); x.fillStyle = k ? '#153f86' : '#a52c08'; x.fillText(r, X, Y); }
       x.restore();
     }
-    s.toileFaces = c; const map = new T.CanvasTexture(c); map.colorSpace = T.SRGBColorSpace; map.anisotropy = 8; s.cuits.push(map); return { map, L, H: HF, bas };
+    const im = x.getImageData(0, 0, c.width, c.height), px = new Uint32Array(im.data.buffer), moitie = c.width * h * 2; for (let i = 0; i < px.length; i++) if (!(px[i] >>> 24)) px[i] = i < moitie ? 0x2f60f4 : 0xe07f2f; // autour, la couleur du cadre : sinon le bord s'assombrit
+    const map = new T.Texture(im); map.needsUpdate = true; map.colorSpace = T.SRGBColorSpace; map.anisotropy = 8; s.cuits.push(map); return { map, L, H: HF, bas };
   }
   /** Une bouffée de fumée douce, et la lueur d'une explosion. */
   function doux1(s) { const c = document.createElement('canvas'), x = c.getContext('2d'), al = graine(4); c.width = c.height = 128; for (const [X, Y, r] of [[64, 66, 46], ...Array.from({ length: 9 }, (_, i) => [64 + Math.cos(i * .7) * 27, 64 + Math.sin(i * .7) * 25, 20 + al() * 12])]) { const g = x.createRadialGradient(X - r * .3, Y - r * .4, 0, X, Y, r); g.addColorStop(0, '#ffffffd0'); g.addColorStop(.6, '#e6e0d890'); g.addColorStop(1, '#cfc6b800'); x.fillStyle = g; x.fillRect(0, 0, 128, 128); } const m = new T.CanvasTexture(c); m.colorSpace = T.SRGBColorSpace; s.cuits.push(m); return m; }
@@ -294,7 +295,7 @@ float boite(vec2 q,vec2 c,vec2 d,float r){vec2 a=abs(q-c)-d+r;return length(max(
   const attendre = ms => calme.matches ? pause(ms) : anime(ms, () => {});
 
   const REPOS = { y: 0, lean: INCL, yaw: 0, flip: 0, roll: 0, s: 1, pied: 1 };
-  const neuf = (i, k, r, c, f = k ? null : r) => ({ i, k, r, c, f, vu: 0, x: cx(c), z: cz(c) + PZ * .34, ...REPOS });
+  const neuf = (i, k, r, c, f = r) => ({ i, k, r, c, f, vu: 0, x: cx(c), z: cz(c) + PZ * .34, ...REPOS });
   const auRepos = d => Object.assign(d, { x: cx(d.c), z: cz(d.c) + PZ * .34, ...REPOS });
   function placer() {
     const { m, v, u, q, q2, q3, c } = sc, n = Math.min(jetons.length, sc.n); let e = 0;
@@ -479,8 +480,8 @@ float boite(vec2 q,vec2 c,vec2 d,float r){vec2 a=abs(q-c)-d+r;return length(max(
     const cles = Object.keys(terrain().armee).map(Number).filter(r => r).sort((a, b) => a === 20 ? 1 : b === 20 ? -1 : b - a);
     for (const k of [0, 1]) {
       const e = el.querySelector(`.pi-rangs.${k ? 'lui' : 'moi'}`), montre = !!p && !p.place && !!atelier; e.classList.toggle('la', montre); if (!montre) continue;
-      if (e.dataset.t !== `${t}`) { e.dataset.t = t; e.innerHTML = cles.map(r => `<span data-r="${r}"><img alt="${esc(nom(r)[1])}" src="${atelier.mini[perso(r)]}"><b>${r < 20 ? r : ''}</b><i></i></span>`).join(''); }
-      for (const s of e.children) { const r = +s.dataset.r, n = terrain().armee[r] - pris[k].filter(x => x === r).length; if (vif && s.dataset.n !== `${n}`) { s.classList.remove('bat'); void s.offsetWidth; s.classList.add('bat'); } s.dataset.n = n; poserTexte(s.children[2], n > 1 ? `×${n}` : ''); s.classList.toggle('vide', !n); }
+      if (e.dataset.t !== `${t}`) { e.dataset.t = t; e.classList.toggle('dix', cles.length > 9); e.innerHTML = cles.map(r => `<span data-r="${r}"><img alt="${esc(nom(r)[1])}" src="${atelier.mini[perso(r)]}"><b>${r < 20 ? r : ''}</b><i></i></span>`).join(''); }
+      for (const s of e.children) { const r = +s.dataset.r, n = terrain().armee[r] - pris[k].filter(x => x === r).length; if (vif && s.dataset.n !== `${n}`) { s.classList.remove('bat'); void s.offsetWidth; s.classList.add('bat'); } s.dataset.n = n; poserTexte(s.children[2], n > 1 ? `×${n}` : ''); s.classList.toggle('epuise', !n); }
     }
   }
   function finir(q, son) {
@@ -511,7 +512,7 @@ float boite(vec2 q,vec2 c,vec2 d,float r){vec2 a=abs(q-c)-d+r;return length(max(
   // --- Le doigt : toucher une pièce puis une case, ou glisser la pièce jusqu'à la case ---
   function appui(e) {
     if (!sc || doigt || e.button || !p || p !== pret || e.target.closest('button,a,.reactions,.fin,.entete,.pi-panneau')) return;
-    const [x, z] = monde(e.clientX, e.clientY), c = caseEn(x, z), d = c >= 0 ? en(c) : null; doigt = { id: e.pointerId, x0: e.clientX, y0: e.clientY, c, d, avant: choix }; try { el.setPointerCapture(e.pointerId); } catch {}
+    const [x, z] = monde(e.clientX, e.clientY), c = caseEn(x, z), d = c >= 0 ? en(c) : null; doigt = { id: e.pointerId, x0: e.clientX, y0: e.clientY, x, z, c, d, avant: choix }; try { el.setPointerCapture(e.pointerId); } catch {}
     if (jouable() && choix && permis.includes(c)) { doigt.but = c; viser(c); vibrer(VIBRE); return; }
     if (d && !d.k && (jouable() && coups(d).length || placable())) { if (placable() && choix && choix !== d) { doigt.but = c; cible(c); vibrer(VIBRE); return; } doigt.prise = true; if (choix !== d) { choisir(d); sonne(HERBE, .35, d.x, 1.3); vibrer(8); } if (!placable()) informer(fiche(d), 0); else cible(-1); }
     else if (placable() && choix && c >= 0 && c < terrain().rangs * t) { doigt.but = c; cible(c); vibrer(VIBRE); }
@@ -521,16 +522,16 @@ float boite(vec2 q,vec2 c,vec2 d,float r){vec2 a=abs(q-c)-d+r;return length(max(
     const d = doigt; if (e.pointerId !== d?.id || !sc || !p) return; const l = Math.hypot(e.clientX - d.x0, e.clientY - d.y0);
     if (d.prise && !d.glisse && l > 9) { if (!jouable() && !placable()) return lache(e); d.glisse = true; porter(); }
     if (!d.glisse) { if (d.but !== undefined && l > sc.px * .7) { if (placable()) cible(-1); else viser(-1); d.but = undefined; } return; }
-    const [x, z] = monde(e.clientX, e.clientY - 26); d.bx = borne(x, -t / 2, t / 2); d.bz = borne(z + PZ * .34, -t * PZ / 2, t * PZ / 2 + .5); // la pièce est montrée juste au-dessus du doigt
+    const [x1, z1] = monde(e.clientX, e.clientY), x = cx(d.d.c) + x1 - d.x, z = cz(d.d.c) + z1 - d.z; d.bx = borne(x, -t / 2, t / 2); d.bz = borne(z + PZ * .34, -t * PZ / 2, t * PZ / 2 + .5); // la pièce fait le même chemin que le doigt
     let c = -1; if (placable()) { c = caseEn(x, z); if (c >= terrain().rangs * t || c === d.d.c) c = -1; if (c !== d.vise) { d.vise = c; cible(c); vibrer(VIBRE); } return; }
     let m = .8; for (const q of permis) { const k = Math.max(Math.abs(x - cx(q)), Math.abs(z - cz(q)) / PZ); if (k < m) { m = k; c = q; } } if (caseEn(x, z) === d.d.c) c = -1; if (c !== d.vise) { d.vise = c; viser(c); vibrer(VIBRE); }
   }
   function porter() { // la pièce, soulevée, suit le doigt
-    if (!sc || sc.porte) return; const a = sc.porte = { f: (_, dt) => { const o = doigt, d = o?.d; if (!o?.glisse) { sc.anims.delete(a); sc.porte = null; return; } const v = 1 - Math.exp(-dt / 26), x = d.x; d.x += ((o.bx ?? d.x) - d.x) * v; d.z += ((o.bz ?? d.z) - d.z) * v; d.y += (.62 - d.y) * v; d.s += (1.16 - d.s) * v; d.roll += (borne((d.x - x) * -1.2, -.22, .22) - d.roll) * v; sc.ombre = true; } }; sc.anims.add(a); reveiller();
+    if (!sc || sc.porte) return; const a = sc.porte = { f: (_, dt) => { const o = doigt, d = o?.d; if (!o?.glisse) { sc.anims.delete(a); sc.porte = null; return; } const v = 1 - Math.exp(-dt / 26), x = d.x; d.x += ((o.bx ?? d.x) - d.x) * v; d.z += ((o.bz ?? d.z) - d.z) * v; d.y += (.8 - d.y) * v; d.s += (1.16 - d.s) * v; d.roll += (borne((d.x - x) * -1.2, -.22, .22) - d.roll) * v; sc.ombre = true; } }; sc.anims.add(a); reveiller();
   }
   function reposer(d, son = true) { const a = photo(d), b = { x: cx(d.c), z: cz(d.c) + PZ * .34, ...REPOS, y: choix === d ? .36 : 0 }; return anime(190, h => { if (d.mort || doigt?.glisse && doigt.d === d) return; entre(d, a, b, doux(Math.min(1, h / 190))); if (h === Infinity && son) sonne(HERBE, .5, d.x); }); }
-  function leve(e) {
-    const o = doigt; if (e.pointerId !== o?.id) return; doigt = null; if (!sc || !p) return; const l = Math.hypot(e.clientX - o.x0, e.clientY - o.y0);
+  function leve(e) { // « bouge » d'abord : un geste très vif peut arriver ici d'un seul coup
+    const o = doigt; if (e.pointerId !== o?.id) return; bouge(e); if (doigt !== o) return; doigt = null; if (!sc || !p) return; const l = Math.hypot(e.clientX - o.x0, e.clientY - o.y0);
     if (placable()) {
       if (o.glisse) { const d = o.d; choisir(null); cible(-1); if (o.vise >= 0) return echanger(d, o.vise); return void reposer(d); }
       if (o.but !== undefined && choix) { const d = choix; choisir(null); cible(-1); return echanger(d, o.but); }
