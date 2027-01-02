@@ -3,7 +3,7 @@
 // Mes dés roulent vraiment dans mon gobelet (Rapier) ; le serveur les a déjà tirés, et la face du dessus est choisie pendant qu'ils sont cachés. Ceux de l'autre n'arrivent qu'avec l'évènement « menteur ».
 JEUX.des = (() => {
   const FOND = '#4a2212', MOI = '#f5512b', LUI = '#2f7fd6', VIBRE = 5, NB = 5;
-  const RG = 1.62, RB = 1.3, HG = 2.7, EP = .13; // le gobelet : rayon de l'ouverture, du fond, hauteur, épaisseur du cuir
+  const RG = 1.62, RB = 1.43, HG = 2.7, EP = .13; // le gobelet : rayon de l'ouverture, du fond, hauteur, épaisseur du cuir
   const CHOC = ['des-choc-1-7dcc1867.mp3', 'des-choc-2-59bc45a4.mp3', 'des-choc-3-837a607d.mp3', 'des-choc-4-b229c838.mp3', 'des-choc-5-44385abf.mp3'], REMUE = ['des-remue-1-25313125.mp3', 'des-remue-2-5fc028a4.mp3'];
   const POSE = ['des-pose-1-9238430f.mp3', 'des-pose-2-310caf4b.mp3', 'des-pose-3-b5d75bf5.mp3', 'des-pose-4-cde55e23.mp3'], JETTE = ['des-jette-1-6c77da88.mp3', 'des-jette-2-1b0afe4b.mp3'];
   const CORPS = ['aligne-table-1-e311693d.mp3', 'aligne-table-2-56c9cf01.mp3', 'aligne-table-3-f787146b.mp3'], PAS = ['bille-bois-1-d0c8c2e8.mp3', 'bille-bois-2-b1a58c7b.mp3', 'bille-bois-3-47726889.mp3'], PIECE = ['bille-verre-1-bba9cf02.mp3', 'bille-verre-2-65b7b483.mp3', 'bille-verre-4-2df54a38.mp3'];
@@ -142,9 +142,9 @@ void facer(inout vec3 col){
   function cadrer() {
     if (!sc) return; const W = el.clientWidth, H = el.clientHeight; if (!W || !H) return; sc.taille();
     const haut = el.querySelector('.entete').offsetHeight, bas = el.querySelector('.de-bas').offsetTop, F = bas - haut, s = borne(F * .092, 28, W * .115), m = Math.min((W - 50) / 6.9, 1.4 * s), hb = F < 400 ? 76 : 84, besoin = 4.66 * s + hb + 38 + m * 1.52, e = Math.max(0, F - besoin);
-    const zl = haut + 2.95 * s + e * .22, zb = zl + 1.72 * s + e * .18, zd = zb + hb + 8 + e * .1, zm = bas - m * .74 - e * .14;
+    const zl = haut + 2.95 * s + e * .22, zb = zl + 1.72 * s + e * .18, zd = zb + hb + 12 + e * .1, zm = bas - m * .74 - e * .14;
     L = { W, H, s, m, zl, zb, zm, bas, xl: W * .54, gm: m * .93, gl: s, repos: { x: W - .42 * RG * m * .93, z: zm - m * .1 }, lui: { x: W - .25 * RG * s, z: zl - .35 * s }, secoue: { x: W / 2, z: Math.min(bas + 62, H - 120) } };
-    const pose = (q, y, h) => { const o = el.querySelector(q); o.style.top = `${y}px`; if (h) o.style.height = `${h}px`; }; pose('.de-milieu', zb, hb); pose('.de-dits', Math.min(zd, zm - m * .95 - 25)); pose('.de-verdict', zb - 2); pose('.de-cri', zb + 42); pose('.de-appel', zb + 8); pose('.de-mes', zm); el.style.setProperty('--de-ban', `${zb + 42}px`);
+    const pose = (q, y, h) => { const o = el.querySelector(q); o.style.top = `${y}px`; if (h) o.style.height = `${h}px`; }; pose('.de-milieu', zb, hb); pose('.de-dits', Math.min(zd, zm - m * .95 - 23)); pose('.de-verdict', zb - 2); pose('.de-cri', zb + 42); pose('.de-appel', zb + 8); pose('.de-mes', zm); el.style.setProperty('--de-ban', `${zb + 42}px`);
     const petit = 9, u = { decl: { value: 'uniform vec2 taille,feu;uniform vec4 tapis;' }, taille: { value: new T.Vector2(W, H) }, feu: { value: new T.Vector2(W * .06, zl) }, tapis: { value: new T.Vector4(petit, haut + 2, W - petit, bas - 2) } }, d = sc.rendu.getPixelRatio(); // un pixel peint par pixel vu
     sc.jeter(sc.peinte); sc.peinte = sc.cuire(Math.round(W * d), Math.round(H * d), TABLE, u);
     if (!sc.table) { sc.table = sc.pose(new T.PlaneGeometry(1, 1).rotateX(-PI / 2), sc.mat('#fff', .62, 0, { envMapIntensity: .35 }), false); } sc.table.material.map = sc.peinte; sc.table.material.needsUpdate = true; sc.table.scale.set(W, 1, H); sc.table.position.set(W / 2, 0, H / 2);
@@ -162,8 +162,8 @@ void facer(inout vec3 col){
   }
   let mesure = 0, images = 0;
   /** f reçoit le temps écoulé (Infinity à la fin) ; « presse » accélère tout quand on touche l'écran pendant la révélation. */
-  const anime = (ms, f = () => {}) => new Promise(ok => {
-    if (!sc) { f(Infinity, 16); return ok(); } if (calme.matches) ms = Math.min(ms, 60); let h = 0;
+  const anime = (ms, f) => new Promise(ok => {
+    const pause = !f; f ??= () => {}; if (!sc) { f(Infinity, 16); return ok(); } if (calme.matches && !pause) ms = Math.min(ms, 60); let h = 0;
     const a = (_, dt) => { h += dt * presse; const der = h >= ms; f(der ? Infinity : h, dt); placer(); sc.ombres = true; if (++images > 50) { if (mesure / images > 21 && sc.rendu.getPixelRatio() > 1) sc.rendu.setPixelRatio(Math.max(1, sc.rendu.getPixelRatio() - .25)); images = mesure = 0; } mesure += dt < 50 ? dt : 0; if (der) { sc.anims.delete(a); ok(); } };
     sc.anims.add(a); sc.reveiller();
   });
@@ -199,7 +199,7 @@ void facer(inout vec3 col){
   function lacherMonde() { if (remue?.monde) { remue.monde.free(); remue.monde = null; } }
   function creerMonde(r, n) { // tout est mesuré en dés ; l'origine est sous le point où l'on secoue
     if (!R || calme.matches) return; const w = r.monde = new R.World({ x: 0, y: -130, z: 0 }); w.timestep = 1 / 240; const g = gob[0], V = (x, y, z) => ({ x, y, z });
-    r.corps = w.createRigidBody(R.RigidBodyDesc.kinematicPositionBased().setTranslation(...enDes(g))); const n1 = 16, moy = (RG + RB) / 2 - EP + .04;
+    r.corps = w.createRigidBody(R.RigidBodyDesc.kinematicPositionBased().setTranslation(...enDes(g))); const n1 = 16, moy = RB - EP + .03;
     const q = new T.Quaternion(), e = new T.Euler(0, 0, 0, 'YXZ'); for (let i = 0; i < n1; i++) { const a = i / n1 * 2 * PI; q.setFromEuler(e.set(0, a, 0)); // parois droites : rien ne grimpe
       w.createCollider(R.ColliderDesc.cuboid(.42, HG / 2 + .2, .3).setTranslation(Math.sin(a) * (moy + .3), 0, Math.cos(a) * (moy + .3)).setRotation(q).setFriction(.2).setRestitution(.35), r.corps); }
     w.createCollider(R.ColliderDesc.cuboid(2, .3, 2).setTranslation(0, -HG / 2 + EP - .3, 0).setRestitution(.3), r.corps); r.couvercle = w.createCollider(R.ColliderDesc.cuboid(2, .3, 2).setTranslation(0, HG / 2 + .3, 0), r.corps);
@@ -216,7 +216,7 @@ void facer(inout vec3 col){
     if (!k) return; if (r.libre) r.dedans.forEach((b, j) => { if (Math.abs(b.linvel().y) > 9 && Math.random() < .3) b.setAngvel({ x: hasard(-16, 16), y: hasard(-9, 9), z: hasard(-16, 16) }, true); }); r.av = P; r.avq = Q; const inv = Q.clone().invert(), v = sc.v2;
     r.dedans.forEach((b, i) => { // un dé qui traverserait le cuir est remis au fond
       const t = b.translation(); v.set(t.x - P[0], t.y - P[1], t.z - P[2]).applyQuaternion(inv); const loin = Math.hypot(v.x, v.z), max = RG - .55, h = HG / 2 - .35; if (loin > max + .35 || Math.abs(v.y) > h + .5) { const f = Math.min(1, max / Math.max(loin, .01)); v.set(v.x * f, borne(v.y, -h, h), v.z * f).applyQuaternion(Q); b.setTranslation({ x: v.x + P[0], y: v.y + P[1], z: v.z + P[2] }, true); b.setLinvel({ x: 0, y: 0, z: 0 }, true); r.vit[i] = { x: 0, y: 0, z: 0 }; }
-      const q = b.translation(), o = b.rotation(), d = n[i]; v.set(q.x - P[0], q.y - P[1], q.z - P[2]).applyQuaternion(inv); { const y = borne(v.y, -HG / 2 + EP + .62, 9), l = Math.hypot(v.x, v.z), m = mel(RB, RG, y / HG + .5) - EP - .6, f = l > m ? m / l : 1; v.set(v.x * f, y, v.z * f).applyQuaternion(Q); } d.x = g.x + v.x * g.s; d.y = Math.max(g.s * .5, g.y + v.y * g.s); d.z = g.z + v.z * g.s; // ce qu'on voit ne dépasse jamais du cuir
+      const q = b.translation(), o = b.rotation(), d = n[i]; v.set(q.x - P[0], q.y - P[1], q.z - P[2]).applyQuaternion(inv); { const y = borne(v.y, -HG / 2 + EP + .62, 9), l = Math.hypot(v.x, v.z), m = mel(RB, RG, y / HG + .5) - EP - .47, f = l > m ? m / l : 1; v.set(v.x * f, y, v.z * f).applyQuaternion(Q); } d.x = g.x + v.x * g.s; d.y = Math.max(g.s * .5, g.y + v.y * g.s); d.z = g.z + v.z * g.s; // ce qu'on voit ne dépasse jamais du cuir
       d.q.set(o.x, o.y, o.z, o.w);
     });
     if (fort > 7) { const t = performance.now(); if (t - (r.bruit || 0) > 34) { r.bruit = t; sonne(CHOC, borne(fort / 42, .08, .85), g.x, hasard(.85, 1.1)); if (fort > 22 && prise) vibrer(6); } }
@@ -274,7 +274,7 @@ void facer(inout vec3 col){
   const ecrireBulle = (e, j, q, f) => { e.className = `de-bulle ${j ? 'moi' : 'autre'} la`; e.children[0].textContent = j ? 'Tu annonces' : `${S.autre} annonce`; e.children[1].innerHTML = `<i>${q}</i><u>×</u>${face(f)}`; e.children[1].setAttribute('aria-label', `${q} fois ${NOM[f]}`); };
   function ecrireDits(neuf) {
     const e = el.querySelector('.de-bulle'), d = la.dits.at(-1); if (d) { ecrireBulle(e, ...d); if (neuf && !calme.matches) { e.classList.remove('saute'); void e.offsetWidth; e.classList.add('saute'); } } else { e.className = 'de-bulle vide'; e.children[0].textContent = ''; e.children[1].textContent = ''; }
-    el.querySelector('.de-dits').innerHTML = la.dits.slice(0, -1).slice(-5).map(([j, q, f]) => `<span class="${j ? 'moi' : 'autre'}">${q}<u>×</u>${face(f)}</span>`).join('');
+    el.querySelector('.de-dits').innerHTML = la.dits.slice(0, -1).slice(el.clientHeight < 700 ? -4 : -5).map(([j, q, f]) => `<span class="${j ? 'moi' : 'autre'}">${q}<u>×</u>${face(f)}</span>`).join('');
   }
   async function annoncer(j, q, f, jeton) {
     if (jeton !== passage || !la) return; la.dits.push([j, q, f]); choix = null; ecrireDits(true); surligner(true); sonne(PAS, .55, null, j ? 1.1 : .9); if (!j) vibrer(12);
@@ -329,7 +329,7 @@ void facer(inout vec3 col){
     if (sc && (!la || la.id !== q.id || la.donne !== q.donne || la.mes.join() !== q.mes.join() || !!la.fini !== !!q.fini && !q.fini)) poserTout(q);
     la = copier(q); const moi = q.tour && !q.fini && !attente; if (!moi) choix = null; else if (!choix || choix.q < plancher(choix.f) || !plancher(choix.f)) choix = proposer();
     ecrireDits(); el.querySelector('.de-milieu').hidden = false; el.querySelector('.de-appel').hidden = true; el.querySelector('.de-choix').hidden = !moi; const m = el.querySelector('.de-menteur'), cache = !moi || !q.dits.length; if (m.hidden && !cache) m.pretA = performance.now() + 350; m.hidden = cache; el.querySelector('.de-milieu').classList.toggle('deux', !cache); if (moi) ecrireChoix();
-    const n = total(), dl = `${n} dés sur la table`, der = q.evts.at(-1); el.classList.toggle('tien', moi); if (!q.fini) el.querySelector('.de-verdict').hidden = true;
+    const n = total(), dl = `${n} dés en tout`, der = q.evts.at(-1); el.classList.toggle('tien', moi); if (!q.fini) el.querySelector('.de-verdict').hidden = true;
     etat(q.fini ? '' : moi ? 'À toi' : `${S.autre} réfléchit…`, q.fini ? '' : moi ? q.dits.length ? 'Monte, ou dis « Menteur ! »' : `Fais la première annonce` : dl);
     poserTexte(el.querySelector('.de-mes'), `Tes dés : ${q.mes.join(', ')}`); surligner(true); majFin(el, q); if (son && moi && sonnera) { Sons.jouer('tour'); vibrer(20); } sonnera = false; void der;
   }
@@ -350,7 +350,7 @@ void facer(inout vec3 col){
   // --- Les gestes ---
   function envoyer(coup) {
     const jeton = passage, { t, q, f } = coup; choix = null; if (t === 'annonce') { mienne = vu + 1; suite = suite.then(() => annoncer(true, q, f, jeton)); } else { crie = true; crier(true); }
-    jouer('des', coup, x => { x.tour = false; if (t === 'annonce') x.dits.push([true, q, f]); }); if (t === 'annonce') etat(`${S.autre} réfléchit…`, `${total()} dés sur la table`);
+    jouer('des', coup, x => { x.tour = false; if (t === 'annonce') x.dits.push([true, q, f]); }); if (t === 'annonce') etat(`${S.autre} réfléchit…`, `${total()} dés en tout`);
   }
   function clic(e) {
     const b = e.target.closest('button'); if (!b || b.disabled || !peutJouer()) return;
