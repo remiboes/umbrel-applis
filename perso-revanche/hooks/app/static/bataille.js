@@ -208,7 +208,7 @@ void main() { vec3 a = texture2D(uHoule, vH.xy).rgb, b = texture2D(uHoule, vH.zw
     zone.prepend(rendu.domElement); rendu.domElement.addEventListener('webglcontextrestored', () => { if (sc) { sc.acuire = true; reveiller(); } });
     const scene = new T.Scene(), v2 = () => new T.Vector2(), image = () => new T.WebGLRenderTarget(4, 4, { samples: 4, stencilBuffer: false, generateMipmaps: false });
     sc = { rendu, scene, dpr, u: { uHoule: { value: houle() }, uT: { value: 0 }, uL: { value: v2() }, uFixe: { value: null }, uAvant: { value: null }, uMix: { value: 1 }, uZoom: { value: new T.Vector4(.5, .5, 1, 0) } }, images: [image(), image()],
-      oeil: new T.PerspectiveCamera(CHAMP * 180 / Math.PI, 1, 2, 160), anims: [], rid: 0, dernier: 0, pas: [], mers: {}, geos: { moi: [], sien: [] }, navires: { moi: [], sien: [] }, tremble: 0 };
+      oeil: new T.PerspectiveCamera(CHAMP * 180 / Math.PI, 1, 2, 160), anims: [], rid: 0, dernier: 0, poses: [], finis: new Set(), pas: null, attend: null, nm: 0, nf: MARQUES, nb: 0, som: 0, mou: 0, cache: false, mers: {}, geos: { moi: [], sien: [] }, navires: { moi: [], sien: [] }, tremble: 0 };
     sc.bois = finition(new T.MeshLambertMaterial({ vertexColors: true, side: T.DoubleSide }), true); sc.epave = finition(new T.MeshLambertMaterial({ vertexColors: true, color: '#9a9eab', side: T.DoubleSide }), true); sc.rouge = finition(new T.MeshLambertMaterial({ vertexColors: true, color: '#ffb3a0', emissive: '#c42a08', emissiveIntensity: .45, side: T.DoubleSide }), true);
     sc.ecume = finition(new T.MeshBasicMaterial({ vertexColors: true, transparent: true, depthWrite: false, opacity: .8 }));
     const soleil = sc.soleil = new T.DirectionalLight('#fff3df', 2.5), ciel = new T.HemisphereLight('#dff3ff', '#3f7ea0', 1.5); soleil.castShadow = true; soleil.shadow.mapSize.set(1536, 1536); soleil.shadow.radius = 2; soleil.shadow.bias = -.0008; soleil.shadow.normalBias = .015; soleil.position.set(-7, 15, -7.5);
@@ -323,7 +323,7 @@ void main() { vec4 t = texture2D(uAtlas, vU); float a = clamp((t.a - vS.x) * vS.
   function poserMarques() {
     if (!sc) return; const H0 = (i, k) => { const s = Math.sin(i * 12.9898 + k * 78.233) * 43758.5453; return s - Math.floor(s); }, q = sc.tab; let n = 0, f = MARQUES;
     if (p?.pret && vise !== null && !p.fini) { const [x, z, s] = lieu('sien', vise); grain(n++, V.viseur, x, .05, z, 0, 0, 0, 0, 0, .78 * s, 0, BLANC, p.tour ? 1 : .7, 0, 0, PLAT, 0, .05); }
-    if (sc.attend !== null && sc.attend !== undefined) { const [x, z, s] = lieu('sien', sc.attend); grain(n++, V.anneau, x, .05, z, 0, 0, 0, 0, 0, .5 * s, 0, [1, .82, .25], 1, 0, 0, PLAT, 0, .25); }
+    if (sc.attend !== null) { const [x, z, s] = lieu('sien', sc.attend); grain(n++, V.anneau, x, .05, z, 0, 0, 0, 0, 0, .5 * s, 0, [1, .82, .25], 1, 0, 0, PLAT, 0, .25); }
     if (sc.pas) for (const [c, non] of sc.pas) { const [x, z, s] = lieu('moi', c); grain(n++, V.carre, x, .02, z, 0, 0, 0, 0, 0, .5 * s, 0, non ? ROUGE : CLAIRE, non ? .75 : .42, 0, 0, PLAT); }
     if (p?.pret) for (const { cote, c, ok } of sc.poses) {
       const [x, z, s] = lieu(cote, c), noye = ok && sc.finis.has(cote + c), petit = cote === 'moi'; grain(n++, !ok ? V.rate : noye ? V.noye : V.but, x, ok && petit ? .2 * s : .03, z, 0, 0, 0, 0, 0, (!ok ? petit ? .34 : .3 : petit ? .47 : .46) * s, 0, BLANC, 1, 0, 0, PLAT);
@@ -331,7 +331,7 @@ void main() { vec4 t = texture2D(uAtlas, vU); float a = clamp((t.a - vS.x) * vS.
       grain(f++, V.feu, x, .08 * s, z + .04 * s, .06 * s, .7 * s, -.1 * s, -H0(c, 4), -.62, .3 * s, .12 * s, BLANC, .95, 0, 0, 0, H0(c, 5) * 6, 1);
     }
     for (let i = n; i < sc.nm; i++) q[i * 20 + 7] = .001; for (let i = f; i < sc.nf; i++) q[i * 20 + 7] = .001;
-    const a = Math.max(n, sc.nm || 0), b = Math.max(f, sc.nf || 0); sc.nm = n; sc.nf = f; envoyer3(0, a); if (b > MARQUES) envoyer3(MARQUES, b);
+    const a = Math.max(n, sc.nm), b = Math.max(f, sc.nf); sc.nm = n; sc.nf = f; envoyer3(0, a); if (b > MARQUES) envoyer3(MARQUES, b);
   }
 
   // --- L'œil, fixe, et la place de chaque mer à l'écran ---
@@ -358,7 +358,8 @@ void main() { vec4 t = texture2D(uAtlas, vU); float a = clamp((t.a - vS.x) * vS.
     dimensions();
     const t = p.pret ? 'sien' : 'moi', G = g[t], S = G.scale.x, P = (x, z) => projeter(G.position.x + x * S, G.position.z + z * S, sc.cam), a = P(-5, -5), b = P(5, -5), d = P(-5, 5), f = P(5, 5), m = (a[0] + d[0]) / 2, n = (b[0] + f[0]) / 2;
     Object.assign(mer.style, { left: m + 'px', width: n - m + 'px', top: a[1] + haut + 'px', height: d[1] - a[1] + 'px' });
-    const c = P(0, 0); sc.cadre = { pret: !!p.pret, H, haut, moi: (() => { const q = projeter(g.moi.position.x, g.moi.position.z, sc.cam); return [q[0] / W, 1 - q[1] / H, g.moi.scale.x]; })(), c };
+    sc.ban = ['.cadre', '.mini'].map(q => { const b = el.querySelector(q).getBoundingClientRect(); return Math.round(b.top - r.top + b.height / 2); });
+    sc.cadre = { pret: !!p.pret, H, haut, moi: (() => { const q = projeter(g.moi.position.x, g.moi.position.z, sc.cam); return [q[0] / W, 1 - q[1] / H, g.moi.scale.x]; })() };
     // du placement à la bataille : la grande mer se resserre vers sa place
     let zoom = null; if (avant && !avant.pret && p.pret && avant.H === H) { const [x1, y1, s1] = sc.cadre.moi, [x0, y0, s0] = avant.moi; zoom = [x1, y1, s0 / s1, y0 - y1]; }
     sc.acuire = true; sc.zoom = zoom; poserMarques(); reveiller();
@@ -375,7 +376,7 @@ void main() { vec4 t = texture2D(uAtlas, vU); float a = clamp((t.a - vS.x) * vS.
     if (sc.tremble) { const q = sc.tremble *= Math.exp(-dt / 90); if (q < .004) sc.tremble = 0; const o = sc.oeil; zone.firstChild.style.transform = sc.tremble ? `translate(${(Math.random() - .5) * q * 60}px,${(Math.random() - .5) * q * 60}px)` : ''; }
     sc.rendu.render(sc.scene, sc.oeil);
     // téléphone à la peine : moins de points, une marche à la fois
-    if (dt > 4 && dt < 120) { sc.som = (sc.som || 0) + dt; if (++sc.nb >= 40) { const m = sc.som / sc.nb; sc.nb = sc.som = 0; sc.mou = m > 20 ? (sc.mou || 0) + 1 : 0; if (sc.mou > 1 && sc.dpr > 1) { sc.dpr = Math.max(1, sc.dpr - .25); sc.mou = 0; dimensions(); } } sc.nb ||= 0; }
+    if (dt > 4 && dt < 120 && !A.length) { sc.som += dt; if (++sc.nb >= 40) { const m = sc.som / sc.nb; sc.nb = sc.som = 0; sc.mou = m > 20 ? sc.mou + 1 : 0; if (sc.mou > 1 && sc.dpr > 1) { sc.dpr = Math.max(1, sc.dpr - .25); sc.mou = 0; dimensions(); } } }
     if (A.length || sc.acuire || !calme.matches && !sc.cache) sc.rid = requestAnimationFrame(boucle);
   }
   function reveiller() { if (sc && !sc.rid && !document.hidden) { sc.dernier = performance.now() - 16; sc.rid = requestAnimationFrame(boucle); } }
@@ -489,6 +490,7 @@ void main() { vec4 t = texture2D(uAtlas, vU); float a = clamp((t.a - vS.x) * vS.
     if (suis()) fin();
   }
   function verdict(e) {
+    if (sc) el.style.setProperty('--ban', (e.j ? sc.ban[1] : sc.ban[0]) + 'px'); // le mot s’affiche sur l’autre mer, jamais sur la case touchée
     if (e.coule !== null) { banniere(e.j ? 'Coulé !' : `${NOMS_B[e.coule]} perdu`); vibrer(e.j ? [20, 30, 60] : [90, 50, 90]); }
     else if (e.touche) { if (e.j) banniere('Touché !'); vibrer(e.j ? 30 : 70); }
     titre(null, recit(p, e, true)); if (!sc) Sons.jouer(e.coule !== null ? 'coule' : e.touche ? 'touchee' : 'eau');
