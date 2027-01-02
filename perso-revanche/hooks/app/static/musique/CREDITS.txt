@@ -1,0 +1,69 @@
+MUSIQUES DE REVANCHE : sources, licences et crédits
+===================================================
+
+Tous les airs sont dans le domaine public (compositeurs morts depuis plus de 70 ans, ou airs traditionnels).
+Les arrangements et les enregistrements ont été faits pour Revanche, à partir des partitions et des instruments
+échantillonnés cités plus bas. Aucun enregistrement existant n'a été repris.
+
+MORCEAUX
+--------
+zou         Scott Joplin (1868-1917), « The Entertainer », 1902. Marimba, ukulélé, contrebasse.
+            Partition : Mutopia Project, Chris Sawer, CC0 1.0 (domaine public).
+zinzin      Edvard Grieg (1843-1907), « Dans l'antre du roi de la montagne », Peer Gynt, 1875. Cordes pincées, basson, xylophone.
+            Partition : Mutopia Project, Coyau, CC0 1.0.
+bataille    « Drunken Sailor » et « South Australia », chants de marins traditionnels. Accordéon, harmonica, guitare, contrebasse, tambour sur cadre.
+            Mélodies traditionnelles, comparées aux versions de The Session (thesession.org) ; accords et arrangement faits pour Revanche.
+domino      Francisco Tárrega (1852-1909), « Lágrima ». Deux guitares classiques.
+            Partition : Mutopia Project, version pour deux guitares de Jeffrey Olson, CC0 1.0.
+mancala     Johann Pachelbel (1653-1706), Canon en ré majeur. Marimba, harpe, vibraphone, guitare, contrebasse.
+            Partition : Mutopia Project, « Canon per 3 Violini e Basso », Michael Fischer v. Mollard,
+            Creative Commons Attribution 4.0 (https://creativecommons.org/licenses/by/4.0/).
+            Modifications : douze variations choisies, mises en boucle, réparties entre d'autres instruments, avec une partie de guitare ajoutée.
+flechettes  « The Kesh », « Out on the Ocean » et « Haste to the Wedding », gigues traditionnelles d'Irlande et d'Angleterre.
+            Harpe, flûte à bec, guitare, accordéon, contrebasse, tambour sur cadre.
+            Mélodies traditionnelles, comparées aux versions de The Session ; accords et arrangement faits pour Revanche.
+bowling     Scott Joplin, « The Easy Winners », 1901. Piano droit et contrebasse.
+            Partition : Mutopia Project, Tom Harke, CC0 1.0.
+billard     Scott Joplin, « Solace », 1909. Piano à queue.
+            Partition : Mutopia Project, Magnus Lewis-Smith, CC0 1.0.
+
+Partitions : https://github.com/MutopiaProject/MutopiaProject et https://www.mutopiaproject.org
+
+INSTRUMENTS ÉCHANTILLONNÉS
+--------------------------
+Versilian Community Sample Library (Versilian Studios), CC0 1.0 : marimba, vibraphone, xylophone, harpe, harmonica, flûte à bec,
+  piano droit, tambour sur cadre. https://github.com/sgossner/VCSL
+VSCO 2 Community Edition (Versilian Studios), CC0 1.0 : cordes pincées, basson. https://github.com/sgossner/VSCO-2-CE
+Contrebasse Otto Rubner de 1958, jouée par D. Smolken, CC0 1.0. https://github.com/sfzinstruments/dsmolken.double-bass
+Guitare classique espagnole, FreePats, CC0 1.0. https://github.com/freepats/spanish-classical-guitar
+Salamander Grand Piano V3, Alexander Holm, Creative Commons Attribution 3.0 (https://creativecommons.org/licenses/by/3.0/) :
+  piano à queue de « billard ». https://github.com/sfzinstruments/SalamanderGrandPiano
+MuseScore_General, S. Christian Collins, d'après Fluid (R3) GM de Frank Wen et la version mono de Michael Cowgill, licence MIT :
+  accordéon, guitare folk, ukulélé. Le texte de la licence est recopié ci-dessous.
+
+LICENCE MIT (MuseScore_General et Fluid R3)
+-------------------------------------------
+Copyright (c) 2018-2021 S. Christian Collins
+Copyright (c) 2014-2017 Michael Cowgill
+Copyright (c) 2000-2002, 2008 Frank Wen
+
+Permission is hereby granted, free of charge, to any person
+obtaining a copy of this software and associated documentation
+files (the "Software"), to deal in the Software without
+restriction, including without limitation the rights to use,
+copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the
+Software is furnished to do so, subject to the following
+conditions:
+
+The above copyright notice and this permission notice shall be
+included in all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND,
+EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES
+OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND
+NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT
+HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY,
+WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING
+FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR
+OTHER DEALINGS IN THE SOFTWARE.

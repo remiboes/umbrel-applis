@@ -1,105 +1,60 @@
 'use strict';
-// Une musique de fond par jeu, jouée note à note par le téléphone. Une case de la partition vaut un pas ; « . » est un silence, « - » prolonge la note.
+// Une musique de fond par jeu, jouée sur de vrais instruments échantillonnés. Morceaux, sources et licences : musique/CREDITS.txt.
 const Musique = (() => {
-  const THEMES = {
-    zou: { bpm: 108, pas: 4, pistes: [
-      ['basse', .5, 'A2 . . A2 . . E2 . G2 . . G2 . . A2 . | A2 . . A2 . . E2 . G2 . . G2 . . E2 . | F2 . . F2 . . C3 . F2 . . F2 . . A2 . | G2 . . G2 . . D3 . G2 . . G2 . . G#2 .'],
-      ['marimba', .34, 'A4 . C5 . . E5 . . D5 . C5 . . A4 . . | . . C5 . . D5 . . C5 . A4 . . G4 . . | A4 . C5 . . F5 . . E5 . C5 . . A4 . . | B4 . . D5 . . G5 . . F5 . D5 . . B4 . | E5 . . . . . C5 . . . . . A4 . . . | . . . . G4 . A4 . C5 . . . . . . . | F5 . . . . . C5 . . . . . A4 . . . | . . . . D5 . E5 . G5 . E5 . D5 . B4 .'],
-      ['guitare', .13, '. . . . C4+E4 . . C4+E4 . . . . C4+E4 . . . | . . . . C4+E4 . . C4+E4 . . . . C4+E4 . . . | . . . . C4+F4 . . C4+F4 . . . . C4+F4 . . . | . . . . B3+D4 . . B3+D4 . . . . B3+D4 . . .'],
-      ['grosse', .5, 'x . . . . . x . x . . . . . . .'], ['claque', .2, '. . . . x . . . . . . . x . . .'], ['grain', .1, 'x . x x x . x x x . x x x . x x']] },
-    bataille: { bpm: 66, pas: 6, pistes: [ // à six-huit, comme un chant de marins
-      ['basse', .5, 'D2 - . A2 - . | D2 - . A2 - . | C2 - . G2 - . | C2 - . G2 - . | D2 - . A2 - . | F2 - . C3 - . | G2 - . A2 - . | D2 - . D2 - .'],
-      ['accordeon', .13, 'D4 - D4 D4 - E4 | F4 - - A4 - - | E4 - E4 E4 - D4 | C4 - - G4 - - | D4 - D4 D4 - E4 | F4 - G4 A4 - C5 | A4 - G4 F4 - E4 | D4 - - - - .| A4 - A4 A4 - G4 | F4 - - D4 - - | G4 - G4 G4 - F4 | E4 - - C4 - - | F4 - F4 F4 - G4 | A4 - C5 A4 - F4 | G4 - F4 E4 - C#4 | D4 - - - - .'],
-      ['guitare', .12, '. . D4+F4 . . D4+F4 | . . D4+F4 . . D4+F4 | . . C4+E4 . . C4+E4 | . . C4+E4 . . C4+E4 | . . D4+F4 . . D4+F4 | . . C4+F4 . . C4+F4 | . . D4+G4 . . C#4+E4 | . . D4+F4 . . .'],
-      ['grosse', .35, 'x . . x . .'], ['grain', .06, 'x . x x . x']] },
-    mancala: { bpm: 84, pas: 4, pistes: [
-      ['kalimba', .3, 'G4 . . D5 . . B4 . G4 . A4 . . . D4 . | E4 . . B4 . . A4 . G4 . . . . . . . | C5 . . G4 . . E4 . D4 . E4 . . . G4 . | A4 . . . D5 . . . B4 . . . A4 . . . | G4 . B4 . D5 . . E5 . . D5 . B4 . . . | E5 . . D5 . . B4 . A4 . G4 . . . . . | C5 . . E5 . . D5 . C5 . A4 . G4 . E4 . | D4 . . A4 . . G4 . . . . . . . . .'],
-      ['basse', .4, 'G2 . . . . . D3 . . . . . D2 . . . | E2 . . . . . B2 . . . . . E2 . . . | C2 . . . . . G2 . . . . . C2 . . . | D2 . . . . . A2 . . . . . D2 . . .'],
-      ['tambour', .3, 'x . . o . . x . . . x . o . . .'], ['grain', .06, '. . x . . . x . . . x . . . x x']] },
-    domino: { bpm: 122, pas: 2, pistes: [ // bossa
-      ['basse', .45, 'F2 - . C3 F2 - . C3 | F2 - . C3 D2 - . A2 | G2 - . D3 G2 - . D3 | C2 - . G2 C2 - . E2'],
-      ['electrique', .13, 'E4+A4 . . E4+A4 . . E4+A4 . | . . E4+A4 . . C4+F4 . . | F4+A#4 . . F4+A#4 . . F4+A#4 . | . . E4+A#4 . . E4+A#4 . .'],
-      ['marimba', .28, '. C5 - . A4 - . G4 | A4 - - . . . . . | . A#4 - . G4 - . F4 | G4 - - . . E4 . . | . C5 - . D5 - . C5 | A4 - - F4 . . D4 . | G4 - . A4 - . A#4 . | G4 - - . E4 . C4 .'],
-      ['bois', .18, 'x . . x . . x . | . . x . . x . .'], ['grain', .08, 'x x x x x x x x'], ['grosse', .3, 'x . . x x . . x']] },
-    flechettes: { bpm: 104, pas: 3, pistes: [ // une gigue de pub
-      ['basse', .45, 'G2 - . D3 - . G2 - . D3 - . | C2 - . G2 - . G2 - . D3 - . | G2 - . D3 - . E2 - . B2 - . | C2 - . E2 - . D2 - . D2 - .'],
-      ['violon', .1, 'G4 A4 B4 D5 - B4 A4 B4 A4 G4 - D4 | E4 - G4 G4 - E4 D4 - - . . D4 | G4 A4 B4 D5 - E5 D5 B4 G4 B4 - A4 | G4 E4 G4 A4 - F#4 G4 - - - . . | D5 - D5 D5 B4 G4 D5 - D5 D5 B4 G4 | E5 - E5 E5 D5 C5 B4 - - D5 - . | G5 - E5 D5 - B4 G4 A4 B4 E4 - G4 | A4 - B4 A4 - F#4 G4 - - - . .'],
-      ['guitare', .13, '. . B3+D4 . . B3+D4 . . B3+D4 . . B3+D4 | . . C4+E4 . . C4+E4 . . B3+D4 . . B3+D4 | . . B3+D4 . . B3+D4 . . B3+E4 . . B3+E4 | . . C4+E4 . . C4+E4 . . A3+D4 . . A3+D4'],
-      ['grosse', .4, 'x . . . . . x . . . . .'], ['claque', .12, '. . . x . . . . . x . .'], ['grain', .06, 'x . x x . x x . x x . x']] },
-    bowling: { bpm: 148, pas: 2, swing: .12, pistes: [ // rock’n’roll, douze mesures
-      ['basse', .5, 'C2 C2 E2 E2 G2 G2 A2 A2 | A#2 A#2 A2 A2 G2 G2 E2 E2 | C2 C2 E2 E2 G2 G2 A2 A2 | A#2 A#2 A2 A2 G2 G2 E2 E2 | F2 F2 A2 A2 C3 C3 D3 D3 | D#3 D#3 D3 D3 C3 C3 A2 A2 | C2 C2 E2 E2 G2 G2 A2 A2 | A#2 A#2 A2 A2 G2 G2 E2 E2 | G2 G2 B2 B2 D3 D3 E3 E3 | F2 F2 A2 A2 C3 C3 D3 D3 | C2 C2 E2 E2 G2 G2 A2 A2 | G2 . G2 . G2 A2 B2 .'],
-      ['guitare', .22, 'C4+E4 . . C4+E4 . . . . | . . G4 A4 C5 . A4 . | C4+E4 . . C4+E4 . . . . | . . G4 A#4 A4 G4 E4 . | F4+A4 . . F4+A4 . . . . | . . C5 D5 F5 . D5 . | C4+E4 . . C4+E4 . . . . | . . E4 G4 A4 G4 E4 . | D5 . D5 . B4 . G4 . | C5 . C5 . A4 . F4 . | G4 . E4 . C4 . E4 G4 | B4 . B4 . D5 . . .'],
-      ['grosse', .45, 'x . . . x . . .'], ['claque', .24, '. . x . . . x .'], ['grain', .09, 'x x x x x x x x']] },
-    billard: { bpm: 92, pas: 2, swing: .2, pistes: [ // jazz de fin de soirée
-      ['basse', .5, 'D2 . F2 . A2 . C3 . | G2 . B2 . D3 . F2 . | C2 . E2 . G2 . B2 . | A2 . G2 . E2 . C#2 .'],
-      ['electrique', .15, '. . . F4+C5 - - . . | F4+B4 - . . . . F4+B4 . | . . . E4+B4 - - . . | E4+C#5 - . . . . G4+C#5 .'],
-      ['electrique', .2, '. . . . . . . . | . . . . . . . . | . . . . . . . . | . . . . . . A4 C5 | D5 - . C5 A4 . F4 . | G4 - - . . . A4 B4 | C5 - . B4 G4 . E4 . | A4 - - . . . . . | . . F5 - E5 D5 . C5 | B4 . D5 - . . . . | . . E5 - D5 C5 . G4 | A4 - - - . . . . | D5 . D5 C5 . A4 . F4 | G4 - . . B4 . D5 . | C5 - - - . . . . | . . . . . . . .'],
-      ['balai', .12, 'x . x x x . x x'], ['grosse', .22, 'x . . . x . . .']] },
+  // Le fichier (son nom change avec son contenu), puis la durée exacte de la boucle en secondes.
+  const MORCEAUX = {
+    zou: ['zou-781f9e33', 125.62],
+    zinzin: ['zinzin-4a48c685', 102.68],
+    bataille: ['bataille-8b9c76b9', 91.29],
+    domino: ['domino-8bce8a6f', 104.71],
+    mancala: ['mancala-5ee7a67a', 95.9],
+    flechettes: ['flechettes-f627a135', 115.04],
+    bowling: ['bowling-df8fd667', 117.03],
+    billard: ['billard-c8b70d28', 128.73],
   };
-  THEMES.zinzin = { ...THEMES.zou, bpm: 128, pistes: THEMES.zou.pistes.map(([i, v, p]) => [i === 'marimba' ? 'kalimba' : i, v, p]) };
-  const DEMI = { C: 0, D: 2, E: 4, F: 5, G: 7, A: 9, B: 11 };
-  const hz = n => 440 * 2 ** ((DEMI[n[0]] + (n[1] === '#') + (+n.at(-1) - 4) * 12 - 9) / 12);
-  const lire = t => t.pistes.map(([son, vol, texte]) => { const c = texte.replace(/\|/g, ' ').trim().split(/\s+/); return { son, vol, c: c.map((n, i) => { if (n === '.' || n === '-') return null; let d = 1; while (c[i + d] === '-') d++; return { f: /^[xo]$/.test(n) ? [n === 'o' ? 1.6 : 1] : n.split('+').map(hz), d }; }) }; });
+  // Chaque fichier contient un peu de la fin avant le début, et un peu du début après la fin. La boucle tourne entre les deux :
+  // même si le téléphone décale le son de quelques millièmes en le décodant, le raccord ne s'entend pas.
+  const MARGE = .3, NIVEAU = .5, ENTREE = 1.5, SORTIE = .35;
 
-  let allumee = true, voulue = '', enCours = null, temps = 0, pas = 0, minuteur = 0;
+  let allumee = true, voulue = '', enCours = null, demande = null, minuteur = 0, essais = 0, pause = 0;
   try { allumee = localStorage.getItem('revanche-musique') !== '0'; } catch {}
 
-  function jouer(ctx, sortie, son, f, t, d, vol) {
-    const osc = (type, freq, v, duree, att = .005, vers) => {
-      const o = ctx.createOscillator(), g = ctx.createGain(); o.type = type; o.frequency.setValueAtTime(freq, t); if (vers) o.frequency.exponentialRampToValueAtTime(vers, t + duree);
-      g.gain.setValueAtTime(.0001, t); g.gain.exponentialRampToValueAtTime(v, t + att); g.gain.exponentialRampToValueAtTime(.0001, t + duree);
-      o.connect(g); o.start(t); o.stop(t + duree + .02); return g;
-    };
-    const tenu = (type, freq, v, duree, detune) => { // une note qui garde sa force, puis s'éteint
-      const o = ctx.createOscillator(), g = ctx.createGain(); o.type = type; o.frequency.value = freq; o.detune.value = detune;
-      g.gain.setValueAtTime(.0001, t); g.gain.linearRampToValueAtTime(v, t + .05); g.gain.setValueAtTime(v, t + duree * .8); g.gain.linearRampToValueAtTime(.0001, t + duree + .06);
-      o.connect(g); o.start(t); o.stop(t + duree + .1); return g;
-    };
-    const filtre = (type, freq, q = .7) => { const b = ctx.createBiquadFilter(); b.type = type; b.frequency.value = freq; b.Q.value = q; b.connect(sortie); return b; };
-    const souffle = (type, freq, v, duree, q) => { const s = ctx.createBufferSource(), g = ctx.createGain(); s.buffer = Sons.souffle(); s.loop = true; g.gain.setValueAtTime(v, t); g.gain.exponentialRampToValueAtTime(.0001, t + duree); s.connect(g); g.connect(filtre(type, freq, q)); s.start(t, Math.random() * .6); s.stop(t + duree + .02); };
-    if (son === 'basse') { const b = filtre('lowpass', 520); osc('triangle', f, vol, Math.max(.28, d * 1.1), .01).connect(b); osc('sine', f, vol * .6, Math.max(.28, d * 1.1), .01).connect(b); }
-    else if (son === 'marimba') { osc('sine', f, vol, .5).connect(sortie); osc('sine', f * 3.9, vol * .22, .09).connect(sortie); }
-    else if (son === 'kalimba') { osc('sine', f, vol, .9).connect(sortie); osc('sine', f * 2, vol * .15, .5).connect(sortie); osc('triangle', f * 5.4, vol * .1, .06).connect(sortie); }
-    else if (son === 'guitare') { const b = filtre('lowpass', 2200); osc('sawtooth', f, vol * .6, .3).connect(b); osc('triangle', f, vol, .35).connect(b); }
-    else if (son === 'electrique') { osc('sine', f, vol, Math.max(.5, d * 1.3), .012).connect(sortie); osc('sine', f * 2, vol * .3, .35).connect(sortie); osc('sine', f * 7, vol * .05, .08).connect(sortie); }
-    else if (son === 'accordeon') { const b = filtre('lowpass', 1900); tenu('sawtooth', f, vol * .5, d, -7).connect(b); tenu('sawtooth', f, vol * .5, d, 7).connect(b); tenu('triangle', f * 2, vol * .3, d, 0).connect(b); }
-    else if (son === 'violon') { const b = filtre('lowpass', 2600); tenu('sawtooth', f, vol * .7, d * .92, 0).connect(b); tenu('triangle', f, vol * .6, d * .92, 5).connect(b); }
-    else if (son === 'grosse') osc('sine', 120, vol, .2, .004, 42).connect(sortie);
-    else if (son === 'tambour') osc('sine', 150 * f, vol, .22, .004, 85 * f).connect(sortie);
-    else if (son === 'bois') osc('triangle', 1650, vol, .05).connect(sortie);
-    else if (son === 'claque') souffle('bandpass', 1700, vol * 1.6, .12, .8);
-    else if (son === 'grain') souffle('highpass', 6500, vol, .05);
-    else if (son === 'balai') souffle('bandpass', 4200, vol * 1.3, .16, .5);
-  }
-  /** Programme tous les pas jusqu'à l'instant donné. */
-  function avancer(ctx, sortie, t, pistes, jusque) {
-    const duree = 60 / t.bpm / t.pas;
-    while (temps < jusque) {
-      const retard = t.swing && pas % 2 ? t.swing * duree * 1.6 : 0;
-      for (const p of pistes) { const n = p.c[pas % p.c.length]; if (n) n.f.forEach(f => jouer(ctx, sortie, p.son, f, temps + retard, n.d * duree, p.vol * (.9 + Math.random() * .2))); }
-      temps += duree; pas++;
-    }
-  }
+  /** Éteint en douceur ce qui joue, abandonne ce qui arrive, et rend la mémoire. */
   function arreter() {
+    demande?.abort(); demande = null;
     if (!enCours) return;
-    const { g, ctx } = enCours; enCours = null;
-    g.gain.cancelScheduledValues(ctx.currentTime); g.gain.setTargetAtTime(0, ctx.currentTime, .12); setTimeout(() => g.disconnect(), 900);
+    const { ctx, src, g } = enCours, t = ctx.currentTime; enCours = null;
+    src.onended = () => { src.disconnect(); g.disconnect(); src.buffer = null; };
+    g.gain.cancelScheduledValues(t); g.gain.setTargetAtTime(0, t, SORTIE / 4); src.stop(t + SORTIE);
   }
-  function battre() {
+  async function lancer(ctx, nom) {
+    const d = demande = new AbortController(), [fichier, duree] = MORCEAUX[nom];
+    try {
+      const r = await fetch(`/musique/${fichier}.m4a`, { signal: d.signal });
+      if (!r.ok) throw new Error(r.status);
+      const buffer = await ctx.decodeAudioData(await r.arrayBuffer());
+      if (demande !== d) return; // on a changé de jeu entre-temps
+      const src = ctx.createBufferSource(), g = ctx.createGain(), t = ctx.currentTime + .03;
+      src.buffer = buffer; src.loop = true; src.loopStart = MARGE; src.loopEnd = MARGE + duree;
+      g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(NIVEAU, t + ENTREE);
+      src.connect(g); g.connect(Sons.sortie()); src.start(t, MARGE);
+      enCours = { ctx, src, g }; essais = 0;
+    } catch { // pas de réseau, ou fichier illisible : le jeu continue sans musique, on réessaie plus tard
+      if (demande === d) pause = Date.now() + Math.min(60, 5 * 2 ** essais++) * 1000;
+    } finally { if (demande === d) demande = null; }
+  }
+  /** Le son n'est permis qu'après un premier toucher : on attend ce moment pour charger le morceau. */
+  function veiller() {
     const ctx = Sons.contexte();
-    if (!voulue || !allumee || !ctx || ctx.state !== 'running' || document.hidden) return;
-    if (!enCours) {
-      const g = ctx.createGain(); g.connect(Sons.sortie()); g.gain.setValueAtTime(.0001, ctx.currentTime); g.gain.linearRampToValueAtTime(.34, ctx.currentTime + 1.2);
-      enCours = { g, ctx, t: THEMES[voulue], pistes: lire(THEMES[voulue]) }; temps = ctx.currentTime + .1; pas = 0;
-    }
-    if (temps < ctx.currentTime) temps = ctx.currentTime + .05; // le téléphone a pris du retard : on reprend, sans rattraper
-    avancer(ctx, enCours.g, enCours.t, enCours.pistes, ctx.currentTime + .4);
+    if (voulue && allumee && !enCours && !demande && ctx?.state === 'running' && !document.hidden && Date.now() >= pause) lancer(ctx, voulue);
   }
   return {
-    noms: Object.keys(THEMES), THEMES, lire,
+    noms: Object.keys(MORCEAUX),
     get allumee() { return allumee; },
-    pour(nom) { if (nom === voulue) return; arreter(); voulue = THEMES[nom] ? nom : ''; clearInterval(minuteur); if (voulue) minuteur = setInterval(battre, 100); },
-    regler(oui) { allumee = oui; try { localStorage.setItem('revanche-musique', oui ? '1' : '0'); } catch {} if (!oui) arreter(); else Sons.ouvrir(); },
-    rendre(ctx, sortie, nom, duree) { temps = 0; pas = 0; avancer(ctx, sortie, THEMES[nom], lire(THEMES[nom]), duree); },
+    pour(nom) {
+      nom = Object.hasOwn(MORCEAUX, nom) ? nom : ''; if (nom === voulue) return;
+      arreter(); voulue = nom; essais = pause = 0; clearInterval(minuteur); if (voulue) minuteur = setInterval(veiller, 250);
+    },
+    regler(oui) { allumee = oui; try { localStorage.setItem('revanche-musique', oui ? '1' : '0'); } catch {} essais = pause = 0; if (oui) Sons.ouvrir(); else arreter(); },
   };
 })();
