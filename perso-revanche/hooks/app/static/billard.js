@@ -4,7 +4,7 @@ JEUX.billard = (() => {
   // --- Physique ---
   // Unités : largeur du tapis = 1, secondes. Axes : x à droite, y vers le bas de l'écran, z vers le sol.
   // Le calcul n'utilise que + - * / et la racine carrée : deux téléphones trouvent exactement le même résultat.
-  const R = .036, G = 12.35, GLISSE = .2 * G, ROULE = .14, PIVOT = 11, VMAX = 10, TIC = 1 / 240, PAR_IMAGE = 2;
+  const R = .036, G = 12.35, GLISSE = .2 * G, ROULE = .22, LENT = .35, PIVOT = 11, VMAX = 10, TIC = 1 / 240, PAR_IMAGE = 2;
   const COIN = .108, FLANC = .083, FOND = .05;      // où s'arrêtent les bandes près des poches, et leur épaisseur
   const POCHES = [[-.022, -.022, .078], [1.022, -.022, .078], [-.047, 1, .06], [1.047, 1, .06], [-.022, 2.022, .078], [1.022, 2.022, .078]];
   // Chaque bande : une entrée de poche, le nez, une entrée de poche. Mâchoires à 142° aux coins et 104° au milieu.
@@ -45,11 +45,11 @@ JEUX.billard = (() => {
         const ax = -ux / u * a, ay = -uy / u * a; p.vx += ax; p.vy += ay; p.wx -= K * ay; p.wy += K * ax;
       } else { // elle roule
         if (u) { p.vx -= ux * 2 / 7; p.vy -= uy * 2 / 7; }
-        const w = Math.sqrt(p.vx * p.vx + p.vy * p.vy), f = w > ROULE * d ? 1 - ROULE * d / w : 0;
+        const w = Math.sqrt(p.vx * p.vx + p.vy * p.vy), c = (ROULE + (w < LENT ? 1.1 * (LENT - w) : 0)) * d, f = w > c ? 1 - c / w : 0; // sous LENT, le drap la prend : elle s'arrête franchement
         p.vx *= f; p.vy *= f; p.wx = p.vy / R; p.wy = -p.vx / R;
         if (!f && !(p.wz > 2 || p.wz < -2)) { p.va = false; p.wz = 0; return; }
       }
-      const z = PIVOT * (p.vx || p.vy ? 1 : 4) * d; p.wz = p.wz > z ? p.wz - z : p.wz < -z ? p.wz + z : 0;
+      const z = PIVOT * (p.vx || p.vy ? 1 : 9) * d; p.wz = p.wz > z ? p.wz - z : p.wz < -z ? p.wz + z : 0;
       p.x += (x + p.vx) / 2 * d; p.y += (y + p.vy) / 2 * d;
     }
 
@@ -64,8 +64,8 @@ JEUX.billard = (() => {
       if (!t) { const c = (2 * R - q) / 2 + 1e-9; o.x -= nx * c; o.y -= ny * c; p.x += nx * c; p.y += ny * c; }
       const w = -(rx * nx + ry * ny); if (w <= 1e-9) return false;
       if (premiere === null) premiere = p.k || o.k;
-      if (w > .02) chocs.push([tic, 'bille', w]);
-      if (serres(o, p)) return true;
+      if (w > .02) chocs.push([tic, 'bille', w, o.x]);
+      const n = serres(o, p); if (n) { if (w > .02) chocs[chocs.length - 1].push(n); return true; }
       const jn = .98 * w; // restitution de 0,96
       // Le frottement entre les deux boules : il dévie un peu la boule visée et lui passe un peu d'effet.
       const sx = o.wx + p.wx, sy = o.wy + p.wy, sz = o.wz + p.wz, l = -rx * -ny + -ry * nx - sz * -R;
@@ -84,7 +84,7 @@ JEUX.billard = (() => {
     /** Un choc dans un paquet de boules qui se touchent : elles s'écrasent toutes un peu en même temps (loi de Hertz), et l'élan se partage comme en vrai. */
     function serres(o, p) {
       const pres = (c, e) => { const x = c.x - e.x, y = c.y - e.y; return x * x + y * y < (2 * R + .0012) * (2 * R + .0012); };
-      if (!b.some(c => c !== o && c !== p && !c.out && (pres(c, o) || pres(c, p)))) return false;
+      if (!b.some(c => c !== o && c !== p && !c.out && (pres(c, o) || pres(c, p)))) return 0;
       const l = [o, p]; for (let i = 0; i < l.length; i++) for (const c of b) if (!c.out && !l.includes(c) && pres(c, l[i])) l.push(c);
       const couples = []; for (let i = 1; i < l.length; i++) for (let j = 0; j < i; j++) { const x = l[i].x - l[j].x, y = l[i].y - l[j].y; if (x * x + y * y < 9 * R * R) couples.push([l[i], l[j]]); }
       const elan = () => l.reduce((t, c) => t + c.vx * c.vx + c.vy * c.vy, 0), avant = elan(), h = .000015;
@@ -101,7 +101,7 @@ JEUX.billard = (() => {
       }
       const t = elan(), f = t > avant ? Math.sqrt(avant / t) * (1 - 1e-12) : 1;
       for (const c of l) { c.vx *= f; c.vy *= f; if (!c.out && (c.vx || c.vy)) c.va = true; }
-      return true;
+      return l.length; // combien de boules se sont partagé le choc
     }
 
     function rebondir(p) {
@@ -109,7 +109,7 @@ JEUX.billard = (() => {
       for (let i = 0; i < 6; i++) {
         const [px, py, pr] = POCHES[i], ex = p.x - px, ey = p.y - py;
         if (ex * ex + ey * ey < pr * pr || i === 5 && (p.x < -FOND || p.x > 1 + FOND || p.y < -FOND || p.y > 2 + FOND)) {
-          p.out = true; p.va = false; chutes.push({ k: p.k, tic, x: p.x, y: p.y, vx: p.vx, vy: p.vy, w: [p.wx, p.wy, p.wz], poche: i }); chocs.push([tic, 'poche', Math.sqrt(p.vx * p.vx + p.vy * p.vy)]); return;
+          p.out = true; p.va = false; chutes.push({ k: p.k, tic, x: p.x, y: p.y, vx: p.vx, vy: p.vy, w: [p.wx, p.wy, p.wz], poche: i }); chocs.push([tic, 'poche', .2 + Math.sqrt(p.vx * p.vx + p.vy * p.vy), p.x]); return;
         }
       }
       for (const [ax, ay, ex, ey, inv] of MURS) {
@@ -119,7 +119,7 @@ JEUX.billard = (() => {
         p.x += nx * (R - q); p.y += ny * (R - q);
         if (vn >= 0) continue;
         // Le nez de la bande touche la boule au-dessus de son centre (S) : il mange une partie du roulement et prend l'effet de côté.
-        const w = -vn, C = .963, S = .27, jn = (1 + Math.max(.65, .9 - .022 * w)) * w, tx = -ny, ty = nx;
+        const w = -vn, C = .963, S = .27, jn = (1 + Math.max(.6, .84 - .022 * w)) * w, tx = -ny, ty = nx;
         const wt = p.wx * tx + p.wy * ty, wn = p.wx * nx + p.wy * ny, l = p.vx * tx + p.vy * ty - R * (C * p.wz - S * wn), h = R * wt, u = Math.sqrt(l * l + h * h);
         p.vx += jn * nx; p.vy += jn * ny;
         if (u > 1e-9) {
@@ -127,7 +127,7 @@ JEUX.billard = (() => {
           p.vx -= jl * tx; p.vy -= jl * ty;
           p.wz += K * C * jl; p.wx -= K * (S * jl * nx + jh * tx); p.wy -= K * (S * jl * ny + jh * ty);
         }
-        if (w > .04) chocs.push([tic, 'bande', w]);
+        if (w > .04) chocs.push([tic, 'bande', w, p.x]);
       }
     }
     const net = z => Math.round(z * 1e6) / 1e6, fin = Array(16).fill(null);
@@ -310,30 +310,20 @@ JEUX.billard = (() => {
   // --- La visée, dessinée par-dessus la table ---
   const mur = (x, y) => { let d = 9; for (const [ax, ay, ex, ey, inv] of MURS) { const t = Math.min(1, Math.max(0, ((x - ax) * ex + (y - ay) * ey) * inv)); d = Math.min(d, Math.hypot(x - ax - ex * t, y - ay - ey * t)); } return d; };
   const poche = (x, y) => POCHES.some(([a, b, r]) => Math.hypot(x - a, y - b) < r);
-  /** Ce que touche une boule lancée en ligne droite : une boule (k), une bande ou une poche. */
-  function premierChoc([bx, by], [dx, dy], billes, sauf = 0) {
+  /** Ce que touche la blanche lancée en ligne droite : une boule (k), une bande ou une poche. */
+  function premierChoc([bx, by], [dx, dy], billes) {
     let t = 9, k = null;
-    billes.forEach((b, i) => { if (i === sauf || !i || !b) return; const ex = b[0] - bx, ey = b[1] - by, l = ex * dx + ey * dy, h2 = ex * ex + ey * ey - l * l; if (l > 0 && h2 < 4 * R * R) { const q = Math.max(0, l - Math.sqrt(4 * R * R - h2)); if (q < t) { t = q; k = i; } } });
+    billes.forEach((b, i) => { if (!i || !b) return; const ex = b[0] - bx, ey = b[1] - by, l = ex * dx + ey * dy, h2 = ex * ex + ey * ey - l * l; if (l > 0 && h2 < 4 * R * R) { const q = Math.max(0, l - Math.sqrt(4 * R * R - h2)); if (q < t) { t = q; k = i; } } });
     let s = 0; for (let i = 0; i < 200 && s < t; i++) { const x = bx + dx * s, y = by + dy * s; if (poche(x, y)) return { t: s, k: null, trou: true, x, y }; const d = mur(x, y) - R; if (d < 2e-4 && (i || d < -1e-3 || mur(x + dx * .002, y + dy * .002) - R < d)) return { t: s, k: null, x, y }; s += Math.max(d, 3e-4); }
     return { t, k, x: bx + dx * t, y: by + dy * t };
   }
   function trait(x0, y0, x1, y1, l, c, tirets) { cx.lineCap = 'round'; cx.setLineDash(tirets || []); cx.strokeStyle = '#04291f66'; cx.lineWidth = l + 2; cx.beginPath(); cx.moveTo(X(x0), Y(y0)); cx.lineTo(X(x1), Y(y1)); cx.stroke(); cx.strokeStyle = c; cx.lineWidth = l; cx.stroke(); cx.setLineDash([]); }
-  function fleche(x0, y0, dx, dy, l, c, e) { const x1 = x0 + dx * l, y1 = y0 + dy * l, f = 5 / u; trait(x0, y0, x1, y1, e, c); cx.beginPath(); cx.moveTo(X(x1 + dx * f * 1.6), Y(y1 + dy * f * 1.6)); cx.lineTo(X(x1 - dy * f), Y(y1 + dx * f)); cx.lineTo(X(x1 + dy * f), Y(y1 - dx * f)); cx.closePath(); cx.fillStyle = c; cx.fill(); }
   const rondD = (x, y, r, c, l) => { cx.strokeStyle = '#04291f66'; cx.lineWidth = l + 2; cx.beginPath(); cx.arc(X(x), Y(y), r, 0, 7); cx.stroke(); cx.strokeStyle = c; cx.lineWidth = l; cx.stroke(); };
   function dessinerVisee(q, bl, d, discret) {
     const c = premierChoc(bl, d, q.billes), [dx, dy] = d, faux = !discret && c.k !== null && !legale(q, c.k), coul = faux ? '#ff9a8a' : '#fff';
     cx.globalAlpha = discret ? .5 : 1;
     if (c.t > R) trait(bl[0] + dx * R * 1.25, bl[1] + dy * R * 1.25, c.x - dx * (c.k === null && c.trou ? 0 : R), c.y - dy * (c.k === null && c.trou ? 0 : R), 2, coul);
     if (!c.trou) { cx.fillStyle = '#ffffff2e'; cx.beginPath(); cx.arc(X(c.x), Y(c.y), R * u, 0, 7); cx.fill(); rondD(c.x, c.y, R * u - 1, coul, 2); }
-    if (faux) { const r = R * u * .45, e = 2.5; cx.strokeStyle = coul; cx.lineWidth = e; cx.beginPath(); for (const s of [1, -1]) { cx.moveTo(X(c.x) - r, Y(c.y) - r * s); cx.lineTo(X(c.x) + r, Y(c.y) + r * s); } cx.stroke(); }
-    else if (c.k !== null && !discret) {
-      const o = q.billes[c.k], [nx, ny] = unit(o[0] - c.x, o[1] - c.y), w = dx * nx + dy * ny, tx = dx - nx * w, ty = dy - ny * w, l = Math.hypot(tx, ty), s = premierChoc(o, [nx, ny], q.billes, c.k);
-      if (s.t > 2.5 * R) fleche(o[0] + nx * R * 1.2, o[1] + ny * R * 1.2, nx, ny, Math.max(.01, Math.min(s.t - R, .07 + .4 * w)), '#ffd257', 2.5);
-      if (l > .08) fleche(c.x + tx / l * R * 1.2, c.y + ty / l * R * 1.2, tx / l, ty / l, .02 + .2 * l, '#ffffffcc', 1.5);
-    } else if (c.k === null && !c.trou && !discret) { // le rebond sur la bande, seulement amorcé
-      const e = 1e-3, gx = mur(c.x + e, c.y) - mur(c.x - e, c.y), gy = mur(c.x, c.y + e) - mur(c.x, c.y - e), [nx, ny] = unit(gx, gy), w = dx * nx + dy * ny, rx = dx - 2 * w * nx, ry = dy - 2 * w * ny;
-      trait(c.x + rx * R * 1.3, c.y + ry * R * 1.3, c.x + rx * .2, c.y + ry * .2, 1.5, '#ffffffaa', [4, 5]);
-    }
     cx.globalAlpha = 1;
   }
   const effacer = () => cx.clearRect(0, 0, W, H);
@@ -372,7 +362,7 @@ JEUX.billard = (() => {
     const r = simuler(avant, jet), moi = recul !== undefined, n = Math.hypot(jet[0], jet[1]), dir = [jet[0] / n, jet[1] / n], cote = jet.length > 4 ? jet[3] : 0, haut = jet.length > 4 ? jet[4] : 0, tombees = new Set(), chutes = new Map(r.chutes.map(c => [c.k, { ...c, ou: chuter(c) }]));
     anime = true; if (!monde) return;
     const elan = .1, attend = moi ? 0 : .45, arme = moi ? 0 : .4, debut = attend + arme + elan, amp = moi ? .018 + recul * .3 : .05 + Math.min(1, jet[2] / VMAX) * .28, [bx, by] = avant[0];
-    avant.forEach((b, k) => monde.placer(k, b)); let c = 0, li = 0, parti = false; const F = r.images, N = r.ids.length, q0 = new T.Quaternion();
+    avant.forEach((b, k) => monde.placer(k, b)); let c = 0, li = 0, parti = false, clac = -1; const F = r.images, N = r.ids.length, q0 = new T.Quaternion();
     await new Promise(fini => {
       const t0 = performance.now(); let images = 0, td = 0;
       const pas = maintenant => {
@@ -386,8 +376,9 @@ JEUX.billard = (() => {
         }
         if (!parti) { parti = true; effacer(); Sons.jouer('queue', jet[2] / VMAX); vibrer(8 + Math.round(14 * jet[2] / VMAX)); }
         const k = Math.min(F.length - 1, s / DT), i = Math.floor(k), v = k - i, A = F[i], Z = F[Math.min(i + 1, F.length - 1)];
-        let sb = 0, sd = 0, sp = 0; while (c < r.chocs.length && r.chocs[c][0] <= k * PAR_IMAGE) { const [, t, w] = r.chocs[c++]; if (t === 'bille') sb = Math.max(sb, w); else if (t === 'bande') sd = Math.max(sd, w); else sp = Math.max(sp, .2 + w); }
-        if (sb > .03) Sons.jouer('bille', Math.min(1, sb / 5)); if (sd > .08) Sons.jouer('bande', Math.min(1, sd / 5)); if (sp) { Sons.jouer('poche', Math.min(1, sp / 3)); vibrer(18); }
+        const fort = { bille: 0, bande: 0, poche: 0 }, lieu = {}; let casse = 0; while (c < r.chocs.length && r.chocs[c][0] <= k * PAR_IMAGE) { const [, t, w, x, nb] = r.chocs[c++]; if (nb > 6 && w > 2) casse = w; if (w > fort[t]) { fort[t] = w; lieu[t] = (x - .5) * .7; } } // un seul bruit de chaque sorte par image, le plus fort
+        if (casse) { clac = s + .12; Sons.jouer('casse', Math.min(1, casse / 8)); } else if (fort.bille > .03 && s - clac > .018) { clac = s; Sons.jouer('bille', [Math.min(1, fort.bille / 5), lieu.bille]); }
+        if (fort.bande > .08) Sons.jouer('bande', [Math.min(1, fort.bande / 5), lieu.bande]); if (fort.poche) { Sons.jouer('poche', [Math.min(1, fort.poche / 3), lieu.poche]); vibrer(18); }
         for (let m = 0; m < N; m++) {
           const id = r.ids[m], o = monde.boules[id], j = m * 5; if (tombees.has(id)) continue;
           for (let g = li + 1; g <= i; g++) { const a = F[g]; if (a[j] === a[j]) monde.tourner(o, a[j + 2], a[j + 3], a[j + 4], DT); }
@@ -419,7 +410,7 @@ JEUX.billard = (() => {
     const panneau = el.querySelector('.effet-p'), grosse = panneau.querySelector('.blanche'), pointer = ev => { const q = grosse.getBoundingClientRect(), m = q.width / 2; let a = (ev.clientX - q.left - m) / m / .78, b = -(ev.clientY - q.top - m) / m / .78; const d = Math.hypot(a, b); if (d > 1) { a /= d; b /= d; } if (d < .1) a = b = 0; else { if (Math.abs(a) < .06) a = 0; if (Math.abs(b) < .06) b = 0; } effet = [a / 2, b / 2]; montrerEffet(); redessiner(); };
     panneau.querySelector('.grosse').onpointerdown = ev => { ev.currentTarget.setPointerCapture(ev.pointerId); pointer(ev); }; panneau.querySelector('.grosse').onpointermove = ev => { if (ev.currentTarget.hasPointerCapture(ev.pointerId)) pointer(ev); };
     panneau.onclick = ev => { if (ev.target === panneau || ev.target.closest('button')) panneau.hidden = true; };
-    addEventListener('resize', redim); montrerEffet();
+    Sons.billard(); addEventListener('resize', redim); montrerEffet();
     pret = (async () => {
       for (let n = 0; moi === montage; n++) { try { await charger(); break; } catch { if (n === 2) dire('La table met du temps à arriver.'); await pause(Math.min(500 * 2 ** n, 5000)); } }
       if (moi !== montage) return;
@@ -437,10 +428,12 @@ JEUX.billard = (() => {
   }
 
   // --- Gestes ---
-  // Sur la table, le doigt fait tourner la visée lentement, d'autant plus finement qu'il va doucement. La molette sert aux derniers millimètres.
+  // Sur la table, la queue tourne avec le doigt autour de la blanche, toujours dans le même sens que lui, mais moins vite : d'autant plus finement qu'il va doucement.
+  // La molette fait pareil, comme si on poussait le manche, pour les derniers millimètres.
   // La force est un geste à part : lâcher la jauge ne touche jamais à la visée.
   const libreDeJouer = () => p?.tour && !p.fini && !anime && !attente && monde;
   const ou = e => { const r = el.getBoundingClientRect(); return [(e.clientX - r.left - ox) / u, (e.clientY - r.top - oy) / u]; };
+  const PRES = 130; // pixels
   const pivoter = a => { const c = Math.cos(a), s = Math.sin(a); vise = unit(vise[0] * c - vise[1] * s, vise[0] * s + vise[1] * c); };
   function regler(f) {
     force = f; const j = el.querySelector('.puissance'), t = el.querySelector('.jauge-t'); j.style.setProperty('--f', f); j.setAttribute('aria-valuenow', Math.round(f * 100)); j.classList.toggle('tire', f > 0);
@@ -451,9 +444,9 @@ JEUX.billard = (() => {
     zone.setPointerCapture(e.pointerId); cancelAnimationFrame(pivote); el.querySelector('.indice').classList.remove('la');
     const q = ou(e), bl = blanche || p.billes[0], g = geste = { id: e.pointerId, x: e.clientX, y: e.clientY, x0: e.clientX, y0: e.clientY, t: e.timeStamp, t0: e.timeStamp, v: 0, bouge: false, passe: [] };
     if (e.target.closest('.puissance')) { g.quoi = 'force'; g.h = el.querySelector('.puissance').clientHeight - 48; regler(0); }
-    else if (e.target.closest('.molette')) { g.quoi = 'fin'; g.debout = el.querySelector('.molette').classList.contains('debout'); g.sens = g.debout ? (Math.abs(vise[0]) > .25 ? Math.sign(vise[0]) : vise[1] < 0 ? -1 : 1) : Math.abs(vise[1]) > .15 ? -Math.sign(vise[1]) : 1; g.cran = 0; }
+    else if (e.target.closest('.molette')) { g.quoi = 'fin'; g.debout = el.querySelector('.molette').classList.contains('debout'); g.cran = 0; }
     else if (p.main && Math.hypot(q[0] - bl[0], q[1] - bl[1]) * u < 34) { g.quoi = 'main'; g.d = [bl[0] - q[0], bl[1] - q[1]]; vibrer(8); redessiner(); }
-    else { const r = unit(q[0] - bl[0], q[1] - bl[1]); g.quoi = 'vise'; g.q = q; g.sens = r[0] * vise[0] + r[1] * vise[1] < -.5 ? -1 : 1; } // derrière la blanche, on tient la queue ; ailleurs, on pousse la cible
+    else { g.quoi = 'vise'; g.q = q; }
   }
   /** La place permise la plus proche : la blanche glisse autour des autres boules au lieu de se bloquer. */
   function placer(x, y) {
@@ -466,18 +459,21 @@ JEUX.billard = (() => {
   }
   function bouge(e) {
     const g = geste; if (!g || g.id !== e.pointerId || !p || !vise) return;
-    let dx = e.clientX - g.x, dy = e.clientY - g.y; const dt = Math.max(1, e.timeStamp - g.t), px = g.x, py = g.y; g.x = e.clientX; g.y = e.clientY; g.t = e.timeStamp;
+    const dx = e.clientX - g.x, dy = e.clientY - g.y, dt = Math.max(1, e.timeStamp - g.t), px = g.x, py = g.y; g.x = e.clientX; g.y = e.clientY; g.t = e.timeStamp;
     if (g.quoi === 'force') { const f = Math.max(0, Math.min(1, (e.clientY - g.y0 - 6) / g.h)), a = f < .03 ? 0 : f; if (Math.floor(a * 14) !== Math.floor(force * 14)) vibrer(3); regler(a); }
     else if (g.quoi === 'main') { const q = ou(e); placer(q[0] + g.d[0], q[1] + g.d[1]); }
     else if (g.quoi === 'fin') {
       const d = g.debout ? dy : dx; if (!d) return; const m = el.querySelector('.molette'); m.pos = (m.pos || 0) + d; m.style.setProperty('--p', m.pos + 'px');
-      pivoter(d * g.sens * .018 * Math.PI / 180); const c = Math.round(m.pos / 11); if (c !== g.cran) { g.cran = c; vibrer(2); }
+      pivoter(-d * .018 * Math.PI / 180); const c = Math.round(m.pos / 11); if (c !== g.cran) { g.cran = c; vibrer(2); }
     } else {
-      if (!g.bouge) { dx = e.clientX - g.x0; dy = e.clientY - g.y0; const d = Math.hypot(dx, dy); if (d < 7) return; g.bouge = true; dx *= 1 - 7 / d; dy *= 1 - 7 / d; } // les premiers pixels ne comptent pas : pas de saut
-      g.v += (Math.hypot(dx, dy) / dt - g.v) * Math.min(1, dt / 50);
-      const l = Math.max(0, Math.min(1, (g.v - .06) / .9)), deg = .035 + .2 * l * l * (3 - 2 * l), cote = -dx * vise[1] + dy * vise[0]; // la part du geste qui va en travers de la visée
+      let ax = px, ay = py; if (!g.bouge) { const ex = e.clientX - g.x0, ey = e.clientY - g.y0, d = Math.hypot(ex, ey); if (d < 7) return; g.bouge = true; ax = g.x0 + ex * 7 / d; ay = g.y0 + ey * 7 / d; } // les premiers pixels ne comptent pas : pas de saut
+      const b = blanche || p.billes[0], E = el.getBoundingClientRect(), cxb = E.left + X(b[0]), cyb = E.top + Y(b[1]), x0 = ax - cxb, y0 = ay - cyb, x1 = e.clientX - cxb, y1 = e.clientY - cyb;
+      // L'angle que le doigt vient de parcourir autour de la blanche. Trop près d'elle, il devient nerveux : on le freine en proportion.
+      const a = Math.atan2(x0 * y1 - y0 * x1, x0 * x1 + y0 * y1) * Math.min(1, Math.sqrt(Math.hypot(x0, y0) * Math.hypot(x1, y1)) / PRES);
+      g.v += (Math.hypot(x1 - x0, y1 - y0) / dt - g.v) * Math.min(1, dt / 50);
+      const l = Math.max(0, Math.min(1, (g.v - .06) / .8));
       g.passe.push([e.timeStamp, vise, px, py]); if (g.passe.length > 12) g.passe.shift();
-      pivoter(cote * g.sens * deg * Math.PI / 180);
+      pivoter(a * (.14 + .56 * l * l * (3 - 2 * l)));
     }
     redessiner();
   }
@@ -486,7 +482,7 @@ JEUX.billard = (() => {
     if (g.quoi === 'vise' && !g.bouge && e.timeStamp - g.t0 < 450) { // une touche sur une boule la vise
       const bl = blanche || p.billes[0]; let m = null, d = Math.max(1.5 * R, 20 / u); p.billes.forEach((b, k) => { if (k && b) { const h = Math.hypot(b[0] - g.q[0], b[1] - g.q[1]); if (h < d) { d = h; m = b; } } });
       if (m) { vibrer(5); viserVers(unit(m[0] - bl[0], m[1] - bl[1])); }
-    } else if (g.quoi === 'vise') { const a = g.passe.find(q => e.timeStamp - q[0] < 70); if (a && Math.hypot(a[2] - e.clientX, a[3] - e.clientY) < 5) vise = a[1]; } // le doigt qui se soulève bouge toujours un peu : on l'ignore
+    } else if (g.quoi === 'vise') { const a = g.passe.find(q => e.timeStamp - q[0] < 70); if (a && Math.hypot(a[2] - e.clientX, a[3] - e.clientY) < 3) vise = a[1]; } // le doigt qui se soulève bouge toujours un peu : on l'ignore
     else if (g.quoi === 'force') { const f = force; regler(0); if (f) return tirer([...vise.map(net), Math.round((.3 + f ** 1.7 * (VMAX - .3)) * 1e4) / 1e4, ...effet.map(v => Math.round(v * 1e3) / 1e3)], f); }
     redessiner();
   }
@@ -562,5 +558,5 @@ JEUX.billard = (() => {
     if (son && !document.hidden) { vibrer(20); Sons.jouer('tour'); }
     majFin(el, q);
   }
-  return { monter, maj, demonter, precharger: () => { charger().catch(() => {}); }, couleur: () => '#0c5341', simuler, tirer, legale: k => legale(p, k), POCHES, R, VMAX, etat: () => ({ vise, blanche, force, effet, anime, u, ox, oy, monde, suite }) };
+  return { monter, maj, demonter, precharger: () => { Sons.billard(); charger().catch(() => {}); }, couleur: () => '#0c5341', simuler, tirer, legale: k => legale(p, k), POCHES, R, VMAX, etat: () => ({ vise, blanche, force, effet, anime, u, ox, oy, monde, suite }) };
 })();

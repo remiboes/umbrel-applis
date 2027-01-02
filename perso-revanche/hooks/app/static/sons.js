@@ -54,6 +54,14 @@ const Sons = (() => {
     const s = ctx.createBufferSource(), g = ctx.createGain(); s.buffer = bois; s.playbackRate.value = .78 + Math.random() * .5; g.gain.value = .2 + 1.35 * vol; s.connect(g); g.connect(sortie); s.start(ctx.currentTime + t);
   }
 
+  const BILLARD = { bande: ['bande-1-6d22f6bc', 'bande-2-25166448'], bille_d: ['bille-d1-adb6e5ba', 'bille-d2-2f6f0dd4', 'bille-d3-d89b477e'], bille_f: ['bille-f1-c1595d26', 'bille-f2-cfecde71', 'bille-f3-13966722', 'bille-f4-2b820929'], casse: ['casse-1-84a97b29', 'casse-2-0e05f0f9'], poche: ['poche-1-74b69d3d', 'poche-2-1ef9034a', 'poche-3-49b36ea4'], queue: ['queue-1-6d05743d', 'queue-2-34669161', 'queue-3-ba75aaa8', 'queue-4-0e47078f'] };
+  const nomBillard = n => `billard-${n}.m4a`, dernierB = {};
+  /** Un enregistrement au hasard, jamais deux fois de suite le même, à une hauteur un peu différente à chaque fois. */
+  function billard(quoi, vol, o = {}) {
+    const l = BILLARD[quoi]; let i = Math.floor(Math.random() * l.length); if (i === dernierB[quoi]) i = (i + 1) % l.length; dernierB[quoi] = i;
+    echantillon(nomBillard(l[i]), { ...o, vol: vol * (.9 + Math.random() * .2), vitesse: (o.vitesse || 1) * (.97 + Math.random() * .06) });
+  }
+
   const sons = {
     touche: () => note(520, 0, .1, { vol: .3 }),
     carte: () => { glisse(0); pose(.3); },             // la carte part, puis se pose
@@ -101,11 +109,12 @@ const Sons = (() => {
     strike: () => { suite([392, 523, 659], 0, .075, .16, { type: 'square', vol: .09 }); [784, 1047, 1319].forEach(f => note(f, .24, .8, { vol: .16 })); bruit(6000, .24, .7, { vol: .12 }); suite([1568, 2093, 1568, 2093, 2637], .42, .07, .2, { type: 'sine', vol: .1 }); },
     spare: () => { suite([523, 784], 0, .09, .16, { type: 'square', vol: .08 }); [659, 988].forEach(f => note(f, .2, .5, { vol: .17 })); },
     rigole: () => { clac(0, .3); note(200, 0, .2, { type: 'sine', vol: .6, vers: 75 }); bruit(330, .05, .9, { vol: .7, q: 1.5, vers: 240 }); },
-    // Billard : le procédé en cuir, l'ivoire des boules, le caoutchouc des bandes, la chute dans la poche
-    queue: (f = .5) => { bruit(1900, 0, .022, { vol: .6 + .9 * f, q: .9, att: .001 }); note(760, 0, .04, { type: 'sine', vol: .5 + .6 * f, vers: 430, att: .001 }); note(215, 0, .07 + .04 * f, { type: 'triangle', vol: .3 + .7 * f, vers: 120, att: .002 }); },
-    bille: (f = .5) => { const v = .1 + 1.5 * f ** .65, h = 1 + Math.random() * .05; bruit(3600 + 2600 * f, 0, .012, { vol: v, q: 1.1, att: .0008 }); note(2350 * h, 0, .03 + .025 * f, { type: 'sine', vol: v * .7, vers: 2150 * h, att: .0008 }); note(4700 * h, 0, .016, { type: 'sine', vol: v * .35, att: .0008 }); note(1180 * h, 0, .024, { type: 'sine', vol: v * .3, att: .001 }); },
-    bande: (f = .5) => { note(128, 0, .1 + .07 * f, { type: 'sine', vol: .2 + 1.1 * f, vers: 62, att: .003 }); bruit(420, 0, .05, { type: 'lowpass', vol: .2 + .9 * f, att: .002 }); if (f > .45) bruit(1400, .004, .05, { vol: .18 * f, q: 2 }); },
-    poche: (f = .5) => { bruit(700, 0, .05, { type: 'lowpass', vol: .5 + .5 * f, att: .002 }); note(165, .01, .13, { type: 'sine', vol: .5 + .3 * f, vers: 72, att: .003 }); [[.15, .32], [.235, .22], [.3, .13]].forEach(([t, v]) => { note(1020 + Math.random() * 160, t, .03, { type: 'sine', vol: v * .55, vers: 820, att: .001 }); note(250, t, .05, { vol: v, vers: 170, att: .002 }); }); bruit(240, .32, .55, { type: 'lowpass', vol: .3, vers: 120, att: .08 }); },
+    // Billard : de vrais enregistrements (voir sons/CREDITS-billard.txt), choisis et dosés selon la force f, de 0 à 1, et placés de gauche à droite
+    queue: (f = .5) => billard('queue', .35 + .75 * f, { vitesse: .9 + .12 * f }),
+    bille: ([f, pan] = [.5, 0]) => { if (f < .24) billard('bille_d', .1 + 2.4 * f, { pan }); else billard('bille_f', .12 + .95 * f, { pan, vitesse: .97 + .06 * f }); },
+    casse: (f = 1) => { billard('casse', .5 + .6 * f); billard('bille_f', .5 * f, { quand: .045 }); billard('bille_f', .35 * f, { quand: .11 }); billard('bille_d', .3 * f, { quand: .19 }); },
+    bande: ([f, pan] = [.5, 0]) => billard('bande', .1 + 1.1 * f, { pan, vitesse: .9 + .16 * f }),
+    poche: ([f, pan] = [.5, 0]) => billard('poche', .55 + .45 * f, { pan }),
     tir: () => { tir = ctx.currentTime; bruit(900, 0, .2, { type: 'lowpass', vol: 1, vers: 150 }); note(160, 0, .18, { type: 'sine', vol: .6, vers: 60 }); note(1250, .05, .45, { type: 'sine', vol: .16, vers: 420 }); },
     eau: () => { const t = arrivee(); bruit(1100, t, .4, { vol: .45, vers: 380, att: .02 }); suite([420, 620, 360], t + .06, .07, .1, TROMBE); },
     touchee: () => { const t = arrivee(); boum(t); bruit(3200, t, .12, { vol: .4 }); },
@@ -135,7 +144,7 @@ const Sons = (() => {
   setInterval(() => { if (ctx?.state === 'running') for (const f of bruts.keys()) if (!prets.has(f)) decoder(f); }, 400);
 
   return {
-    preparer, echantillon,
+    preparer, echantillon, billard: () => preparer(Object.values(BILLARD).flat().map(nomBillard)),
     ouvrir, contexte: () => ctx, sortie: () => sortie, souffle: () => souffle,
     get muet() { return muet; },
     regler(m) { muet = m; try { localStorage.setItem('revanche-muet', m ? '1' : '0'); } catch {} if (!m) { ouvrir(); ctx?.resume().then(sons.zou).catch(() => {}); } },

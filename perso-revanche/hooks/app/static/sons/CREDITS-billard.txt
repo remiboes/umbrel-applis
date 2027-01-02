@@ -1,0 +1,18 @@
+Bruitages du billard : vrais enregistrements, tous placés par leurs auteurs dans le domaine public
+(CC0 1.0, https://creativecommons.org/publicdomain/zero/1.0/). Ils sont coupés, nivelés et encodés en AAC mono.
+Freesound n'étant pas joignable au moment du montage, les fichiers et leur licence ont été relevés dans les dépôts
+publics indiqués, qui recopient chacun la licence de la page d'origine.
+
+billard-bille-f1, bille-d3     « billiard ball clack », Za-Games, https://freesound.org/s/539854/ (1)
+billard-bille-f2, f3, f4, d2   « Pool balls.wav », bsumusictech, https://freesound.org/s/62331/ (1)
+billard-casse-2                « Pool balls.wav », bsumusictech, https://freesound.org/s/62331/ (1)
+billard-bille-d1               « BILLIARD pool shots- CsG.wav », csaszi, https://freesound.org/s/350918/ (1)
+billard-casse-1                « pool_break.wav », reg7783, https://freesound.org/s/204187/ (1)
+billard-queue-1, 2, 3, 4       « S02-22 Billiards cue stick hits ball.wav », craigsmith, https://freesound.org/s/675330/ (1)
+billard-bande-1, 2             « pool-ball-bounce-off-rail.wav », mccarthy@bedmas.com, https://freesound.org/s/42364/ (2)
+billard-poche-1                « B_1 pool ball falling.wav », Yarmonics / Stuart Bowditch, https://freesound.org/s/441857/ (2)
+billard-poche-2, 3             « Potting snooker balls.mp3 », Caitlin_100, https://freesound.org/s/365525/ (2, 3)
+
+(1) https://github.com/Ad04a/cue-clash-sounds (CREDITS.md)
+(2) https://github.com/Yang-Code01/pi-web-client (web/src/peer/billiards-assets/audio/CREDITS.md)
+(3) https://github.com/erikvanberkel/auto-snooker (sounds/CREDITS.md)
