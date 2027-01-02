@@ -1,0 +1,2 @@
+{"name":"Revanche","short_name":"Revanche","description":"Vos mini-jeux à deux, en direct","lang":"fr","id":"/","start_url":"/","scope":"/","display":"standalone","orientation":"portrait","background_color":"#f5512b","theme_color":"#f5512b",
+"icons":[{"src":"/icon-192.png","sizes":"192x192","type":"image/png"},{"src":"/icon-512.png","sizes":"512x512","type":"image/png"},{"src":"/icon-512.png","sizes":"512x512","type":"image/png","purpose":"maskable"}]}
