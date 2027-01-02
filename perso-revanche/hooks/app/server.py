@@ -1,5 +1,5 @@
 """Revanche : des mini-jeux à deux, en direct, entre amis. Serveur Python sans dépendance."""
-import hashlib, hmac, json, os, re, secrets, shutil, signal, smtplib, sys, threading, time
+import gzip, hashlib, hmac, json, os, re, secrets, shutil, signal, smtplib, sys, threading, time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import urlsplit
@@ -16,7 +16,9 @@ COOKIE, SESSION, INVITATION = "revanche", 400 * JOUR, 14 * JOUR
 JEUX = {"zou": zou, "bataille": bataille, "domino": domino, "mancala": mancala, "flechettes": flechettes, "bowling": bowling, "billard": billard}
 REACTIONS = ("Bien joué", "Aïe !", "Même pas mal", "Dépêche !", "Pardon…", "Mouahaha")
 TYPES = {".html": "text/html; charset=utf-8", ".css": "text/css; charset=utf-8", ".js": "text/javascript; charset=utf-8",
-         ".png": "image/png", ".svg": "image/svg+xml", ".woff2": "font/woff2", ".webmanifest": "application/manifest+json"}
+         ".png": "image/png", ".svg": "image/svg+xml", ".woff2": "font/woff2", ".webmanifest": "application/manifest+json",
+         ".m4a": "audio/mp4", ".mp3": "audio/mpeg", ".webp": "image/webp", ".jpg": "image/jpeg"}
+FIXES = ("lib", "musique")  # dossiers dont les fichiers changent de nom quand ils changent de contenu
 # Cloudflare fait garder les .css et .js plusieurs heures : leur adresse change donc avec leur contenu.
 VERSION = hashlib.sha256(b"".join(f.read_bytes() for f in sorted(STATIC.glob("*.*")))).hexdigest()[:12]
 
@@ -746,6 +748,17 @@ ROUTES = {("GET", "/api/etat"): (etat_public, False),
               "defier": defier, "defi": repondre_defi, "coup": coup, "revanche": revanche, "dire": dire, "cle": cle_notif, "abonner": abonner, "notif": lire_notif}.items()}}
 
 
+_compresses = {}
+
+
+def compresse(f, corps):
+    """Les fichiers de l'appli ne changent pas tant qu'elle tourne : on les compresse une seule fois."""
+    cle = (f, hash(corps))
+    if cle not in _compresses:
+        _compresses[cle] = gzip.compress(corps, 6)
+    return _compresses[cle]
+
+
 class Requete(BaseHTTPRequestHandler):
     server_version, sys_version, protocol_version, timeout = "Revanche", "", "HTTP/1.1", 30
 
@@ -759,7 +772,7 @@ class Requete(BaseHTTPRequestHandler):
         self.send_response(code)
         for k, v in {"Content-Type": nature, "Content-Length": str(len(corps)), "Cache-Control": cache, "Connection": "close",
                      "X-Content-Type-Options": "nosniff", "Referrer-Policy": "no-referrer",
-                     "Content-Security-Policy": "default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; base-uri 'none'; "
+                     "Content-Security-Policy": "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; base-uri 'none'; "
                      "form-action 'self'; frame-ancestors 'none'", **self.entetes}.items():
             self.send_header(k, v)
         self.end_headers()
@@ -852,6 +865,11 @@ class Requete(BaseHTTPRequestHandler):
         corps, cache = f.read_bytes(), "no-cache"
         if f.name in ("index.html", "sw.js"):
             corps, cache = corps.replace(b"__V__", VERSION.encode()), "no-store"
+        if f.parent.name in FIXES:
+            cache = "public, max-age=31536000, immutable"
+        if f.suffix in (".js", ".css", ".html", ".svg") and "gzip" in self.headers.get("Accept-Encoding", ""):
+            corps = compresse(f, corps)
+            self.entetes.update({"Content-Encoding": "gzip", "Vary": "Accept-Encoding"})
         self.repondre(200, corps, TYPES[f.suffix], cache)
 
     def log_message(self, *args):

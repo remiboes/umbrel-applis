@@ -200,6 +200,7 @@ function peindre() {
     veiller();
   }
   $('meta[name=theme-color]').content = p ? JEUX[lequel].couleur(p) : !r ? '#f5512b' : matchMedia('(prefers-color-scheme: dark)').matches ? '#121317' : '#ffffff';
+  if (quoi === 'pre') JEUX[lequel]?.precharger?.();
   if (p) JEUX[lequel].maj(p);
   else if (!S.connecte || !S.compte.complet) porte();
   else {
