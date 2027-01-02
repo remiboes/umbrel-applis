@@ -18,7 +18,7 @@ REACTIONS = ("Bien joué", "Aïe !", "Même pas mal", "Dépêche !", "Pardon…"
 TYPES = {".html": "text/html; charset=utf-8", ".css": "text/css; charset=utf-8", ".js": "text/javascript; charset=utf-8",
          ".png": "image/png", ".svg": "image/svg+xml", ".woff2": "font/woff2", ".webmanifest": "application/manifest+json",
          ".m4a": "audio/mp4", ".mp3": "audio/mpeg", ".webp": "image/webp", ".jpg": "image/jpeg"}
-FIXES = ("lib", "musique", "sons")  # dossiers dont les fichiers changent de nom quand ils changent de contenu
+FIXES = ("lib", "musique", "sons", "images")  # dossiers dont les fichiers changent de nom quand ils changent de contenu
 # Cloudflare fait garder les .css et .js plusieurs heures : leur adresse change donc avec leur contenu.
 VERSION = hashlib.sha256(b"".join(f.read_bytes() for f in sorted(STATIC.glob("*.*")))).hexdigest()[:12]
 

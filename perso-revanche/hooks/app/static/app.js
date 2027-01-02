@@ -7,7 +7,7 @@ const vibrer = m => { try { navigator.vibrate?.(m); } catch {} };
 const ICONES = {
   jouer: '<path d="M7 4.500v15l12-7.500z"/>', duels: '<path d="M8 4h8v6a4 4 0 0 1-8 0zM8 6H4c0 4 2 5 4 5M16 6h4c0 4-2 5-4 5M12 14v5M8 20h8"/>',
   note: '<path d="M9 18V5.500l11-2.500v12.500"/><circle cx="6.500" cy="18" r="2.500"/><circle cx="17.500" cy="15.500" r="2.500"/>', silence: '<path d="M9 18V5.500l11-2.500v12.500M3 4l18 17"/><circle cx="6.500" cy="18" r="2.500"/>',
-  son: '<path d="M4 9.500v5h3.500L12 18.500v-13L7.500 9.500zM15.500 9a4 4 0 0 1 0 6M18 6.500a8 8 0 0 1 0 11"/>', muet: '<path d="M4 9.500v5h3.500L12 18.500v-13L7.500 9.500zM16 9.500l5 5M21 9.500l-5 5"/>', plus: '<path d="M12 5v14M5 12h14"/>',
+  son: '<path d="M4 9.500v5h3.500L12 18.500v-13L7.500 9.500zM15.500 9a4 4 0 0 1 0 6M18 6.500a8 8 0 0 1 0 11"/>', muet: '<path d="M4 9.500v5h3.500L12 18.500v-13L7.500 9.500zM16 9.500l5 5M21 9.500l-5 5"/>', plus: '<path d="M12 5v14M5 12h14"/>', bas: '<path d="M6 9l6 6 6-6"/>',
   reglages: '<path d="M4 8h9M17 8h3M4 16h3M11 16h9"/><circle cx="15" cy="8" r="2"/><circle cx="9" cy="16" r="2"/>', croix: '<circle cx="12" cy="12" r="8.500"/><path d="M9 9l6 6M15 9l-6 6"/>', retour: '<path d="M15 5l-7 7 7 7"/>', melanger: '<path d="M4 7h4l8 10h4M4 17h4l2.500-3M13.500 10L16 7h4M18 4.500L20.500 7 18 9.500M18 14.500l2.500 2.500-2.500 2.500"/>',
 };
 const ic = n => `<svg class="ic" aria-hidden="true" viewBox="0 0 24 24">${ICONES[n]}</svg>`;
@@ -207,8 +207,11 @@ function peindre() {
     if (p) { $('#jeu').className = lequel; JEUX[lequel].monter($('#jeu'), p); }
     veiller();
   }
-  $('meta[name=theme-color]').content = p ? JEUX[lequel].couleur(p) : !r ? '#f5512b' : matchMedia('(prefers-color-scheme: dark)').matches ? '#121317' : '#ffffff';
-  if (quoi === 'pre') JEUX[lequel]?.precharger?.();
+  const fond = !pret || p || quoi === 'reglages' ? '' : SCENES[quoi === 'duels' ? jeuDuels() : quoi === 'pre' && JEUX[lequel] && S.autre ? lequel : jeuScene()].fond;
+  document.body.classList.toggle('sombre', !!fond);
+  document.body.style.setProperty('--scene', fond);
+  $('meta[name=theme-color]').content = p ? JEUX[lequel].couleur(p) : fond ? fond : !pret ? '#f5512b' : matchMedia('(prefers-color-scheme: dark)').matches ? '#121317' : '#ffffff';
+  if (quoi === 'pre' && JEUX[lequel]) { mettreEnScene(lequel); JEUX[lequel].precharger?.(); }
   if (p) { JEUX[lequel].maj(p); $('#jeu [data-stop]')?.setAttribute('aria-pressed', !!p.arret?.de); }
   else if (!S.connecte || !S.compte.complet) porte();
   else {
@@ -225,41 +228,67 @@ addEventListener('hashchange', () => { if (/^#[ivm]=/.test(location.hash)) retur
 
 function total() { return Object.values(S.victoires).reduce((t, v) => [t[0] + v[0], t[1] + v[1]], [0, 0]); }
 
-/** Les amis, à faire défiler. La pastille signale un défi reçu ou une partie où c'est mon tour. */
-function bandeAmis() {
-  if (!S.amis.length) return '';
-  return `<div class="amis" role="group" aria-label="Tes amis">${S.amis.map(x => {
-    const quoi = x.defi && !x.defi.de ? 'Défi !' : Object.values(x.parties).some(p => !p.fini && p.tour) ? 'À toi' : '';
-    return `<button data-ami="${x.id}" aria-pressed="${x.id === AMI}">${rond(x.nom, 'autre', x.present)}<b>${esc(x.nom)}</b>${quoi ? `<em>${quoi}</em>` : ''}</button>`;
-  }).join('')}<button data-inviter><span class="rond ajout">${ic('plus')}</span><b>Ajouter</b></button></div>`;
+/** L'ami choisi, en haut des deux pages. Le point signale un défi reçu ou un tour à jouer avec quelqu'un d'autre. */
+const appel = x => x.defi && !x.defi.de ? 'Défi !' : Object.values(x.parties).some(p => !p.fini && p.tour) ? 'À toi' : '';
+const pastille = () => S.autre
+  ? `<button class="pastille" data-amis aria-label="${esc(S.autre)}, ${S.present ? 'en ligne' : 'hors ligne'}. Changer d’ami">${rond(S.autre, 'autre', S.present)}<b>${esc(S.autre)}</b>${ic('bas')}${S.amis.some(x => x.id !== AMI && appel(x)) ? '<i class="point"></i>' : ''}</button>`
+  : `<button class="pastille" data-inviter><span class="rond ajout">${ic('plus')}</span><b>Inviter</b></button>`;
+function feuilleAmis() {
+  feuille('Jouer avec', '', `<div class="amis">${S.amis.map(x => `<button data-ami="${x.id}" aria-pressed="${x.id === AMI}">${rond(x.nom, 'autre', x.present)}<span><b>${esc(x.nom)}</b><small>${x.present ? 'En ligne' : 'Hors ligne'}</small></span>${appel(x) ? `<em>${appel(x)}</em>` : ''}</button>`).join('')}<button data-inviter><span class="rond ajout">${ic('plus')}</span><b>Ajouter quelqu’un</b></button></div><button class="texte" data-fermer>Fermer</button>`);
 }
 const demandes = () => S.demandes.map(d => `<div class="bloc demande"><p><b>${esc(d.nom)}</b> veut jouer avec toi.</p><div class="ligne"><button class="plein" data-demande="${d.id}" data-oui>Accepter</button><button class="texte" data-demande="${d.id}">Refuser</button></div></div>`).join('');
 
 const proposerNotifs = () => aboVu && !abonne && S.autre && pushPossible() && !garder.lire('revanche-notifs', {}).tard
   ? '<div class="bloc demande"><p><b>Une notification quand on t’invite</b><br>Même si l’appli n’est pas ouverte.</p><div class="ligne"><button class="plein" data-notif>Activer</button><button class="texte" data-notif-tard>Plus tard</button></div></div>' : '';
 
+// --- La scène : un jeu en grand, tous les autres dessous ---
+let scene = '', sceneDe = 0, filtre = '';
+const enCours = k => S.parties[k] && !S.parties[k].fini ? S.parties[k] : null;
+/** Le jeu en scène : celui qu'on a touché, sinon celui qui attend quelque chose, sinon le dernier joué. */
+function jeuScene() {
+  if (scene && sceneDe === AMI) return scene;
+  const l = Object.keys(NOMS);
+  return (S.defi?.de && S.defi.jeu) || l.find(k => enCours(k)?.tour) || l.find(enCours) || S.duels[0]?.jeu || 'zou';
+}
+const mettreEnScene = k => { scene = k; sceneDe = AMI; };
+const jeuDuels = () => filtre && S.victoires[filtre] ? filtre : S.duels[0]?.jeu || jeuScene();
+const grande = k => `<img src="${SCENES[k].haute}" alt="" decoding="sync">`;
+const vignette = k => `<img src="${SCENES[k].large}" alt="" decoding="sync"${SCENES[k].vers ? ` style="object-position:${SCENES[k].vers}"` : ''}>`;
+const numero = n => n > 99 ? ' class="long"' : '';
+/** Un fondu quand on change de jeu, jamais quand l'état du serveur change. */
+function changerScene() { peindre(); if (!calme.matches) $('#vue .plan img')?.animate([{ opacity: .25, transform: 'scale(1.03)' }, { opacity: 1, transform: 'none' }], { duration: 260, easing: 'ease-out' }); }
+let images = null;
+/** Toutes les images d'avance, pour que chaque jeu s'affiche dès qu'on le touche. */
+function chargerImages() { images ??= Object.keys(NOMS).flatMap(k => [SCENES[k].large, SCENES[k].haute]).map(u => Object.assign(new Image(), { src: u })); }
+
 function accueil() {
-  const [a, b] = total(), encours = Object.values(S.parties).filter(p => !p.fini)[0];
-  let action;
-  if (!S.autre) action = '<button class="gros" data-inviter>Inviter quelqu’un à jouer</button>';
-  else if (S.defi?.de) action = `<div class="gros envoye"><span>Défi envoyé à ${esc(S.autre)}</span><button data-retirer>Annuler</button></div>`;
-  else if (encours) action = `<a class="gros" href="#jeu/${encours.jeu}">Reprendre ${LES[encours.jeu]}, ${encours.score.join(' à ')}</a>`;
-  else action = `<a class="gros" href="#pre/zou">Lancer un Zou</a>`;
-  return `<section class="face"><h1>Revanche</h1><div class="duo"><div>${rond(S.moi, 'moi')}Toi</div>${S.autre ? `<div>${esc(S.autre)}${rond(S.autre, 'autre', S.present)}</div>` : ''}</div>
-<div class="total" aria-label="${a} victoires à ${b}"><span>${a}</span><span>${b}</span></div>${action}</section>
-<section class="contenu">${demandes()}${proposerNotifs()}${bandeAmis()}<div class="titre"><h2>${S.autre ? `Défier ${esc(S.autre)}` : 'Vos jeux'}</h2>${S.autre ? `<span>${S.present ? 'En ligne' : 'Hors ligne'}</span>` : ''}</div>
-<div class="tuiles">${Object.entries(TUILES).map(([k, t]) => {
-    const pret = !!NOMS[k], v = S.victoires[k], p = S.parties[k];
-    return `<${pret ? `a href="#${p && !p.fini ? 'jeu' : 'pre'}/${k}"` : 'div'} class="tuile${pret ? '' : ' bientot'}" style="grid-column:span ${t.large};--f:${t.fond};--e:${t.encre}"><svg aria-hidden="true" viewBox="0 0 ${t.large === 3 ? 174 : 112} 128" preserveAspectRatio="xMidYMid slice">${t.art}</svg><b>${t.nom}</b><span>${pret ? (v ? v.join(' à ') : 'Nouveau') : 'Bientôt'}</span></${pret ? 'a' : 'div'}>`;
-  }).join('')}</div></section>`;
+  setTimeout(chargerImages, 600);
+  const [a, b] = total(), k = jeuScene(), p = enCours(k), v = S.victoires[k], envoye = S.defi?.de && S.defi.jeu === k, n = Object.keys(NOMS).length % 4;
+  const action = !S.autre ? '<button class="gros" data-inviter>Inviter un ami</button>' : envoye ? '<button class="gros" data-retirer>Annuler</button>' : p ? `<a class="gros" href="#jeu/${k}">Reprendre</a>` : `<a class="gros" href="#pre/${k}">Jouer</a>`;
+  const ligne = !S.autre ? 'Il te faut un adversaire' : envoye ? `On attend ${esc(S.autre)}…` : p ? `${p.tour ? 'À toi de jouer' : `Au tour de ${esc(S.autre)}`}${v ? `, ${v.join(' à ')}` : ''}` : v ? v.join(' à ') : 'Nouveau';
+  return `<section class="scene"><div class="plan">${S.autre ? `<a href="#pre/${k}" aria-label="${NOMS[k]}, règles et défi">${grande(k)}</a>` : grande(k)}
+<div class="tete">${pastille()}${S.autre ? `<a class="points" href="#duels" aria-label="Duels : ${a} à ${b}"><span>${a}</span><span>${b}</span></a>` : ''}</div>
+<div class="legende"><div><h1>${NOMS[k]}</h1><p>${ligne}</p></div>${action}</div></div>
+${demandes()}${proposerNotifs()}<div class="grille">${Object.keys(NOMS).map(j => {
+    const moi = S.autre && enCours(j)?.tour;
+    return `<button data-scene="${j}" aria-pressed="${j === k}" aria-label="${NOMS[j]}${moi ? ', à toi de jouer' : ''}">${vignette(j)}<b>${SCENES[j].court}</b>${moi ? '<i class="point"></i>' : ''}</button>`;
+  }).join('')}<button class="hasard" data-hasard style="grid-column:span ${4 - n}">${n === 3 ? 'Au hasard' : 'Un jeu au hasard'}</button></div></section>`;
 }
 
 function duels() {
-  const n = S.serie, quand = t => { const d = new Date(t * 1000), j = new Date(); return d.toDateString() === j.toDateString() ? d.toLocaleTimeString('fr', { hour: 'numeric', minute: '2-digit' }) : d.toLocaleDateString('fr', { day: 'numeric', month: 'short' }); };
-  if (!S.duels.length) return `<section class="contenu page"><h1>Duels</h1>${bandeAmis()}<p class="vide">Vos manches apparaîtront ici dès la première partie.</p></section>`;
-  return `<section class="contenu page"><h1>Duels</h1>${bandeAmis()}<p class="serie ${n > 0 ? 'moi' : 'autre'}"><b>${Math.abs(n)}</b><span>${Math.abs(n) > 1 ? 'victoires d’affilée' : 'dernière victoire'}<br>pour ${n > 0 ? 'toi' : esc(S.autre)}</span></p>
-${Object.entries(S.victoires).map(([k, [a, b]]) => `<div class="barre"><div><b>${NOMS[k]}</b><span>${a} à ${b}</span></div><div class="jauge"><i style="width:${100 * a / (a + b)}%"></i></div></div>`).join('')}
-<h2>Dernières manches</h2><ul class="liste">${S.duels.map(d => `<li><span class="pion ${d.g ? 'moi' : 'autre'}"></span><span>${d.g ? 'Toi' : esc(S.autre)}</span><span>${nomMode(d.jeu, d)}</span><time>${quand(d.t)}</time></li>`).join('')}</ul></section>`;
+  const quand = t => { const d = new Date(t * 1000), j = new Date(); return d.toDateString() === j.toDateString() ? d.toLocaleTimeString('fr', { hour: 'numeric', minute: '2-digit' }) : d.toLocaleDateString('fr', { day: 'numeric', month: 'short' }); };
+  const k = filtre && S.victoires[filtre] ? filtre : '', [a, b] = k ? S.victoires[k] : total(), n = S.serie, qui = n > 0 ? 'toi' : esc(S.autre);
+  const note = k ? (a === b ? 'Égalité' : a > b ? `Tu mènes de ${a - b}` : `${esc(S.autre)} mène de ${b - a}`) : !n ? '' : Math.abs(n) > 1 ? `${Math.abs(n)} manches d’affilée pour ${qui}` : `Dernière manche pour ${qui}`;
+  const liste = S.duels.filter(d => !k || d.jeu === k);
+  return `<section class="scene duels"><div class="plan">${grande(jeuDuels())}<div class="tete"><h1>Duels</h1>${pastille()}</div>
+${S.autre ? `<div class="face"><p>Toi<b${numero(a)}>${a}</b></p><p>${esc(S.autre)}<b${numero(b)}>${b}</b></p></div>` : ''}</div>
+${!S.autre ? '<p class="vide">Invite quelqu’un pour commencer à compter les points.</p><button class="gros" data-inviter>Inviter un ami</button>' : !S.duels.length ? '<p class="vide">Vos manches apparaîtront ici dès la première partie.</p>'
+  : `<p class="resume"><b>${k ? NOMS[k] : 'Tous les jeux'}</b><span>${note}</span></p>
+<div class="grille"><button class="hasard" data-filtre="" aria-pressed="${!k}">Tous les jeux</button>${Object.keys(NOMS).filter(j => S.victoires[j]).map(j => {
+    const [x, y] = S.victoires[j];
+    return `<button data-filtre="${j}" aria-pressed="${j === k}" aria-label="${NOMS[j]}, ${x} à ${y}"><span class="marques">${vignette(j)}<span><i style="width:${Math.round(28 + 44 * x / (x + y || 1))}%">${x}</i><i>${y}</i></span></span><b>${SCENES[j].court}</b></button>`;
+  }).join('')}</div>
+${liste.length ? `<ul class="liste" aria-label="Dernières manches">${liste.map(d => `<li><b>${nomMode(d.jeu, d)}</b><span class="pion ${d.g ? 'moi' : 'autre'}"></span><span>${d.g ? 'Toi' : esc(S.autre)}</span><time>${quand(d.t)}</time></li>`).join('')}</ul>` : ''}`}</section>`;
 }
 
 const champ = (nom, titre, attrs, v = '') => `<label for="c-${nom}">${titre}</label><input id="c-${nom}" name="${nom}" ${attrs} value="${esc(v)}">`;
@@ -323,20 +352,22 @@ const EFFETS = {
   E: 'Vous échangez toutes vos cartes. Parfait quand l’autre crie Zou.', V: 'Dévoile une carte de l’autre jusqu’à ce qu’elle soit jouée, puis tu rejoues.', T: 'Vos deux mains sont mélangées, puis repartagées à égalité.',
   K: 'Ton bisou s’affiche en grand chez l’autre, qui passe son tour.', B: 'Renvoie un +2, ou tout le cumul, à l’envoyeur.', C: 'Tu choisis une de tes cartes et tu l’offres à l’autre.',
 };
-const cadrage = jeu => `viewBox="${TUILES[jeu].large === 3 ? '0 20 174 108' : jeu === 'mancala' ? '-8 14 174 106' : '-16 24 174 106'}" preserveAspectRatio="xMidYMid slice"`;
 const segments = (cle, t, choix, note) => `<h3 class="seg-t">${t}</h3><div class="choix seg">${Object.entries(choix).sort((a, b) => (+a[0] || 999) - (+b[0] || 999)).map(([v, n]) => `<button data-option="${cle}" data-val="${v}" aria-pressed="${opts[cle] === +v}">${n}</button>`).join('')}</div>${note ? `<p class="seg-n">${note}</p>` : ''}`;
 const interrupteur = (cle, t, d) => `<button class="regle" role="switch" aria-checked="${opts[cle]}" data-regle="${cle}"><span><b>${t}</b><small>${d}</small></span><i></i></button>`;
 function avant(jeu) {
-  const z = opts.mode === 'zinzin', p = S.parties[jeu], la = opts.cartes.includes(carteVue);
-  const bas = S.defi?.de && S.defi.jeu === jeu ? `<div class="gros sombre envoye"><span>On attend ${esc(S.autre)}…</span><button data-retirer>Annuler</button></div>${S.present ? '' : `<p class="note">${S.autreNotif ? `${esc(S.autre)} va recevoir une notification.` : `${esc(S.autre)} verra ton défi en ouvrant l’appli.`}</p>`}`
-    : `<button class="gros sombre" data-defier="${jeu}">Défier ${esc(S.autre)}</button>${p && !p.fini ? '<p class="note">Votre partie en cours sera remplacée.</p>' : ''}`;
-  const tete = `<div class="haut"><a class="bouton-rond" href="#" aria-label="Retour">${ic('retour')}</a><h1>${NOMS[jeu]}</h1></div>`;
-  if (jeu !== 'zou') return `<section class="contenu page pre">${tete}<div class="affiche" style="background:${TUILES[jeu].fond}"><svg aria-hidden="true" ${cadrage(jeu)}>${TUILES[jeu].art}</svg></div>${BUTS[jeu] ? `<p class="but">${BUTS[jeu]}</p>` : ''}${REGLES[jeu] ? `<h2>Vos règles</h2>${REGLES[jeu].map(r => typeof r[2] === 'object' ? segments(...r) : interrupteur(...r)).join('')}` : ''}<div class="pied">${bas}</div></section>`;
-  return `<section class="contenu page pre">${tete}<div class="choix"><button data-mode="classique" aria-pressed="${!z}">Classique</button><button data-mode="zinzin" aria-pressed="${z}">Zinzin</button></div>
-${z ? `<h2>Vos cartes en plus</h2><div class="paquet">${Object.keys(ZINZIN).map(k => `<button data-carte="${k}" aria-pressed="${k === carteVue}" aria-label="${esc(ZINZIN[k].n)}" class="${opts.cartes.includes(k) ? '' : 'retiree'}">${face({ k: 'f', v: k })}</button>`).join('')}</div>
+  const z = opts.mode === 'zinzin', p = enCours(jeu), v = S.victoires[jeu], la = opts.cartes.includes(carteVue), attend = S.defi?.de && S.defi.jeu === jeu;
+  const defier = c => attend ? `<div class="gros envoye"><span>On attend ${esc(S.autre)}…</span><button data-retirer>Annuler</button></div>${S.present ? '' : `<p class="note">${S.autreNotif ? `${esc(S.autre)} va recevoir une notification.` : `${esc(S.autre)} verra ton défi en ouvrant l’appli.`}</p>`}`
+    : `<button class="${c}" data-defier="${jeu}">${p ? 'Relancer un défi' : `Défier ${esc(S.autre)}`}</button>${p ? '<p class="note">Votre partie en cours sera remplacée.</p>' : ''}`;
+  const reprendre = p && !attend, mode = jeu === 'zou' ? `<div class="choix"><button data-mode="classique" aria-pressed="${!z}">Classique</button><button data-mode="zinzin" aria-pressed="${z}">Zinzin</button></div>` : '';
+  const regles = jeu === 'zou' ? `${z ? `<h2>Vos cartes en plus</h2><div class="paquet">${Object.keys(ZINZIN).map(k => `<button data-carte="${k}" aria-pressed="${k === carteVue}" aria-label="${esc(ZINZIN[k].n)}" class="${opts.cartes.includes(k) ? '' : 'retiree'}">${face({ k: 'f', v: k })}</button>`).join('')}</div>
 <div class="bloc effet"><div class="ligne"><b>${esc(ZINZIN[carteVue].n)}</b><button data-paquet aria-pressed="${la}">${la ? 'Dans le paquet' : 'Retirée'}</button></div><p>${EFFETS[carteVue]}</p></div>` : ''}
-<h2>Vos règles maison</h2>${interrupteur('cumul', 'Cumuler les +2', 'Un +2 répond à un +2, et l’addition grimpe.')}${interrupteur('oubli', 'Oublier Zou coûte 2 cartes', 'Si l’autre dit « Contre ! » avant toi.')}
-<div class="pied">${bas}</div></section>`;
+<h2>Vos règles maison</h2>${interrupteur('cumul', 'Cumuler les +2', 'Un +2 répond à un +2, et l’addition grimpe.')}${interrupteur('oubli', 'Oublier Zou coûte 2 cartes', 'Si l’autre dit « Contre ! » avant toi.')}`
+    : `${BUTS[jeu] ? `<h2>Le but</h2><p class="but">${BUTS[jeu]}</p>` : ''}${REGLES[jeu] ? `<h2>Vos règles</h2>${REGLES[jeu].map(r => typeof r[2] === 'object' ? segments(...r) : interrupteur(...r)).join('')}` : ''}`;
+  return `<section class="ouvert"><div class="plan">${grande(jeu)}<a class="bouton-rond" href="#" aria-label="Retour aux jeux">${ic('retour')}</a>
+<div class="titre"><h1>${NOMS[jeu]}</h1><p><span>${SCENES[jeu].sous}</span><b>${v ? v.join(' à ') : 'Nouveau'}</b></p>
+${reprendre ? '' : mode}
+${reprendre ? `<a class="gros" href="#jeu/${jeu}">Reprendre la partie</a>` : defier('gros')}<button class="texte" data-regles>${jeu === 'zou' || REGLES[jeu] ? 'Voir et choisir les règles' : 'Voir les règles'}</button></div></div>
+<div class="regles">${reprendre ? mode : ''}${regles}<div class="pied">${defier('gros')}</div></div></section>`;
 }
 
 // --- Entrée dans l'appli ----------------------------------------------------
@@ -430,8 +461,8 @@ function feuilleDefi() {
   if (f.open && f.dataset.quoi === 'arret' && !Object.values(S.parties || {}).some(p => p.id === f.dataset.partie && !p.fini)) f.close();
   if (!d) { if (!feuilleArret(f) && f.open && f.dataset.quoi === 'defi') f.close(); return; }
   if (f.open && f.dataset.id === d.id) return;
-  const o = d.options, t = TUILES[d.jeu], r = d.jeu === 'zou' ? [o.cumul && 'les +2 se cumulent', !o.oubli && 'oublier Zou ne coûte rien'].filter(Boolean).join(', ') : (REGLES[d.jeu] || []).filter(g => g[0] !== 'piste').map(g => g[4]?.[o[g[0]]] && typeof g[4] === 'object' ? g[4][o[g[0]]] : typeof g[2] === 'object' ? (o[g[0]] ? 'en ' : '') + g[2][o[g[0]]].toLowerCase() : o[g[0]] ? g[3] : g[4]).join(', ');
-  f.innerHTML = `<div class="affiche" style="background:${t.fond}"><svg aria-hidden="true" ${cadrage(d.jeu)}>${t.art}</svg></div><h2 id="feuille-titre">${esc(x.nom)} te défie !</h2><p><b>${nomMode(d.jeu, o)}</b>${r ? ` : ${r}.` : '.'}</p><button class="gros sombre" data-accepter="${d.id}" data-de="${x.id}" data-jeu="${d.jeu}">Jouer</button><button class="texte" data-refuser="${d.id}" data-de="${x.id}">Pas maintenant</button>`;
+  const o = d.options, r = d.jeu === 'zou' ? [o.cumul && 'les +2 se cumulent', !o.oubli && 'oublier Zou ne coûte rien'].filter(Boolean).join(', ') : (REGLES[d.jeu] || []).filter(g => g[0] !== 'piste').map(g => g[4]?.[o[g[0]]] && typeof g[4] === 'object' ? g[4][o[g[0]]] : typeof g[2] === 'object' ? (o[g[0]] ? 'en ' : '') + g[2][o[g[0]]].toLowerCase() : o[g[0]] ? g[3] : g[4]).join(', ');
+  f.innerHTML = `<div class="affiche" style="background:${SCENES[d.jeu].fond}">${vignette(d.jeu)}</div><h2 id="feuille-titre">${esc(x.nom)} te défie !</h2><p><b>${nomMode(d.jeu, o)}</b>${r ? ` : ${r}.` : '.'}</p><button class="gros sombre" data-accepter="${d.id}" data-de="${x.id}" data-jeu="${d.jeu}">Jouer</button><button class="texte" data-refuser="${d.id}" data-de="${x.id}">Pas maintenant</button>`;
   f.dataset.quoi = 'defi'; f.dataset.id = d.id; if (!f.open) f.showModal();
 }
 $('#feuille').addEventListener('close', () => { delete $('#feuille').dataset.id; });
@@ -495,7 +526,12 @@ document.addEventListener('click', async e => {
   else if (d.defier) { b.disabled = true; if (!await envoyer('defier', { ami: AMI, jeu: d.defier, options: opts })) b.disabled = false; }
   else if (d.accepter) { b.disabled = true; if (await envoyer('defi', { ami: +d.de, id: d.accepter, oui: true })) { choisir(+d.de); Sons.jouer('depart'); $('#feuille').close(); if (location.hash) location.replace('#jeu/' + d.jeu); else location.hash = 'jeu/' + d.jeu; peindre(); } }
   else if (d.refuser) { await envoyer('defi', { ami: +d.de, id: d.refuser, oui: false }); }
-  else if (d.ami) { choisir(+d.ami); peindre(); }
+  else if ('amis' in d) feuilleAmis();
+  else if (d.ami) { $('#feuille').close(); choisir(+d.ami); peindre(); }
+  else if (d.scene) { if (d.scene === jeuScene() && S.autre) location.hash = 'pre/' + d.scene; else { mettreEnScene(d.scene); changerScene(); } }
+  else if ('hasard' in d) { const l = Object.keys(NOMS).filter(k => k !== jeuScene()); mettreEnScene(l[Math.floor(Math.random() * l.length)]); scrollTo(0, 0); changerScene(); }
+  else if ('filtre' in d) { filtre = d.filtre; changerScene(); }
+  else if ('regles' in d) $('.regles').scrollIntoView({ behavior: calme.matches ? 'auto' : 'smooth' });
   else if (d.demande) { b.disabled = true; if (await envoyer('demande', { ami: +d.demande, oui: 'oui' in d }) && 'oui' in d) { choisir(+d.demande); peindre(); } }
   else if (d.oter) feuille(`Retirer ${esc(S.amis.find(x => x.id === +d.oter)?.nom)} ?`, 'Vous ne pourrez plus jouer ensemble. Si vous redevenez amis, vous retrouverez vos scores.', `<button class="gros sombre" data-oterai="${d.oter}">Retirer</button><button class="texte" data-fermer>Annuler</button>`);
   else if (d.oterai) { b.disabled = true; await envoyer('retirer', { ami: +d.oterai }); $('#feuille').close(); }
