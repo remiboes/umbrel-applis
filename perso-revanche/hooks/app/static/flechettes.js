@@ -3,8 +3,8 @@ JEUX.flechettes = (() => {
   // Une vraie cible : les rayons sont ceux d'un modèle de compétition, le bord du double (170 mm) valant 1. Les mêmes dans flechettes.py
   const SECTEURS = [20, 1, 18, 4, 13, 6, 10, 15, 2, 17, 3, 19, 7, 16, 8, 11, 14, 9, 12, 5];
   const mm = v => v / 170, GROS = 1.2, CENTRE = mm(6.35), BULLE = mm(15.9), TRIPLE = [mm(99), mm(107)], DOUBLE = [mm(162), 1], BORD = mm(225.5);
-  const MUR = -.24, COTES = 2.06, LOIN = 15.3, MAIN = 10.3; // le mur, l'œil et la main, sur l'axe qui va de la cible au joueur
-  let el, zone, p, manche, vu, suite, passage = 0, enVol = 0, tenue = null, T3 = null, sc = null, W = 0, H = 0, R = 1, cx = 0, cy = 0, neuve3D = null;
+  const MUR = -.24, COTES = 2.06, LOIN = 15.3; // le mur et l'œil, sur l'axe qui va de la cible au joueur
+  let el, zone, p, manche, vu, suite, passage = 0, enVol = 0, aVoir = 0, tenue = null, T3 = null, sc = null, W = 0, H = 0, R = 1, cx = 0, cy = 0, MAIN = 7, pre = null, cible = [0, 0];
   const pause = ms => new Promise(f => setTimeout(f, ms)), borne = (v, a, b) => Math.max(a, Math.min(b, v)), doux = k => k * k * (3 - 2 * k);
   const sait = () => { try { return localStorage.getItem('revanche-flechettes') === '1'; } catch { return true; } };
   let charge = null;
@@ -23,27 +23,36 @@ JEUX.flechettes = (() => {
     return Sons.echantillon(l[i], { vol: vol * (.9 + Math.random() * .2), vitesse: .96 + Math.random() * .08, ...o });
   }
 
-  // --- Le geste : tout vient du doigt, rien ne montre où la fléchette va tomber ---
-  const V0 = 2.1, HAUT = 1.35, PLUS = .35, COTE = 3.4, HASARD = .022; // vitesse qui arrive au centre (px/ms), effet de la vitesse (plus fort loin de la normale), effet de la direction, tremblement
-  function place(pts, t) {
+  // --- Le geste : la pointe de la fléchette tenue montre où l'on vise, le lancer y ajoute son écart ---
+  const COTE = 2.5, HAUT = .8, HAUT_MAX = .42; // effet de la direction, effet de la vitesse, et son plus grand écart
+  function place(pts, t) { // un écran n'envoie rien tant que le doigt est immobile : après un long silence, il n'a bougé qu'à la fin
     if (t <= pts[0].t) return pts[0];
-    for (let i = 1; i < pts.length; i++) if (pts[i].t >= t) { const a = pts[i - 1], b = pts[i], k = (t - a.t) / (b.t - a.t || 1); return { x: a.x + (b.x - a.x) * k, y: a.y + (b.y - a.y) * k }; }
+    for (let i = 1; i < pts.length; i++) if (pts[i].t >= t) { const a = pts[i - 1], b = pts[i], d = b.t - a.t > 36 ? 16 : b.t - a.t || 1, k = Math.max(0, 1 - (b.t - t) / d); return { x: a.x + (b.x - a.x) * k, y: a.y + (b.y - a.y) * k }; }
     return pts.at(-1);
   }
-  /** Vitesse et direction au plus fort du geste, juste avant que le doigt se lève. On mesure sur des durées fixes : 60 ou 120 points par seconde, c'est pareil. */
+  /** Lit un lancer : sa vitesse, sa direction, et le point que l'on visait juste avant. Rend null si le doigt n'a pas lancé.
+   *  On mesure sur des durées fixes : 60 ou 120 points par seconde, c'est pareil. */
   function mesurer(pts, leve) {
-    const f = pts.at(-1).t; let v = 0, fin = 0;
-    if (leve - f > 90) return null; // le doigt s'est arrêté : on repose la fléchette
-    if (place(pts, f).y - place(pts, f - 40).y > 3) return null; // il est revenu en arrière : on annule
-    for (let e = f; e >= f - 90; e -= 4) { const a = place(pts, e - 24), b = place(pts, e), y = (a.y - b.y) / 24; if (y > v) { v = y; fin = e; } }
-    if (!v) return null;
-    const a = place(pts, fin - 45), b = place(pts, fin), pente = (b.x - a.x) / (a.y - b.y || 1e-6);
-    return v * Math.hypot(1, pente) < .45 || Math.abs(pente) > 1.7 || a.y - b.y < 12 ? null : { v: v * Math.hypot(1, pente), pente };
+    const f = pts.at(-1).t, monte = (t, d) => (place(pts, t - d).y - place(pts, t).y) / d; let v = 0, fin = 0;
+    if (leve - f > 90 || place(pts, f).y - place(pts, f - 40).y > 3) return null; // arrêté, ou revenu en arrière : on garde la fléchette
+    for (let e = f; e >= f - 90; e -= 4) { const y = monte(e, 24); if (y > v) { v = y; fin = e; } }
+    if (v < .45) return null;
+    let t0 = fin - 16; while (t0 > pts[0].t && t0 > fin - 400 && monte(t0, 16) > Math.max(.12, .08 * v)) t0 -= 4; // le début de l'élan
+    const a = place(pts, t0), b = place(pts, fin), pente = (b.x - a.x) / (a.y - b.y || 1e-6); let vise = a, haut = t0;
+    if (a.y - b.y < 18 || Math.abs(pente) > 1.2) return null;
+    for (let t = t0; t >= t0 - 420 && t >= pts[0].t; t -= 4) if (place(pts, t).y < place(pts, haut).y - .5) haut = t;
+    const recul = a.y - place(pts, haut).y; // un petit recul pour prendre de l'élan ne change pas ce qu'on visait
+    if (recul > 5 && recul <= 45) { let t = t0; while (t > haut && place(pts, t).y > a.y - 4) t -= 4; if (t0 - t < 90) vise = place(pts, haut); }
+    return { v: v * Math.hypot(1, pente), pente, x: vise.x, y: vise.y };
   }
-  const hauteur = u => HAUT * u + PLUS * u ** 3;
-  /** Le point d'arrivée : de côté selon la direction et l'endroit du lâcher, en hauteur selon la vitesse. dx : écart au milieu, en rayons de cible. */
-  const arrivee = (g, dx, h = () => 0) => [dx + COTE * g.pente + h(), -hauteur(Math.log(g.v / V0)) + h()].map(v => Math.round(borne(v, -2.9, 2.9) * 1e4) / 1e4);
-  const hasard = () => HASARD * Math.sqrt(-2 * Math.log(Math.random() || 1e-9)) * Math.cos(Math.random() * 2 * Math.PI);
+  // Chaque main a sa pente et sa vitesse naturelles. Le jeu les apprend peu à peu : seul l'écart avec ton geste habituel compte.
+  const NEUVE = { n: 0, pente: 0, v: Math.log(2.1) };
+  let main = garder.lire('revanche-flechettes-main', NEUVE);
+  if (!['n', 'pente', 'v'].every(c => Number.isFinite(main[c]))) main = { ...NEUVE };
+  function apprendre(m, g) { const q = Math.max(.05, 1 / (m.n + 3)); return { n: Math.min(m.n + 1, 99), pente: borne(m.pente + (borne(g.pente, -.35, .35) - m.pente) * q, -.25, .25), v: m.v + (borne(Math.log(g.v), 0, 1.45) - m.v) * q }; }
+  /** L'écart que le geste ajoute au point visé, en rayons de cible. */
+  const ecart = (g, m) => [COTE * (g.pente - m.pente), -HAUT_MAX * Math.tanh(HAUT * (Math.log(g.v) - m.v) / HAUT_MAX)];
+  const net = v => Math.round(borne(v, -2.9, 2.9) * 1e4) / 1e4;
   function valeur(x, y) { // comme le serveur, qui a le dernier mot
     const r = Math.hypot(x, y);
     if (r <= BULLE) return [25, r <= CENTRE ? 2 : 1];
@@ -61,12 +70,12 @@ JEUX.flechettes = (() => {
 
   // --- La page ---
   function monter(e, partie) {
-    el = e; el.classList.add('plat'); manche = null; p = null; tenue = null; suite = Promise.resolve(); enVol = 0;
+    el = e; el.classList.add('plat'); manche = null; p = null; tenue = null; suite = Promise.resolve(); enVol = aVoir = 0; pre = null; cible = [0, 0];
     const jeton = ++passage;
     vu = partie.evts.at(-1)?.n ?? 0; Sons.preparer(Object.values(BRUITS).flat());
     el.innerHTML = `<div class="zone"><p class="attend">On allume les lumières…</p></div>${entete()}<div class="tableau"><div class="restes"><div class="moi"><span>Toi</span><b></b></div><div class="autre"><span>${esc(S.autre)}</span><b></b></div></div><div class="etat"><div aria-live="polite"><b></b><small></small></div><div class="volee" aria-label="Volée"><i></i><i></i><i></i><b class="somme" aria-label="Total de la volée"></b></div></div></div><div class="geste" hidden><svg viewBox="0 0 60 120" aria-hidden="true"><path d="M14 42L30 24L46 42M14 66L30 48L46 66M14 90L30 72L46 90"/></svg><p></p></div><p class="bulle autre"></p><p class="bulle moi"></p><p class="banniere"></p>${reactions()}${fin()}`;
     zone = el.querySelector('.zone');
-    zone.onpointerdown = appui; zone.onpointermove = bouge; zone.onpointerup = lache; zone.onpointercancel = repose;
+    zone.onpointerdown = appui; zone.onpointermove = bouge; zone.onpointerup = lache; zone.onpointercancel = e => { if (pre?.id === e.pointerId) pre = null; repose(e); };
     addEventListener('resize', redim);
     charger().then(() => document.fonts.load('800 40px SG', '0123456789').catch(() => {})).then(() => {
       if (jeton !== passage) return;
@@ -157,18 +166,22 @@ JEUX.flechettes = (() => {
       for (let i = 0; i < 4; i++) pose(new T.RoundedBoxGeometry(.14, 5, 1.22, 3, .06), laque, s * (COTES - .03), -5.3, MUR + 1 + i * 1.62, false);
     }
     // la cible
+    const boite = new T.Group(), surCible = (...a) => boite.add(pose(...a)); scene.add(boite);
     const grain = sisal(), face = texture(faceCible(grain)), relief = texture(grain, false); relief.wrapS = relief.wrapT = T.RepeatWrapping; relief.repeat.set(5, 5);
-    pose(new T.CylinderGeometry(BORD, BORD, .22, 96, 1, true).rotateX(Math.PI / 2), mat('#17040c', .7), 0, 0, -.11);
-    pose(new T.CircleGeometry(BORD, 96), mat('#fff', .88, 0, { map: face, bumpMap: relief, bumpScale: 1.2 }));
-    pose(new T.TorusGeometry(BORD, .018, 8, 128), mat('#c9ccd6', .3, 1, { envMapIntensity: .6 }));
-    pose(fils(), mat('#dfe2ea', .28, 1, { envMapIntensity: .8 }));
+    surCible(new T.CylinderGeometry(BORD, BORD, .22, 96, 1, true).rotateX(Math.PI / 2), mat('#17040c', .7), 0, 0, -.11);
+    surCible(new T.CircleGeometry(BORD, 96), mat('#fff', .88, 0, { map: face, bumpMap: relief, bumpScale: 1.2 }));
+    surCible(new T.TorusGeometry(BORD, .018, 8, 128), mat('#c9ccd6', .3, 1, { envMapIntensity: .6 }));
+    surCible(fils(), mat('#dfe2ea', .28, 1, { envMapIntensity: .8 }));
     // le comptoir, où attendent les fléchettes
     const comptoir = pose(new T.RoundedBoxGeometry(14, .5, 5, 4, .09), mat('#6a0f2c', .5, 0, { envMapIntensity: .18 }), 0, -2, 11.6, false);
-    const eclat = new T.Mesh(new T.BufferGeometry(), new T.MeshBasicMaterial({ color: '#fff', transparent: true, opacity: 0, depthWrite: false })); eclat.visible = false; scene.add(eclat);
+    const eclat = new T.Mesh(new T.BufferGeometry(), new T.MeshBasicMaterial({ color: '#fff', transparent: true, opacity: 0, depthWrite: false })); eclat.visible = false; boite.add(eclat);
+    const craie = (c = '#fff3ee') => new T.MeshBasicMaterial({ color: c, transparent: true, opacity: 0, depthWrite: false }), trace = new T.Group(); trace.visible = false; boite.add(trace);
+    trace.add(new T.Mesh(new T.RingGeometry(.052, .068, 32), craie()), new T.Mesh(new T.PlaneGeometry(1, .02), craie()), new T.Mesh(new T.RingGeometry(.042, .078, 32), craie('#2a0413')), new T.Mesh(new T.PlaneGeometry(1, .042), craie('#2a0413')));
+    trace.children.forEach((m, i) => { m.renderOrder = i < 2 ? 2 : 1; }); // un liseré sombre : on la voit sur toutes les cases
     const mo = modele(), metal = mat('#b9bcc8', .27, 1, { envMapIntensity: .7 });
     const jeu = (a, t) => ({ tige: mat(t, .35), ailes: mat(a, .5, 0, { side: T.DoubleSide, emissive: a, emissiveIntensity: .3 }) });
-    sc = { rendu, scene, oeil, lampe, comptoir, eclat, mo, metal, moi: jeu('#f5512b', '#8c1438'), autre: jeu('#2b49d1', '#fff3ee'), anims: new Set(), rid: 0, dernier: 0, plantees: [], repos: [], reste: 0, vue: [0, 0, LOIN] };
-    sc.main = dard(true); sc.main.visible = false; sc.repos = [dard(true), dard(true)];
+    sc = { rendu, scene, oeil, lampe, comptoir, eclat, mo, metal, moi: jeu('#f5512b', '#8c1438'), autre: jeu('#2b49d1', '#fff3ee'), anims: new Set(), rid: 0, dernier: 0, plantees: [], repos: [], reste: 0, cible: boite, trace };
+    sc.main = dard(true); sc.main.visible = false; sc.prise = { x: cx, y: H, l: 0, t: 0, z: 0 }; sc.repos = [dard(true), dard(true)];
     mesures(); rendu.compile(scene, oeil); ombres();
   }
   function dard(moi) {
@@ -180,22 +193,19 @@ JEUX.flechettes = (() => {
   function mesures() {
     W = zone.clientWidth; H = zone.clientHeight; if (!W || !H) return;
     const haut = el.querySelector('.tableau').getBoundingClientRect().bottom - zone.getBoundingClientRect().top, place = H - 64 - haut;
-    R = Math.min(W * .206, place * .235); cx = W / 2; cy = Math.round(haut + BORD * R + 14 + Math.max(0, place - 400) * .2);
+    R = Math.min(W * .356, (place - 10) / 2 / BORD); cx = W / 2; cy = Math.round(haut + BORD * R + 9 + borne((place - 2 * BORD * R - 20) * .3, 0, 70)); MAIN = LOIN - LOIN * R / 245; // la cible la plus grande possible, et la fléchette tenue toujours de la même taille
+    el.querySelector('.geste').style.setProperty('--y', cy + R * .1 + 'px');
     const plein = 2 * Math.max(cy, H - cy), o = sc.oeil; // l'axe de l'œil passe par la cible, même si elle n'est pas au milieu de l'écran
-    o.fov = 2 * Math.atan(plein / 2 / (R * LOIN)) * 180 / Math.PI; o.aspect = W / plein; sc.cadre = { plein, haut: cy > H - cy ? 0 : plein - H };
+    o.fov = 2 * Math.atan(plein / 2 / (R * LOIN)) * 180 / Math.PI; o.aspect = W / plein; o.position.set(0, 0, LOIN); o.setViewOffset(W, plein, 0, cy > H - cy ? 0 : plein - H, W, H);
     sc.rendu.setSize(W, H);
-    const bord = H - 112; sc.comptoir.position.y = -(bord - cy) / (R * LOIN / (LOIN - 9.1)) - .25;
-    sc.repos.forEach((d, i) => { d.position.set(.3 + i * .16, sc.comptoir.position.y + .27, 9.3 + i * .12); orienter(d, [-.5 - i * .12, 0, -1], i * .5); });
-    viserOeil(...sc.vue); ombres();
+    const bord = borne(H - 112, cy + BORD * R + 8, H - 62); sc.comptoir.position.y = -(bord - cy) / (R * LOIN / (LOIN - 9.1)) - .25;
+    sc.repos.forEach((d, i) => { d.scale.setScalar(GROS * 74 / R * 1.1); d.position.set((.3 + i * .16) * 74 / R * 1.3, sc.comptoir.position.y + .262, 9.3 + i * .08); orienter(d, [-.5 - i * .12, 0, -1], i * .5); });
+    ombres();
   }
-  const repos = () => [W / 2, H - 138 - R * .45 - borne((H - 640) * .2, 0, 40)];
+  /** La place de la pointe, à l'écran, quand on vise « cible ». */
+  const pointe = () => [cx + cible[0] * R, cy + cible[1] * R];
   const monde = (x, y, z = MAIN) => { const e = R * LOIN / (LOIN - z); return [(x - cx) / e, -(y - cy) / e, z]; };
-  const ecran = (x, y) => { const [vx, vy, vz] = sc.vue, e = R * LOIN / vz; return [cx + (x - vx) * e, cy - (-y - vy) * e]; }; // y vers le bas, comme le serveur
-  /** On se rapproche comme avec un zoom, sans bouger l'œil : sinon la fléchette plantée semblerait changer d'angle. */
-  function viserOeil(x, y, z) {
-    sc.vue = [x, y, z]; const o = sc.oeil, { plein, haut } = sc.cadre ?? {}, s = LOIN / z; o.position.set(0, 0, LOIN);
-    if (plein) o.setViewOffset(W, plein, cx + x * R - cx / s, haut + cy - y * R - cy / s, W / s, H / s);
-  }
+  const ecran = (x, y) => [cx + x * R, cy + y * R]; // y vers le bas, comme le serveur
   function orienter(d, dir, tour = 0) { const v = new T3.Vector3(...dir).normalize().negate(); d.quaternion.setFromUnitVectors(new T3.Vector3(0, 0, 1), v).multiply(new T3.Quaternion().setFromAxisAngle(new T3.Vector3(0, 0, 1), Math.PI / 4 + tour)); }
 
   // --- Le temps : on ne redessine que si quelque chose bouge ---
@@ -211,69 +221,73 @@ JEUX.flechettes = (() => {
   const ombres = () => { sc.ombres = true; reveiller(); };
   /** Joue f(k, dt) de 0 à 1, et rend une promesse. */
   const anime = (ms, f) => new Promise(ok => { const s = sc; let d = 0; const a = (t, dt) => { d ||= t - dt; const k = ms ? borne((t - d) / ms, 0, 1) : 1; f(k, dt); if (k === 1) { s.anims.delete(a); ok(); } }; s.anims.add(a); reveiller(); });
-  function oeilVers(x, y, z, ms) {
-    const [a, b, c] = sc.vue, n = sc.trajet = {}; if (calme.matches) return;
-    return anime(ms, k => { if (sc.trajet !== n) return; const q = doux(k); viserOeil(a + (x - a) * q, b + (y - b) * q, c + (z - c) * q); if (k === 1) tendre(); });
-  }
 
   // --- La fléchette en main ---
-  const peut = () => sc && p?.tour && !enVol && manche === p.id;
+  const peut = () => sc && p?.tour && !enVol && !aVoir && manche === p.id;
   function tendre() { // montre la prochaine fléchette, et celles qui restent sur le comptoir
     if (!sc) return;
-    const oui = !!peut(), loin = sc.vue[2] > LOIN - .1, faites = p && !p.volee.finie && p.volee.j ? p.volee.f.length : 0;
-    if (oui && loin && !tenue && !sc.main.visible) { const [x, y] = repos(); sc.main.visible = true; sc.prise = { x, y: y + 90, l: 0, t: 0 }; suivre(); }
-    if (!oui || !loin) sc.main.visible = false;
+    const oui = !!peut(), faites = p && !p.volee.finie && p.volee.j ? p.volee.f.length : 0;
+    if (oui && !faites && !tenue && !sc.main.visible) cible = [0, 0]; // en début de volée, elle attend devant le centre ; ensuite, là où l'on visait
+    if (oui && !tenue && !sc.main.visible) { const [x, y] = pointe(); sc.main.visible = true; sc.prise = { x, y: y + 130, l: 0, t: 0, z: 0 }; suivre(); }
+    if (!oui) sc.main.visible = false;
     sc.reste = oui ? 2 - faites : enVol ? sc.reste : 0; // sur le comptoir
     sc.repos.forEach((d, i) => { d.visible = i < sc.reste; });
-    const g = el.querySelector('.geste'); g.hidden = !oui || !loin || !!tenue || sait(); g.style.setProperty('--y', repos()[1] - R * .55 - 84 + 'px');
+    if (oui && pre && !tenue) { const a = pre; pre = null; saisir(a); }
+    el.querySelector('.geste').hidden = !oui || !!tenue || sait();
     ombres();
   }
   function suivre() {
     const s = sc; if (s.suit) return;
     s.suit = (t, dt) => {
-      const r = s.prise, [x0, y0] = repos(); let l = 0, h = 0;
-      if (tenue) { // collée au doigt ; l'écart du départ se résorbe sans à-coup, et on devance l'écran d'une image
-        const q = Math.exp(-dt / 80), f = tenue.pts.at(-1), a = place(tenue.pts, t - 30), b = place(tenue.pts, t), vx = (b.x - a.x) / 30, vy = (b.y - a.y) / 30, oy = borne(tenue.oy, -46, -22);
-        tenue.ox *= q; tenue.oy = oy + (tenue.oy - oy) * q;
-        r.x = f.x + vx * 10 + tenue.ox; r.y = f.y + vy * 10 + tenue.oy;
-        l = borne(vx * .42 + (r.x - cx) / W * .22, -.6, .6); h = borne((r.y - y0) / 260 - vy * .05, -.3, .3);
-      } else { const k = 1 - Math.exp(-dt / 75); r.x += (x0 - r.x) * k; r.y += (y0 - r.y) * k; }
-      const q = 1 - Math.exp(-dt / 50);
-      r.l += (l - r.l) * q; r.t += (h - r.t) * q;
-      poserMain();
-      if (!s.main.visible || !tenue && Math.abs(r.x - x0) + Math.abs(r.y - y0) + Math.abs(r.l) * 50 + Math.abs(r.t) * 50 < .3) { s.anims.delete(s.suit); s.suit = null; }
+      const r = s.prise; let [x, y] = pointe(), l = (x - cx) / W * .3, h = 0, z = 0, k = 1 - Math.exp(-dt / 55);
+      if (tenue) {
+        const f = tenue.pts.at(-1), a = place(tenue.pts, t - 30), b = place(tenue.pts, t), vx = (b.x - a.x) / 30, vy = (b.y - a.y) / 30;
+        if (vy > -.25) { tenue.base = f.y; tenue.elan += -tenue.elan * (1 - Math.exp(-dt / 70)); } else tenue.elan = tenue.base - f.y;
+        // on vise : elle suit le doigt au pixel près. On lance : le geste la pousse vers la cible au lieu de l'emporter au-dessus
+        const pousse = Math.max(0, tenue.elan), monte = 46 * Math.tanh(pousse / 60);
+        x = tenue.x + f.x + vx * 8; y = tenue.y + f.y + pousse - monte + borne(vy * 8, -12, 12); z = Math.min(1.1, pousse / 130);
+        cible = [(tenue.x + f.x - cx) / R, (tenue.y + f.y + pousse - cy) / R];
+        l += borne(vx * .4, -.45, .45); h = borne(-vy * .06, -.16, .16); k = 1 - Math.exp(-dt / 7);
+      }
+      const q = 1 - Math.exp(-dt / 45);
+      r.x += (x - r.x) * k; r.y += (y - r.y) * k; r.l += (l - r.l) * q; r.t += (h - r.t) * q; r.z += (z - r.z) * q;
+      poserMain(); s.ombres = true;
+      if (!s.main.visible || !tenue && Math.abs(r.x - x) + Math.abs(r.y - y) + Math.abs(r.l - l) * 50 + Math.abs(r.t) * 50 + Math.abs(r.z) * 50 < .3) { s.anims.delete(s.suit); s.suit = null; }
     };
     s.anims.add(s.suit); reveiller();
   }
-  const visee = () => [sc.prise.l, .5 + sc.prise.t, -.87];
-  function poserMain() {
-    const d = visee(), n = Math.hypot(...d), [x, y, z] = monde(sc.prise.x, sc.prise.y), g = mm(56) * GROS / n; // le doigt tient le fût
-    sc.main.position.set(x + d[0] * g, y + d[1] * g, z + d[2] * g); orienter(sc.main, d);
-  }
+  function poserMain() { const r = sc.prise; sc.main.position.set(...monde(r.x, r.y, MAIN - r.z)); orienter(sc.main, [r.l, .52 + r.t, -.85]); } // c'est la pointe qui montre où l'on vise
   const ou = e => { const r = zone.getBoundingClientRect(); return { x: e.clientX - r.left, y: e.clientY - r.top, t: e.timeStamp }; };
   function appui(e) {
-    if (!peut() || tenue || e.button) return;
-    const a = ou(e); if (a.y < cy + BORD * R * .8) return;
+    if (!sc || tenue || pre || e.button) return;
+    const a = { ...ou(e), id: e.pointerId }; if (a.y < el.querySelector('.tableau').offsetTop + el.querySelector('.tableau').offsetHeight) return;
     try { zone.setPointerCapture(e.pointerId); } catch {}
-    if (sc.vue[2] < LOIN - .1) oeilVers(0, 0, LOIN, 150);
+    if (peut()) saisir(a); else if (enVol || aVoir) pre = a; // la précédente vole encore : la suivante viendra sous le doigt
+  }
+  function saisir(a) { // le doigt peut se poser n'importe où : la fléchette suit ses mouvements, sans sauter
     if (p.volee.finie || !p.volee.j) vider();
-    if (!sc.main.visible) { sc.main.visible = true; sc.prise = { x: a.x, y: a.y + 30, l: 0, t: 0 }; }
-    tenue = { id: e.pointerId, pts: [a], ox: sc.prise.x - a.x, oy: sc.prise.y - a.y };
+    const [x, y] = pointe();
+    tenue = { id: a.id, pts: [{ x: a.x, y: a.y, t: a.t }], x: x - a.x, y: y - a.y, base: a.y, elan: 0 };
     el.querySelector('.geste').hidden = true; vibrer(8); suivre();
   }
   function bouge(e) {
+    if (e.pointerId === pre?.id) Object.assign(pre, ou(e));
     if (e.pointerId !== tenue?.id) return;
     const l = e.getCoalescedEvents?.() ?? [];
     for (const x of l.length ? l : [e]) { const a = ou(x); if (a.t > tenue.pts.at(-1).t) tenue.pts.push(a); }
-    if (tenue.pts.length > 90) tenue.pts.splice(0, 40);
+    if (tenue.pts.length > 240) tenue.pts.splice(0, 80);
   }
-  function repose(e) { if (e && e.pointerId !== tenue?.id) return; tenue = null; if (sc) { suivre(); tendre(); } }
+  function repose(e) { if (e && e.pointerId !== tenue?.id) return; if (tenue) cible = [borne(cible[0], -1.2, 1.2), borne(cible[1], -1.2, 1.2)]; tenue = null; if (sc) { suivre(); tendre(); } }
   function lache(e) {
+    if (e.pointerId === pre?.id) pre = null;
     if (e.pointerId !== tenue?.id) return;
     const a = ou(e), d = tenue.pts.at(-1); if (a.t > d.t && (a.x !== d.x || a.y !== d.y)) tenue.pts.push(a);
-    const g = mesurer(tenue.pts, a.t), dx = (tenue.pts.at(-1).x - cx) / R;
+    const g = mesurer(tenue.pts, a.t);
     if (!g || !peut()) return repose();
-    lancer(...ecarter(...arrivee(g, dx, hasard)), g);
+    const vise = [(tenue.x + g.x - cx) / R, (tenue.y + g.y - cy) / R], [dx, dy] = ecart(g, main);
+    main = apprendre(main, g); garder.ecrire('revanche-flechettes-main', main);
+    cible = [borne(vise[0], -1.2, 1.2), borne(vise[1], -1.2, 1.2)];
+    lancer(...ecarter(net(vise[0] + dx), net(vise[1] + dy)), { ...g, vise, dx, dy });
   }
   function lancer(x, y, g) {
     const jeton = passage, num = ++vu, d = dard(true); d.position.copy(sc.main.position); d.quaternion.copy(sc.main.quaternion);
@@ -285,7 +299,7 @@ JEUX.flechettes = (() => {
       if (jeton !== passage) return;
       enVol = 0; const e = p.evts.find(e => e.n === num);
       if (e) verdict(e); else { vu = p.evts.at(-1)?.n ?? 0; planter(p); }
-      if (p.tour && p.volee.j) tendre(); // on peut reprendre la suivante sans attendre l'œil
+      if (p.tour && p.volee.j) tendre(); else pre = null; // la suivante arrive aussitôt
     });
     jouer('flechettes', { x, y });
   }
@@ -296,24 +310,23 @@ JEUX.flechettes = (() => {
   const tiens = (x, y) => Math.hypot(x, y) < BORD - .02;
   /** Plante d : le point (x, y) est celui où la pointe entre dans la cible, à sa surface. Le reste de la pointe est derrière, dans le sisal. */
   function enfoncer(d, x, y, dir, tour) { const n = mm(9) / Math.hypot(...dir); d.position.set(x + dir[0] * n, -y + dir[1] * n, dir[2] * n); orienter(d, dir, tour); }
-  function vider() { sc.plantees.forEach(d => sc.scene.remove(d)); sc.plantees = []; ombres(); }
-  function planter(q) { if (!sc) return; vider(); for (const f of q.volee.f) if (tiens(f.x, f.y)) { const d = dard(q.volee.j), [x, y] = ecarter(f.x, f.y); enfoncer(d, x, y, plantee(x, y), melange(x, y, 3)); d.visible = true; sc.plantees.push(d); } }
-  async function voler(x, y, moi, jeton, d, g = { v: V0, pente: 0 }) {
-    [x, y] = ecarter(x, y); const v = g.v;
+  function vider() { sc.plantees.forEach(d => d.removeFromParent()); sc.plantees = []; ombres(); }
+  function planter(q) { if (!sc) return; vider(); for (const f of q.volee.f) if (tiens(f.x, f.y)) { const d = dard(q.volee.j), [x, y] = ecarter(f.x, f.y); enfoncer(d, x, y, plantee(x, y), melange(x, y, 3)); d.visible = true; sc.cible.add(d); sc.plantees.push(d); } }
+  async function voler(x, y, moi, jeton, d, g = { v: 2.1, pente: 0 }) {
+    [x, y] = ecarter(x, y); const v = g.v, f = borne(v / 2.4, .5, 1.6);
     if (jeton !== passage) return;
     if (!sc) await charger().catch(() => {});
     if (jeton !== passage || !sc) return;
     if (sc.premiere) vider();
     sc.premiere = false;
-    if (!d) { d = dard(false); d.visible = true; const a = melange(x, y, 4); d.position.set(...monde(cx + a * W * .22, H - 150)); orienter(d, [-a * .1, .6, -.8]); }
-    if (!bruit('vol', borne(.3 * v / V0, .14, .6), { vitesse: borne(.82 + .18 * v / V0, .85, 1.2) })) Sons.jouer('lance', v / V0);
-    const A = d.position.clone(), ok = tiens(x, y), large = Math.abs(x) > COTES - .1, ms = calme.matches ? 0 : borne(200 + 330 / v, 280, 560);
+    if (!d) { d = dard(false); d.visible = true; const a = melange(x, y, 4); d.position.set(...monde(cx + a * W * .25, Math.min(H - 90, cy + BORD * R + 40))); orienter(d, [-a * .1, .6, -.8]); }
+    if (!bruit('vol', .32 * f, { vitesse: .82 + .2 * f })) Sons.jouer('lance', f);
+    const A = d.position.clone(), ok = tiens(x, y), large = Math.abs(x) > COTES - .1, ms = calme.matches ? 0 : borne(215 + 190 / v, 250, 350);
     const cibleD = plantee(x, y), c = Math.hypot(...cibleD), fond = mm(9) / c, tour = melange(x, y, 3), dir0 = new T3.Vector3(0, 0, -1).applyQuaternion(d.quaternion).toArray();
     const B = ok ? new T3.Vector3(x + cibleD[0] * fond, -y + cibleD[1] * fond, cibleD[2] * fond) : new T3.Vector3(large ? Math.sign(x) * (COTES - .05) : x, -y, large ? MUR + .4 + (Math.abs(x) - COTES) * 2 : MUR + .02);
     // elle part à la vitesse du doigt et dans sa direction, cet élan s'éteint vite, puis la pesanteur la fait piquer vers le point d'arrivée
-    const e = R * LOIN / (LOIN - A.z), fuite = (A.z - B.z) / (LOIN - A.z), ny = v / Math.hypot(1, g.pente), hx = B.x - A.x, hy = B.y - A.y, arc = .5 + 4 * (ms / 1000) ** 2;
+    const e = R * LOIN / (LOIN - A.z), fuite = (A.z - B.z) / (LOIN - A.z), ny = .4 * v / Math.hypot(1, g.pente), hx = B.x - A.x, hy = B.y - A.y, arc = .5 + 2 * (ms / 1000) ** 2;
     const ex = borne(ny * g.pente * ms / e + A.x * fuite - hx, -2, 2), ey = borne(ny * ms / e + A.y * fuite - hy - arc, -.4, 4.5), P = k => [A.x + hx * k + ex * k * (1 - k) ** 3, A.y + hy * k + arc * k * (1 - k) + ey * k * (1 - k) ** 3, A.z + (B.z - A.z) * k];
-    if (ok && ms) setTimeout(() => { if (jeton === passage && sc && !tenue) oeilVers(x * .8, -y * .8, LOIN * .58, ms * .62); }, ms * .5);
     await anime(ms, k => {
       const l = P(k), t = P(k + .01).map((w, i) => w - l[i]), n = Math.hypot(...t), a = doux(borne(k / .35, 0, 1)), m = doux(borne((k - .3) / .5, 0, 1)); d.position.set(...l);
       orienter(d, t.map((w, i) => (dir0[i] * (1 - a) + w / n * a) * (1 - m) + cibleD[i] / c * m), (tour + 2 * Math.PI) * k);
@@ -322,29 +335,38 @@ JEUX.flechettes = (() => {
     if (jeton !== passage) return;
     if (ok) {
       const [s, m] = valeur(x, y);
-      sc.plantees.push(d); if (moi) vibrer(m > 1 ? [18, 40, 18] : 20);
-      if (bruit('cible', borne(.55 + .25 * v / V0, .6, 1), { vitesse: .96 + Math.random() * .08 + (m > 1 ? .04 : 0) })) { if (m > 1) bruit('sol', .07, { vitesse: 1.5 }); } else Sons.jouer('plante', m); // près du fil, il tinte un peu
-      if (!calme.matches) anime(380, k => { const a = Math.sin(k * 46) * .022 * (1 - k) ** 2; enfoncer(d, x, y, [cibleD[0] + a * .35, cibleD[1] + a, -1], tour); sc.ombres = true; });
+      sc.cible.add(d); sc.plantees.push(d); if (moi) vibrer(m > 1 ? [18, 40, 18] : 20);
+      if (bruit('cible', borne(.55 + .35 * f, .7, 1), { vitesse: .96 + Math.random() * .08 + (m > 1 ? .04 : 0) })) { if (m > 1) bruit('sol', .07, { vitesse: 1.5 }); } else Sons.jouer('plante', m); // près du fil, il tinte un peu
+      if (!calme.matches) { trembler(f);  anime(380, k => { const a = Math.sin(k * 46) * .022 * (1 - k) ** 2; enfoncer(d, x, y, [cibleD[0] + a * .35, cibleD[1] + a, -1], tour); sc.ombres = true; }); }
       if (m) eclairer(s, m, x, y);
-      points(x, y, !m ? 'À côté' : s === 25 ? (m === 2 ? 'Centre : 50 points' : 'Bulle : 25 points') : m > 1 ? `${m === 3 ? 'Triple' : 'Double'} ${s} : ${s * m} points` : `+${s}`, m > 1 || s === 25 ? 'grand' : '');
-      sc.retour = setTimeout(() => { if (jeton === passage && sc && !tenue) oeilVers(0, 0, LOIN, 330); }, calme.matches ? 0 : 540);
+      points(x, y, !m ? 'À côté' : s === 25 ? (m === 2 ? 'Centre : 50 points' : 'Bulle : 25 points') : m > 1 ? `${m === 3 ? 'Triple' : 'Double'} ${s} : ${s * m} points` : `+${s}`, m > 1 || s === 25 ? 'grand' : '', moi && g.vise && pourquoi(g));
+      if (moi && g.vise) tracer(x, y, g.vise);
     } else {
       const bois = y > 1.95; if (bruit(bois ? 'bois' : 'mur', .8)) { bruit('sol', .3, { quand: .47 }); bruit('sol', .16, { quand: .56, vitesse: 1.12 }); } else Sons.jouer('mur', bois); if (moi) vibrer([8, 60, 8]);
-      points(x, y, y > 1.3 && y > Math.abs(x) ? 'Trop court' : y < -1.3 && -y > Math.abs(x) ? 'Trop fort' : 'À côté', 'rate');
+      points(x, y, 'À côté', 'rate', moi && g.vise && pourquoi(g));
       const C = d.position.clone(), q1 = new T3.Quaternion(), vx = large ? -Math.sign(x) * 1.6 : x * .25 + melange(x, y, 5) * .6, w = melange(x, y, 6), base = d.quaternion.clone(), axe = new T3.Vector3(1, w * .6, w).normalize();
       if (calme.matches) sc.scene.remove(d);
       else anime(900, k => { const t = k * .9; d.position.set(C.x + vx * t, C.y + 1.2 * t - 29 * t * t, C.z + .3 + 3 * t); d.quaternion.copy(base).premultiply(q1.setFromAxisAngle(axe, -t * 13)); sc.ombres = true; if (k === 1) sc.scene.remove(d); });
     }
+  }
+  function trembler(f) { const c = sc.cible; anime(200, k => { const a = Math.sin(k * 24) * (1 - k) ** 2 * .011 * f; c.position.set(a * .5, a, -Math.abs(a)); c.rotation.x = -a * .6; sc.ombres = true; }); } // la cible encaisse
+  /** Ce qui a fait dévier la fléchette, si elle est partie loin du point visé. */
+  const pourquoi = ({ dx, dy }) => Math.hypot(dx, dy) < .13 ? '' : Math.abs(dx) > Math.abs(dy) ? `lancée vers la ${dx < 0 ? 'gauche' : 'droite'}` : dy < 0 ? 'un peu trop fort' : 'un peu trop doux';
+  function tracer(x, y, [a, b]) { // à la craie, un instant : le point visé, relié à l'impact
+    const t = sc.trace, n = t.tour = {}, l = Math.hypot(x - a, y - b); if (l < .1 || Math.hypot(a, b) > BORD) return;
+    for (const [o, f, z] of [[t.children[0], t.children[1], .012], [t.children[2], t.children[3], .009]]) { o.position.set(a, -b, z); f.scale.x = l - .07; f.position.set((a + x) / 2 + (x - a) / l * .034, -(b + y) / 2 - (y - b) / l * .034, z); f.rotation.z = Math.atan2(b - y, x - a); }
+    t.visible = true; anime(1300, k => { if (t.tour !== n) return; for (const c of t.children) c.material.opacity = .9 * (1 - borne(k * 2 - 1, 0, 1)); t.visible = k < 1; });
   }
   function eclairer(s, m, x, y) { // la case touchée s'allume un instant
     const r = Math.hypot(x, y), [a, b] = s === 25 ? (m === 2 ? [0, CENTRE] : [CENTRE, BULLE]) : m === 3 ? TRIPLE : m === 2 ? DOUBLE : r < TRIPLE[0] ? [BULLE, TRIPLE[0]] : [TRIPLE[1], DOUBLE[0]], q = Math.PI / 20;
     const e = sc.eclat, n = e.tour = {}; e.geometry.dispose(); e.geometry = new T3.RingGeometry(a, b, 24, 1, s === 25 ? 0 : Math.PI / 2 - SECTEURS.indexOf(s) * 2 * q - q, s === 25 ? 2 * Math.PI : 2 * q);
     e.position.z = .006; e.visible = true; anime(700, k => { if (e.tour !== n) return; e.material.opacity = .7 * (1 - k); e.visible = k < 1; });
   }
-  function points(x, y, texte, genre) {
-    const t = document.createElement('b'); t.className = 'pts ' + genre; t.textContent = texte; zone.append(t); const bord = t.offsetWidth / 2 + 10;
-    const suit = () => { const [a, b] = ecran(x, y); t.style.left = borne(a, bord, W - bord) + 'px'; t.style.top = borne(b, el.querySelector('.tableau').offsetTop + 150, H - 130) + 'px'; }; suit();
-    anime(genre === 'grand' ? 1400 : 950, suit).then(() => t.remove());
+  function points(x, y, texte, genre, sous) {
+    const t = document.createElement('b'); t.className = 'pts ' + genre; t.textContent = texte; if (sous) { const q = document.createElement('small'); q.textContent = sous; t.append(q); } zone.append(t); const bord = t.offsetWidth / 2 + 10;
+    const [a, b] = ecran(x, y), bas = el.querySelector('.tableau').offsetTop + el.querySelector('.tableau').offsetHeight, cote = genre !== 'rate' && b - 104 < bas, s = a > cx ? -1 : 1; // tout en haut, elle se met à côté
+    if (cote) t.classList.add('cote'); t.style.left = borne(cote ? a + s * (bord + 26) : a, bord, W - bord) + 'px'; t.style.top = borne(b, bas + 34, H - 130) + 'px';
+    pause(genre === 'grand' ? 1400 : 1150).then(() => t.remove());
   }
 
   // --- Le compte ---
@@ -368,22 +390,24 @@ JEUX.flechettes = (() => {
     const neuve = manche !== q.id, tourne = p && !p.tour && q.tour, n = q.evts.at(-1)?.n ?? 0;
     p = q;
     if (neuve) {
-      if (manche) { passage++; clearTimeout(sc?.retour); if (sc) { [...sc.scene.children].filter(o => o.isGroup && o !== sc.main && !sc.repos.includes(o)).forEach(o => sc.scene.remove(o)); viserOeil(0, 0, LOIN); sc.trajet = null; } }
-      manche = q.id; suite = Promise.resolve(); enVol = 0; tenue = null; vu = n; planter(q); return finir(q);
+      if (manche) { passage++; if (sc) { [...sc.scene.children].filter(o => o.isGroup && o !== sc.main && o !== sc.cible && !sc.repos.includes(o)).forEach(o => sc.scene.remove(o)); } }
+      manche = q.id; suite = Promise.resolve(); enVol = aVoir = 0; tenue = null; pre = null; cible = [0, 0]; vu = n; planter(q); return finir(q);
     }
     const jeton = passage, neufs = q.evts.filter(e => e.n > vu);
     if (n > vu) vu = n;
+    aVoir += neufs.length; // les coups de l'autre, encore à montrer
     for (const e of neufs) suite = suite.then(async () => {
       if (jeton !== passage) return;
       const retard = vu - e.n > 3; // trop de retard (appli en arrière-plan) : on ne rejoue que la fin
       if (sc && (e.k === 1 || retard)) sc.premiere = true;
-      if (retard) return;
-      await voler(e.x, e.y, e.j, jeton, e.j && sc ? sortie() : null); if (jeton === passage) { verdict(e); await pause(700); }
+      if (retard) { aVoir--; return; }
+      await voler(e.x, e.y, e.j, jeton, e.j && sc ? sortie() : null); if (jeton === passage) { verdict(e); await pause(420); }
+      if (jeton === passage) aVoir--;
     });
     suite = suite.then(() => { if (jeton === passage && p === q) finir(q, tourne); });
     majEntete(el, q, tourN(q));
   }
-  const sortie = () => { const d = dard(true); d.position.set(...monde(...repos())); orienter(d, [0, .5, -.87]); d.visible = true; return d; }; // mon coup, joué depuis un autre écran
+  const sortie = () => { const d = dard(true); d.position.set(...monde(cx, cy)); orienter(d, [0, .52, -.85]); d.visible = true; return d; }; // mon coup, joué depuis un autre écran
   const tourN = q => q.max ? `Tour ${q.tours} sur ${q.max}` : 'En ligne';
   function finir(q, son) {
     majEntete(el, q, tourN(q));
@@ -394,10 +418,10 @@ JEUX.flechettes = (() => {
     puces(q);
     poserTexte(t.querySelector('b'), q.fini ? 'Manche finie' : q.tour ? 'À toi' : S.autre);
     poserTexte(t.querySelector('small'), q.fini ? '' : q.tour ? `${f} fléchette${f > 1 ? 's' : ''}` : S.present ? 'va lancer' : 'Hors ligne');
-    poserTexte(el.querySelector('.geste p'), 'Lance la fléchette vers la cible');
+    poserTexte(el.querySelector('.geste p'), 'Vise avec la pointe, puis lance !');
     tendre();
     if (son && !document.hidden) { vibrer(20); Sons.jouer('tour'); }
     majFin(el, q);
   }
-  return { monter, maj, demonter, precharger, couleur: () => '#f7c3cf', mesurer, arrivee, valeur, ecarter, scene: () => sc };
+  return { monter, maj, demonter, precharger, couleur: () => '#f7c3cf', mesurer, ecart, valeur, ecarter, scene: () => sc };
 })();
