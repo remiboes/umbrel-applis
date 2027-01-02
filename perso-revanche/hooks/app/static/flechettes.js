@@ -4,7 +4,7 @@ JEUX.flechettes = (() => {
   const SECTEURS = [20, 1, 18, 4, 13, 6, 10, 15, 2, 17, 3, 19, 7, 16, 8, 11, 14, 9, 12, 5];
   const mm = v => v / 170, GROS = 1.2, CENTRE = mm(6.35), BULLE = mm(15.9), TRIPLE = [mm(99), mm(107)], DOUBLE = [mm(162), 1], BORD = mm(225.5);
   const MUR = -.24, COTES = 2.06, LOIN = 15.3; // le mur et l'œil, sur l'axe qui va de la cible au joueur
-  let el, zone, p, manche, vu, suite, passage = 0, enVol = 0, tenue = null, T3 = null, sc = null, W = 0, H = 0, R = 1, cx = 0, cy = 0, MAIN = 7, pre = null, cible = [0, 0];
+  let el, zone, p, manche, vu, suite, passage = 0, enVol = 0, aVoir = 0, tenue = null, T3 = null, sc = null, W = 0, H = 0, R = 1, cx = 0, cy = 0, MAIN = 7, pre = null, cible = [0, 0];
   const pause = ms => new Promise(f => setTimeout(f, ms)), borne = (v, a, b) => Math.max(a, Math.min(b, v)), doux = k => k * k * (3 - 2 * k);
   const sait = () => { try { return localStorage.getItem('revanche-flechettes') === '1'; } catch { return true; } };
   let charge = null;
@@ -25,9 +25,9 @@ JEUX.flechettes = (() => {
 
   // --- Le geste : la pointe de la fléchette tenue montre où l'on vise, le lancer y ajoute son écart ---
   const COTE = 2.5, HAUT = .8, HAUT_MAX = .42; // effet de la direction, effet de la vitesse, et son plus grand écart
-  function place(pts, t) {
+  function place(pts, t) { // un écran n'envoie rien tant que le doigt est immobile : après un long silence, il n'a bougé qu'à la fin
     if (t <= pts[0].t) return pts[0];
-    for (let i = 1; i < pts.length; i++) if (pts[i].t >= t) { const a = pts[i - 1], b = pts[i], k = (t - a.t) / (b.t - a.t || 1); return { x: a.x + (b.x - a.x) * k, y: a.y + (b.y - a.y) * k }; }
+    for (let i = 1; i < pts.length; i++) if (pts[i].t >= t) { const a = pts[i - 1], b = pts[i], d = b.t - a.t > 36 ? 16 : b.t - a.t || 1, k = Math.max(0, 1 - (b.t - t) / d); return { x: a.x + (b.x - a.x) * k, y: a.y + (b.y - a.y) * k }; }
     return pts.at(-1);
   }
   /** Lit un lancer : sa vitesse, sa direction, et le point que l'on visait juste avant. Rend null si le doigt n'a pas lancé.
@@ -37,7 +37,7 @@ JEUX.flechettes = (() => {
     if (leve - f > 90 || place(pts, f).y - place(pts, f - 40).y > 3) return null; // arrêté, ou revenu en arrière : on garde la fléchette
     for (let e = f; e >= f - 90; e -= 4) { const y = monte(e, 24); if (y > v) { v = y; fin = e; } }
     if (v < .45) return null;
-    let t0 = fin - 16; while (t0 > pts[0].t && t0 > fin - 400 && monte(t0, 16) > Math.max(.15, .15 * v)) t0 -= 4; // le début de l'élan
+    let t0 = fin - 16; while (t0 > pts[0].t && t0 > fin - 400 && monte(t0, 16) > Math.max(.12, .08 * v)) t0 -= 4; // le début de l'élan
     const a = place(pts, t0), b = place(pts, fin), pente = (b.x - a.x) / (a.y - b.y || 1e-6); let vise = a, haut = t0;
     if (a.y - b.y < 18 || Math.abs(pente) > 1.2) return null;
     for (let t = t0; t >= t0 - 420 && t >= pts[0].t; t -= 4) if (place(pts, t).y < place(pts, haut).y - .5) haut = t;
@@ -70,7 +70,7 @@ JEUX.flechettes = (() => {
 
   // --- La page ---
   function monter(e, partie) {
-    el = e; el.classList.add('plat'); manche = null; p = null; tenue = null; suite = Promise.resolve(); enVol = 0; pre = null; cible = [0, 0];
+    el = e; el.classList.add('plat'); manche = null; p = null; tenue = null; suite = Promise.resolve(); enVol = aVoir = 0; pre = null; cible = [0, 0];
     const jeton = ++passage;
     vu = partie.evts.at(-1)?.n ?? 0; Sons.preparer(Object.values(BRUITS).flat());
     el.innerHTML = `<div class="zone"><p class="attend">On allume les lumières…</p></div>${entete()}<div class="tableau"><div class="restes"><div class="moi"><span>Toi</span><b></b></div><div class="autre"><span>${esc(S.autre)}</span><b></b></div></div><div class="etat"><div aria-live="polite"><b></b><small></small></div><div class="volee" aria-label="Volée"><i></i><i></i><i></i><b class="somme" aria-label="Total de la volée"></b></div></div></div><div class="geste" hidden><svg viewBox="0 0 60 120" aria-hidden="true"><path d="M14 42L30 24L46 42M14 66L30 48L46 66M14 90L30 72L46 90"/></svg><p></p></div><p class="bulle autre"></p><p class="bulle moi"></p><p class="banniere"></p>${reactions()}${fin()}`;
@@ -175,12 +175,13 @@ JEUX.flechettes = (() => {
     // le comptoir, où attendent les fléchettes
     const comptoir = pose(new T.RoundedBoxGeometry(14, .5, 5, 4, .09), mat('#6a0f2c', .5, 0, { envMapIntensity: .18 }), 0, -2, 11.6, false);
     const eclat = new T.Mesh(new T.BufferGeometry(), new T.MeshBasicMaterial({ color: '#fff', transparent: true, opacity: 0, depthWrite: false })); eclat.visible = false; boite.add(eclat);
-    const craie = () => new T.MeshBasicMaterial({ color: '#fff3ee', transparent: true, opacity: 0, depthWrite: false }), trace = new T.Group(); trace.visible = false; boite.add(trace);
-    trace.add(new T.Mesh(new T.RingGeometry(.052, .068, 32), craie()), new T.Mesh(new T.PlaneGeometry(1, .012), craie()));
+    const craie = (c = '#fff3ee') => new T.MeshBasicMaterial({ color: c, transparent: true, opacity: 0, depthWrite: false }), trace = new T.Group(); trace.visible = false; boite.add(trace);
+    trace.add(new T.Mesh(new T.RingGeometry(.052, .068, 32), craie()), new T.Mesh(new T.PlaneGeometry(1, .02), craie()), new T.Mesh(new T.RingGeometry(.042, .078, 32), craie('#2a0413')), new T.Mesh(new T.PlaneGeometry(1, .042), craie('#2a0413')));
+    trace.children.forEach((m, i) => { m.renderOrder = i < 2 ? 2 : 1; }); // un liseré sombre : on la voit sur toutes les cases
     const mo = modele(), metal = mat('#b9bcc8', .27, 1, { envMapIntensity: .7 });
     const jeu = (a, t) => ({ tige: mat(t, .35), ailes: mat(a, .5, 0, { side: T.DoubleSide, emissive: a, emissiveIntensity: .3 }) });
     sc = { rendu, scene, oeil, lampe, comptoir, eclat, mo, metal, moi: jeu('#f5512b', '#8c1438'), autre: jeu('#2b49d1', '#fff3ee'), anims: new Set(), rid: 0, dernier: 0, plantees: [], repos: [], reste: 0, cible: boite, trace };
-    sc.main = dard(true); sc.main.visible = false; sc.repos = [dard(true), dard(true)];
+    sc.main = dard(true); sc.main.visible = false; sc.prise = { x: cx, y: H, l: 0, t: 0, z: 0 }; sc.repos = [dard(true), dard(true)];
     mesures(); rendu.compile(scene, oeil); ombres();
   }
   function dard(moi) {
@@ -222,7 +223,7 @@ JEUX.flechettes = (() => {
   const anime = (ms, f) => new Promise(ok => { const s = sc; let d = 0; const a = (t, dt) => { d ||= t - dt; const k = ms ? borne((t - d) / ms, 0, 1) : 1; f(k, dt); if (k === 1) { s.anims.delete(a); ok(); } }; s.anims.add(a); reveiller(); });
 
   // --- La fléchette en main ---
-  const peut = () => sc && p?.tour && !enVol && manche === p.id;
+  const peut = () => sc && p?.tour && !enVol && !aVoir && manche === p.id;
   function tendre() { // montre la prochaine fléchette, et celles qui restent sur le comptoir
     if (!sc) return;
     const oui = !!peut(), faites = p && !p.volee.finie && p.volee.j ? p.volee.f.length : 0;
@@ -261,7 +262,7 @@ JEUX.flechettes = (() => {
     if (!sc || tenue || pre || e.button) return;
     const a = { ...ou(e), id: e.pointerId }; if (a.y < el.querySelector('.tableau').offsetTop + el.querySelector('.tableau').offsetHeight) return;
     try { zone.setPointerCapture(e.pointerId); } catch {}
-    if (peut()) saisir(a); else if (enVol) pre = a; // la précédente vole encore : la suivante viendra sous le doigt
+    if (peut()) saisir(a); else if (enVol || aVoir) pre = a; // la précédente vole encore : la suivante viendra sous le doigt
   }
   function saisir(a) { // le doigt peut se poser n'importe où : la fléchette suit ses mouvements, sans sauter
     if (p.volee.finie || !p.volee.j) vider();
@@ -352,8 +353,8 @@ JEUX.flechettes = (() => {
   /** Ce qui a fait dévier la fléchette, si elle est partie loin du point visé. */
   const pourquoi = ({ dx, dy }) => Math.hypot(dx, dy) < .13 ? '' : Math.abs(dx) > Math.abs(dy) ? `lancée vers la ${dx < 0 ? 'gauche' : 'droite'}` : dy < 0 ? 'un peu trop fort' : 'un peu trop doux';
   function tracer(x, y, [a, b]) { // à la craie, un instant : le point visé, relié à l'impact
-    const t = sc.trace, n = t.tour = {}, l = Math.hypot(x - a, y - b), [o, f] = t.children; if (l < .1 || Math.hypot(a, b) > BORD) return;
-    o.position.set(a, -b, .012); f.scale.x = l - .07; f.position.set((a + x) / 2 + (x - a) / l * .034, -(b + y) / 2 - (y - b) / l * .034, .012); f.rotation.z = Math.atan2(b - y, x - a);
+    const t = sc.trace, n = t.tour = {}, l = Math.hypot(x - a, y - b); if (l < .1 || Math.hypot(a, b) > BORD) return;
+    for (const [o, f, z] of [[t.children[0], t.children[1], .012], [t.children[2], t.children[3], .009]]) { o.position.set(a, -b, z); f.scale.x = l - .07; f.position.set((a + x) / 2 + (x - a) / l * .034, -(b + y) / 2 - (y - b) / l * .034, z); f.rotation.z = Math.atan2(b - y, x - a); }
     t.visible = true; anime(1300, k => { if (t.tour !== n) return; for (const c of t.children) c.material.opacity = .9 * (1 - borne(k * 2 - 1, 0, 1)); t.visible = k < 1; });
   }
   function eclairer(s, m, x, y) { // la case touchée s'allume un instant
@@ -363,8 +364,9 @@ JEUX.flechettes = (() => {
   }
   function points(x, y, texte, genre, sous) {
     const t = document.createElement('b'); t.className = 'pts ' + genre; t.textContent = texte; if (sous) { const q = document.createElement('small'); q.textContent = sous; t.append(q); } zone.append(t); const bord = t.offsetWidth / 2 + 10;
-    const suit = () => { const [a, b] = ecran(x, y); t.style.left = borne(a, bord, W - bord) + 'px'; t.style.top = borne(b, el.querySelector('.tableau').offsetTop + 150, H - 130) + 'px'; }; suit();
-    anime(genre === 'grand' ? 1400 : 1150, suit).then(() => t.remove());
+    const [a, b] = ecran(x, y), bas = el.querySelector('.tableau').offsetTop + el.querySelector('.tableau').offsetHeight, cote = genre !== 'rate' && b - 104 < bas, s = a > cx ? -1 : 1; // tout en haut, elle se met à côté
+    if (cote) t.classList.add('cote'); t.style.left = borne(cote ? a + s * (bord + 26) : a, bord, W - bord) + 'px'; t.style.top = borne(b, bas + 34, H - 130) + 'px';
+    pause(genre === 'grand' ? 1400 : 1150).then(() => t.remove());
   }
 
   // --- Le compte ---
@@ -389,16 +391,18 @@ JEUX.flechettes = (() => {
     p = q;
     if (neuve) {
       if (manche) { passage++; if (sc) { [...sc.scene.children].filter(o => o.isGroup && o !== sc.main && o !== sc.cible && !sc.repos.includes(o)).forEach(o => sc.scene.remove(o)); } }
-      manche = q.id; suite = Promise.resolve(); enVol = 0; tenue = null; pre = null; cible = [0, 0]; vu = n; planter(q); return finir(q);
+      manche = q.id; suite = Promise.resolve(); enVol = aVoir = 0; tenue = null; pre = null; cible = [0, 0]; vu = n; planter(q); return finir(q);
     }
     const jeton = passage, neufs = q.evts.filter(e => e.n > vu);
     if (n > vu) vu = n;
+    aVoir += neufs.length; // les coups de l'autre, encore à montrer
     for (const e of neufs) suite = suite.then(async () => {
       if (jeton !== passage) return;
       const retard = vu - e.n > 3; // trop de retard (appli en arrière-plan) : on ne rejoue que la fin
       if (sc && (e.k === 1 || retard)) sc.premiere = true;
-      if (retard) return;
+      if (retard) { aVoir--; return; }
       await voler(e.x, e.y, e.j, jeton, e.j && sc ? sortie() : null); if (jeton === passage) { verdict(e); await pause(420); }
+      if (jeton === passage) aVoir--;
     });
     suite = suite.then(() => { if (jeton === passage && p === q) finir(q, tourne); });
     majEntete(el, q, tourN(q));
@@ -414,7 +418,7 @@ JEUX.flechettes = (() => {
     puces(q);
     poserTexte(t.querySelector('b'), q.fini ? 'Manche finie' : q.tour ? 'À toi' : S.autre);
     poserTexte(t.querySelector('small'), q.fini ? '' : q.tour ? `${f} fléchette${f > 1 ? 's' : ''}` : S.present ? 'va lancer' : 'Hors ligne');
-    poserTexte(el.querySelector('.geste p'), 'Vise avec la pointe, puis lance vers l’avant');
+    poserTexte(el.querySelector('.geste p'), 'Vise avec la pointe, puis lance !');
     tendre();
     if (son && !document.hidden) { vibrer(20); Sons.jouer('tour'); }
     majFin(el, q);
