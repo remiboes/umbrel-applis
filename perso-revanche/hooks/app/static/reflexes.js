@@ -223,7 +223,7 @@ JEUX.reflexes = (() => {
   /** L'autre a fini depuis un moment, ou le temps est passé : inutile de s'acharner. */
   function surveiller(t) {
     const e = ep(), base = jeu.nom === 'feu' && !jeu.vert ? -1e9 : t; if (base > (e.ecart && jeu.nom === 'aveugle' ? 6500 : DUREE)) return rater('temps');
-    if (!e.ecart && q.lui?.total && base + 1000 * fautes > q.lui.total + 700) rater('battu');
+    if (!e.ecart && q.lui?.total && base + 1000 * fautes > q.lui.total + 1200) rater('battu');
   }
   function piste(k, v) { const i = $$(k ? '.rx-piste .autre' : '.rx-piste .moi'); i.style.transform = `translateX(${v * (zone.clientWidth - 92)}px)`; }
 
@@ -233,7 +233,7 @@ JEUX.reflexes = (() => {
     if (aRes) { if (aRes.k !== q.k || q.moi || essais > 2) { aRes = null; return; } essais++; jouer('reflexes', aRes); return; }
     if (aProg && ep().but > 1) { if (aProg.k !== q.k || etape !== 'jeu') { aProg = null; return; } if (n - dernierProg < 280) return; dernierProg = n; const p = aProg; aProg = null; jouer('reflexes', p); }
   }
-  const dire1 = (t, toutes) => { const n = performance.now(); if (attente || n - (dernier[t] ?? -1e9) < toutes) return; dernier[t] = n; jouer('reflexes', { t, k: q.k }); };
+  const dire1 = (t, toutes) => { const n = performance.now(); if (attente || n - (dernier[t + cle] ?? -1e9) < toutes) return; dernier = { ...dernier, [t + cle]: n }; jouer('reflexes', { t, k: q.k }); };
   const perdre = () => { if (!q?.moi) dire1('gel', 1200); };
   function cache() {
     if (document.hidden) { if (q?.debut && !q.moi && !q.fini && !aRes && (etape === 'jeu' || etape === 'annonce')) { etape = 'perdu'; perdre(); } }
@@ -247,7 +247,7 @@ JEUX.reflexes = (() => {
     if (rematch) { vuBilan = 0; finiVu = false; points = [0, 0]; aRes = aProg = null; ranger(); }
     if (v.avant && v.avant.k !== vuBilan) { vuBilan = v.avant.k; bilan(v.avant); }
     else if (neuf && !premier && !rematch) { aRes = aProg = null; ranger(); son('rideau', .4); }
-    majEntete(el, v, `Premier à ${v.options.buts}`); etoiles(); piste(1, v.prog[0] / EPREUVES[v.nom].but);
+    majEntete(el, v, `Premier à ${v.options.buts}`); etoiles(); if (etape === 'jeu' || etape === 'fini') piste(1, v.lui?.total ? 1 : v.prog[0] / EPREUVES[v.nom].but);
     if (v.prog[1] > vuProg && etape === 'jeu') { const i = $$('.rx-piste .autre'); if (!calme.matches) i.animate([{ rotate: '0deg' }, { rotate: '-14deg' }, { rotate: '12deg' }, { rotate: '0deg' }], 320); } vuProg = v.prog[1];
     if (!v.fini || finiVu) majFin(el, v); tic(performance.now()); if (!attente) vider(); else setTimeout(vider, 0);
   }
@@ -272,7 +272,7 @@ JEUX.reflexes = (() => {
     }
     if (t === null) return;
     const aMoi = !q.moi && !aRes;
-    if (absent && n - absent > 900 && !document.hidden) { info(`${S.autre} est hors ligne…`); return perdre(); }
+    if (absent && n - absent > (q.moi || aRes ? 4000 : 900) && !document.hidden) { info(`${S.autre} est hors ligne…`); return dire1('gel', 1200); }
     if (aMoi && !document.hidden) {
       if (t > -600 && prepare !== cle && (etape === 'attente' || etape === 'bilan' || etape === 'perdu') && sc.ouvert < .01) preparer();
       if (etape !== 'annonce' && etape !== 'jeu' && etape !== 'fini') { if (t >= ANNONCE + 250 || etape === 'perdu') return perdre(); if (t >= 0 && prepare === cle) annoncer(t); }
@@ -355,7 +355,7 @@ JEUX.reflexes = (() => {
         go() { o.debut = performance.now(); o.parti = false; },
         image(t, dt, n) { if (etape === 'jeu' && !o.vert && n - o.debut >= q.delai) { o.allumer('vert'); depart(); } if (!o.parti) auto.position.y = s.yb + 1.15 + Math.abs(Math.sin(n / 45)) * .035; },
         bas(x, y, t) { if (!o.vert || t < ep().mini) { secouer(boitier); return rater('tot'); } avancer(1, t); o.parti = true; son('klaxon', .5); anime(650, k => { auto.position.x = -2.4 + k * 9; auto.rotation.z = .12 * (1 - k); }, { ease: k => k * k, fin: () => { auto.rotation.z = 0; } }); fete(0, boitier.position.y - 1.6, 26); },
-        solution: () => o.vert && t0 ? [{ t: 'tap', x: 0, y: 0 }] : [],
+        solution: () => o.vert && t0 && performance.now() - t0 > 140 ? [{ t: 'tap', x: 0, y: 0 }] : [],
         embleme(p) { const b = new T.Group(); p.add(b); b.scale.setScalar(.58); b.position.z = .5; const K = batir(b); K.r.material.color.set('#5a1f18'); K.v.material.emissiveIntensity = 1.4; K.croix.visible = false; },
       }; return o;
     },
