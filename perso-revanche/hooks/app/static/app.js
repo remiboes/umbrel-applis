@@ -8,7 +8,7 @@ const ICONES = {
   jouer: '<path d="M7 4.500v15l12-7.500z"/>', duels: '<path d="M8 4h8v6a4 4 0 0 1-8 0zM8 6H4c0 4 2 5 4 5M16 6h4c0 4-2 5-4 5M12 14v5M8 20h8"/>',
   note: '<path d="M9 18V5.500l11-2.500v12.500"/><circle cx="6.500" cy="18" r="2.500"/><circle cx="17.500" cy="15.500" r="2.500"/>', silence: '<path d="M9 18V5.500l11-2.500v12.500M3 4l18 17"/><circle cx="6.500" cy="18" r="2.500"/>',
   son: '<path d="M4 9.500v5h3.500L12 18.500v-13L7.500 9.500zM15.500 9a4 4 0 0 1 0 6M18 6.500a8 8 0 0 1 0 11"/>', muet: '<path d="M4 9.500v5h3.500L12 18.500v-13L7.500 9.500zM16 9.500l5 5M21 9.500l-5 5"/>', plus: '<path d="M12 5v14M5 12h14"/>',
-  reglages: '<path d="M4 8h9M17 8h3M4 16h3M11 16h9"/><circle cx="15" cy="8" r="2"/><circle cx="9" cy="16" r="2"/>', retour: '<path d="M15 5l-7 7 7 7"/>', melanger: '<path d="M4 7h4l8 10h4M4 17h4l2.500-3M13.500 10L16 7h4M18 4.500L20.500 7 18 9.500M18 14.500l2.500 2.500-2.500 2.500"/>',
+  reglages: '<path d="M4 8h9M17 8h3M4 16h3M11 16h9"/><circle cx="15" cy="8" r="2"/><circle cx="9" cy="16" r="2"/>', croix: '<circle cx="12" cy="12" r="8.500"/><path d="M9 9l6 6M15 9l-6 6"/>', retour: '<path d="M15 5l-7 7 7 7"/>', melanger: '<path d="M4 7h4l8 10h4M4 17h4l2.500-3M13.500 10L16 7h4M18 4.500L20.500 7 18 9.500M18 14.500l2.500 2.500-2.500 2.500"/>',
 };
 const ic = n => `<svg class="ic" aria-hidden="true" viewBox="0 0 24 24">${ICONES[n]}</svg>`;
 const rond = (nom, qui, la) => `<span class="rond ${qui}" aria-hidden="true">${esc([...(nom || '?')][0].toUpperCase())}${la === undefined ? '' : `<i class="${la ? 'la' : ''}"></i>`}</span>`;
@@ -129,7 +129,7 @@ function banniere(t) {
 const REACTIONS = ['Bien joué', 'Aïe !', 'Même pas mal', 'Dépêche !', 'Pardon…', 'Mouahaha'];
 const boutonSon = () => `<button class="son" data-son aria-pressed="${!Sons.muet}" aria-label="Sons">${ic(Sons.muet ? 'muet' : 'son')}</button>`;
 const boutonMusique = () => `<button class="son" data-musique aria-pressed="${Musique.allumee}" aria-label="Musique">${ic(Musique.allumee ? 'note' : 'silence')}</button>`;
-const reactions = () => `<div class="reactions">${boutonSon()}${boutonMusique()}${REACTIONS.map(t => `<button data-dire="${esc(t)}">${esc(t)}</button>`).join('')}</div>`;
+const reactions = () => `<div class="reactions">${boutonSon()}${boutonMusique()}<button class="son" data-stop aria-label="Annuler la partie">${ic('croix')}</button>${REACTIONS.map(t => `<button data-dire="${esc(t)}">${esc(t)}</button>`).join('')}</div>`;
 const entete = () => `<header class="entete"><a class="bouton-rond" href="#" aria-label="Retour à l’accueil">${ic('retour')}</a>${rond(S.autre, 'autre', S.present)}<div class="qui"><b>${esc(S.autre)}</b><span class="sous"></span></div><div class="score" aria-label="Score"></div></header>`;
 function majEntete(el, p, sous) {
   poserTexte(el.querySelector('.sous'), S.present ? sous : 'Hors ligne');
@@ -139,7 +139,8 @@ function majEntete(el, p, sous) {
 const poserTexte = (e, t) => { if (e.textContent !== t) e.textContent = t; };
 const fin = () => '<div class="fin" hidden><p class="f1"></p><p class="f2"></p><p class="f3"></p><button data-revanche></button><a href="#">Retour à l’accueil</a></div>';
 function majFin(el, p) {
-  const f = el.querySelector('.fin');
+  const f = el.querySelector('.fin'), x = el.querySelector('[data-stop]');
+  if (x) x.hidden = !!p.fini;
   if (!p.fini) { f.hidden = true; clearTimeout(f.t); f.t = 0; return; }
   f.classList.toggle('gagne', p.fini === 'moi');
   f.children[0].textContent = p.fini === 'nul' ? 'Personne ne lâche' : p.fini === 'moi' ? 'Bien joué !' : 'Aïe…';
@@ -166,6 +167,12 @@ function nouveautes(a, v) {
         if (occupe(x.id)) dire(`${x.nom} accepte ton défi. Votre partie t’attend.`);
         else { choisir(x.id); vibrer([30, 40, 30]); Sons.jouer('depart'); location.replace('#jeu/' + d.jeu); }
       } else if (!x.defi && retire !== d.id) dire(`${x.nom} ne peut pas jouer maintenant.`);
+    }
+    for (const [k, p] of Object.entries(y.parties)) {
+      const q = x.parties[k];
+      if (!q && !p.fini) { dire('Partie annulée, elle ne compte pas.'); Sons.jouer('depart'); }
+      else if (p.arret?.de && q?.id === p.id && !q.arret && !q.fini && retire !== p.arret.id) { dire(`${x.nom} préfère continuer la partie.`); vibrer(30); }
+      else if (q?.arret && !q.arret.de && q.arret.id !== p.arret?.id) { vibrer([40, 60, 40]); Sons.jouer('defi'); }
     }
     if (x.defi && !x.defi.de && x.defi.id !== d?.id) { vibrer([60, 60, 60]); Sons.jouer('defi'); if (occupe(x.id)) dire(`${x.nom} te défie ! Tu pourras répondre après.`); }
   }
@@ -202,7 +209,7 @@ function peindre() {
   }
   $('meta[name=theme-color]').content = p ? JEUX[lequel].couleur(p) : !r ? '#f5512b' : matchMedia('(prefers-color-scheme: dark)').matches ? '#121317' : '#ffffff';
   if (quoi === 'pre') JEUX[lequel]?.precharger?.();
-  if (p) JEUX[lequel].maj(p);
+  if (p) { JEUX[lequel].maj(p); $('#jeu [data-stop]')?.setAttribute('aria-pressed', !!p.arret?.de); }
   else if (!S.connecte || !S.compte.complet) porte();
   else {
     if (S.version !== document.documentElement.dataset.v && sessionStorage.v !== S.version) { sessionStorage.v = S.version; location.reload(); return; }
@@ -388,9 +395,31 @@ async function lienInvitation() {
   } catch (err) { dire(err.message); }
 }
 
+/** L'autre veut annuler une partie. On attend que le doigt soit levé pour ne pas couper un geste. */
+let doigts = 0;
+for (const [t, n] of [['pointerdown', 1], ['pointerup', -1], ['pointercancel', -1]]) addEventListener(t, e => { if (e.isPrimary) { doigts = n > 0 ? 1 : 0; if (n < 0 && S?.connecte && S.compte.complet) setTimeout(feuilleDefi, 250); } }, true);
+function feuilleArret(f) {
+  let x, p;
+  if (S.connecte && S.compte.complet) for (const y of S.amis) for (const q of Object.values(y.parties)) if (!p && q.arret && !q.arret.de && !q.fini && !occupe(y.id)) { x = y; p = q; }
+  if (!p) return false;
+  if (f.open && f.dataset.id === p.arret.id || doigts) return true;
+  f.innerHTML = `<h2 id="feuille-titre">${esc(x.nom)} voudrait annuler la partie</h2><p><b>${nomMode(p.jeu, p.options)}</b> : si tu es d’accord, elle s’arrête et ne compte pas dans vos scores.</p><button class="gros sombre" data-arret="oui" data-id="${p.id}" data-de="${x.id}" data-jeu="${p.jeu}">D’accord, on annule</button><button class="texte" data-arret="non" data-id="${p.id}" data-de="${x.id}" data-jeu="${p.jeu}">Non, on continue</button>`;
+  f.dataset.quoi = 'defi'; f.dataset.id = p.arret.id; if (!f.open) f.showModal();
+  for (const b of f.querySelectorAll('button')) { b.disabled = true; setTimeout(() => { b.disabled = false; }, 450); } // pas de réponse par un doigt déjà en route
+  return true;
+}
+function demanderArret() {
+  const k = route().split('/')[1], p = S.parties[k]; if (!p || p.fini) return;
+  const b = (quoi, t, c) => `<button class="${c}" data-arret="${quoi}" data-id="${p.id}" data-de="${AMI}" data-jeu="${k}">${t}</button>`;
+  if (p.arret?.de) feuille('Ta demande est partie', `On attend la réponse de ${esc(S.autre)}. En attendant, la partie continue.`, b('non', 'Retirer ma demande', 'gros sombre') + '<button class="texte" data-fermer>Fermer</button>');
+  else feuille('Annuler la partie ?', `${esc(S.autre)} reçoit ta demande. Si sa réponse est oui, la partie s’arrête et ne compte pas dans vos scores.`, b('demander', 'Envoyer la demande', 'gros sombre') + '<button class="texte" data-fermer>Continuer à jouer</button>');
+  $('#feuille').dataset.quoi = 'arret'; $('#feuille').dataset.partie = p.id;
+}
+
 function feuilleDefi() {
   const f = $('#feuille'), x = S.connecte && S.compte.complet && S.amis.find(x => x.defi && !x.defi.de && !occupe(x.id)), d = x?.defi;
-  if (!d) { if (f.open && f.dataset.quoi === 'defi') f.close(); return; }
+  if (f.open && f.dataset.quoi === 'arret' && !Object.values(S.parties || {}).some(p => p.id === f.dataset.partie && !p.fini)) f.close();
+  if (!d) { if (!feuilleArret(f) && f.open && f.dataset.quoi === 'defi') f.close(); return; }
   if (f.open && f.dataset.id === d.id) return;
   const o = d.options, t = TUILES[d.jeu], r = d.jeu === 'zou' ? [o.cumul && 'les +2 se cumulent', !o.oubli && 'oublier Zou ne coûte rien'].filter(Boolean).join(', ') : (REGLES[d.jeu] || []).filter(g => g[0] !== 'piste').map(g => g[4]?.[o[g[0]]] && typeof g[4] === 'object' ? g[4][o[g[0]]] : typeof g[2] === 'object' ? (o[g[0]] ? 'en ' : '') + g[2][o[g[0]]].toLowerCase() : o[g[0]] ? g[3] : g[4]).join(', ');
   f.innerHTML = `<div class="affiche" style="background:${t.fond}"><svg aria-hidden="true" ${cadrage(d.jeu)}>${t.art}</svg></div><h2 id="feuille-titre">${esc(x.nom)} te défie !</h2><p><b>${nomMode(d.jeu, o)}</b>${r ? ` : ${r}.` : '.'}</p><button class="gros sombre" data-accepter="${d.id}" data-de="${x.id}" data-jeu="${d.jeu}">Jouer</button><button class="texte" data-refuser="${d.id}" data-de="${x.id}">Pas maintenant</button>`;
@@ -441,6 +470,14 @@ document.addEventListener('click', async e => {
   const d = b.dataset;
   if (d.dire) { bulle(true, d.dire); Sons.jouer('bulle'); api('dire', { ami: AMI, texte: d.dire }).catch(() => {}); }
   else if (d.revanche) { b.disabled = true; b.textContent = `On attend ${S.autre}…`; if (!await envoyer('revanche', { ami: AMI, jeu: d.revanche, id: S.parties[d.revanche].id })) b.disabled = false; }
+  else if ('stop' in d) demanderArret();
+  else if (d.arret) {
+    b.disabled = true;
+    if (d.arret === 'non') retire = S.parties[d.jeu]?.arret?.id;
+    if (await envoyer('annuler', { ami: +d.de, jeu: d.jeu, id: d.id, quoi: d.arret }) && d.arret === 'demander' && S.parties[d.jeu]?.arret) dire('Demande envoyée.');
+    b.disabled = false; if (b.isConnected) $('#feuille').close();
+    feuilleDefi();
+  }
   else if ('inviter' in d) feuilleInviter();
   else if ('lien' in d) lienInvitation();
   else if (d.ecran) { const f = document.querySelector('.porte form'); if (f?.elements.email) saisie.email = f.elements.email.value; ecran = d.ecran; porte(); scrollTo(0, 0); }

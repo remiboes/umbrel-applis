@@ -198,6 +198,7 @@ def commencer(partie, premier):
 
 
 def finir(paire, partie):
+    partie.pop("arret", None)
     g = partie["etat"]["fini"]
     if g == NUL:
         return
@@ -209,7 +210,7 @@ def finir(paire, partie):
 def vue_partie(p, j):
     a, f = 1 - j, p["etat"]["fini"]
     return {"id": p["id"], "jeu": p["jeu"], "options": p["options"], "score": [p["score"][j], p["score"][a]], "fini": None if f is None else "nul" if f == NUL else "moi" if f == j else "autre",
-            "pret": [p["pret"][j], p["pret"][a]], **JEUX[p["jeu"]].vue(p["etat"], j, p["options"])}
+            "pret": [p["pret"][j], p["pret"][a]], "arret": {"id": p["arret"]["id"], "de": p["arret"]["de"] == j} if p.get("arret") else None, **JEUX[p["jeu"]].vue(p["etat"], j, p["options"])}
 
 
 def serie(duels, j):
@@ -307,6 +308,30 @@ def revanche(req):
     return vue(req.j)
 
 
+def annuler(req):
+    """Demander d'arrêter la partie en cours, retirer sa demande, ou répondre à celle de l'autre. Une partie annulée ne compte pas."""
+    jeu, quoi = choix(req.data, "jeu", JEUX), choix(req.data, "quoi", ("demander", "non", "oui"))
+    if quoi == "demander":
+        rythme.compter(req.j)
+    with verrou:
+        p, j = entre(req)
+        q = p["parties"].get(jeu)
+        if not q or q["id"] != req.data.get("id") or q["etat"]["fini"] is not None:
+            raise Erreur("Cette partie est déjà finie.", 409)
+        d = q.get("arret")
+        if quoi == "demander" and not d:
+            q["arret"] = d = {"id": secrets.token_hex(6), "de": j, "t": int(time.time())}
+            inviter_absent(autre_de(p, req.j), lambda: q.get("arret") is d and p["parties"].get(jeu) is q)
+        elif d and d["de"] != j and quoi != "non":  # il accepte, ou il le demandait aussi
+            del p["parties"][jeu]
+        elif quoi == "non":
+            q.pop("arret", None)
+        elif quoi == "oui":
+            raise Erreur("Cette demande a été retirée.", 409)
+        prevenir(p["a"], p["b"])
+    return vue(req.j)
+
+
 def dire(req):
     t = choix(req.data, "texte", REACTIONS)
     rythme.compter(req.j)
@@ -377,10 +402,12 @@ def lire_notif(req):
             for jeu, q in p["parties"].items():
                 if q["pret"][1 - j] and not q["pret"][j] and q["etat"]["fini"] is not None:
                     return {"titre": f"{qui(autre_de(p, req.j))['nom']} veut rejouer", "texte": f"Une revanche, {NOMS[jeu]} ?", "lien": f"/#jeu/{jeu}"}
+                if q.get("arret") and q["arret"]["de"] != j:
+                    return {"titre": f"{qui(autre_de(p, req.j))['nom']} voudrait annuler la partie", "texte": f"Vous jouez {NOMS[jeu]}. Tu es d'accord ?", "lien": f"/#jeu/{jeu}"}
         d = next((d for d in reversed(etat["demandes"]) if d["a"] == req.j), None)
         if d:
             return {"titre": "Demande d'ami", "texte": f"{qui(d['de'])['nom']} veut jouer avec toi."}
-    return {"titre": "Revanche", "texte": "Un défi t'attendait, il a été retiré."}
+    return {"titre": "Revanche", "texte": "Une demande t'attendait, elle a été retirée."}
 
 
 # --- Comptes ----------------------------------------------------------------
@@ -776,7 +803,7 @@ ROUTES = {("GET", "/api/etat"): (etat_public, False),
           **{("POST", "/api/" + n): (f, False) for n, f in {"installer": installer, "connexion": connexion, "rejoindre": rejoindre, "confirmer": confirmer, "oubli": oubli, "choisir-mdp": choisir_mdp}.items()},
           **{("POST", "/api/" + n): (f, True) for n, f in {
               "completer": completer, "inviter": inviter, "accepter": accepter_lien, "demande": repondre_demande, "retirer": retirer_ami, "renommer": renommer, "mdp": nouveau_mot, "mail": regler_mail, "test-mail": tester_mail, "deconnexion": deconnexion, "ici": ici,
-              "defier": defier, "defi": repondre_defi, "coup": coup, "revanche": revanche, "dire": dire, "cle": cle_notif, "abonner": abonner, "notif": lire_notif}.items()}}
+              "defier": defier, "defi": repondre_defi, "coup": coup, "revanche": revanche, "annuler": annuler, "dire": dire, "cle": cle_notif, "abonner": abonner, "notif": lire_notif}.items()}}
 
 
 _compresses = {}
