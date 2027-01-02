@@ -71,11 +71,11 @@ JEUX.bataille = (() => {
   function lache() {
     const g = glisse; glisse = null; if (!g || g.vise) return;
     const b = flotte[g.k];
-    if (g.bouge) { if (libre(g.cible, g.k)) { flotte[g.k] = g.cible; vibrer(8); } }
+    if (g.bouge) { if (libre(g.cible, g.k)) { flotte[g.k] = g.cible; vibrer(8); Sons.jouer('mer'); } }
     else { // tourner : sur place, ou à la position libre la plus proche
       const x0 = b.p % 10, y0 = Math.floor(b.p / 10), v = !b.v; let m = null, dm = 99;
       for (let c = 0; c < 100; c++) { const t = { ...b, v, p: c }, d = Math.hypot(c % 10 - x0, Math.floor(c / 10) - y0); if (d < dm && libre(t, g.k)) { m = t; dm = d; } }
-      if (m) { flotte[g.k] = m; vibrer(8); }
+      if (m) { flotte[g.k] = m; vibrer(8); Sons.jouer('mer'); }
     }
     memoriser(); dessinerPose();
   }
@@ -126,7 +126,7 @@ JEUX.bataille = (() => {
     dessinerVise();
     for (const x of q.evts) if (x.n > vu) evenement(x);
     vu = Math.max(vu, d?.n ?? 0);
-    if (tourne && !document.hidden) vibrer(20);
+    if (tourne && !q.fini && !document.hidden) { vibrer(20); Sons.jouer('tour'); }
     majFin(el, q);
   }
   function recit(q, d) {
@@ -138,16 +138,18 @@ JEUX.bataille = (() => {
   }
   function evenement(x) {
     if (x.t !== 'tir') return;
+    if (!x.j) Sons.jouer('tir');
+    Sons.jouer(x.coule !== null ? 'coule' : x.touche ? 'touchee' : 'eau');
     if (x.coule !== null) { banniere(x.j ? 'Coulé !' : `${NOMS_B[x.coule]} perdu`); vibrer(x.j ? [20, 30, 60] : [90, 50, 90]); }
     else if (x.touche) { if (x.j) banniere('Touché !'); vibrer(x.j ? 30 : 70); }
   }
   function clic(e) {
     const b = e.target.closest('button'); if (!b || !p) return;
-    if (b.classList.contains('melanger')) { flotte = hasard(); memoriser(); dessinerPose(); vibrer(8); }
+    if (b.classList.contains('melanger')) { flotte = hasard(); memoriser(); dessinerPose(); vibrer(8); Sons.jouer('mer'); }
     else if (b.classList.contains('feu')) {
-      if (!p.pret) { const f = flotte; return jouer('bataille', { t: 'flotte', flotte: f.map(({ p, v }) => ({ p, v })) }, q => { q.pret = true; q.flotte = f; }); }
+      if (!p.pret) { const f = flotte; Sons.jouer('depart'); return jouer('bataille', { t: 'flotte', flotte: f.map(({ p, v }) => ({ p, v })) }, q => { q.pret = true; q.flotte = f; }); }
       if (!p.tour || vise === null || attente) return;
-      const c = vise; vise = null; vibrer(12);
+      const c = vise; vise = null; vibrer(12); Sons.jouer('tir');
       jouer('bataille', { t: 'tir', c }, q => { q.tirs.push({ c, attend: true }); q.tour = false; });
     }
   }

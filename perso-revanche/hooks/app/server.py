@@ -1,5 +1,5 @@
-"""Revanche : vos mini-jeux à deux, en direct. Serveur Python sans dépendance."""
-import hashlib, hmac, json, os, re, secrets, signal, smtplib, sys, threading, time
+"""Revanche : des mini-jeux à deux, en direct, entre amis. Serveur Python sans dépendance."""
+import hashlib, hmac, json, os, re, secrets, shutil, signal, smtplib, sys, threading, time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import urlsplit
@@ -24,15 +24,35 @@ VERSION = hashlib.sha256(b"".join(f.read_bytes() for f in sorted(STATIC.glob("*.
 # --- Données : un seul fichier, réécrit d'un bloc par un fil à part, pour ne jamais faire attendre un coup ---
 verrou = threading.RLock()
 nouveau, a_ecrire = threading.Condition(verrou), threading.Event()
-etat = {"joueurs": [], "sessions": {}, "invitation": None, "vapid": "", "parties": {}, "defi": None, "victoires": {}, "duels": [],
-        "inscriptions": {}, "oublis": {}, "mail": {"adresse": "", "smtp_hote": "", "smtp_port": 587, "smtp_compte": "", "smtp_mdp": "", "smtp_de": ""}, "envois": []}
-direct = {"v": int(time.time() * 1000), "flux": [0, 0], "vu": [0, 0], "ferme": [0, 0], "present": [False, False], "recu": ["", ""], "dit": None}
+etat = {"comptes": {}, "suite": 1, "sessions": {}, "paires": {}, "demandes": [], "liens": {}, "inscriptions": {}, "oublis": {}, "vapid": "", "envois": [],
+        "mail": {"adresse": "", "smtp_hote": "", "smtp_port": 587, "smtp_compte": "", "smtp_mdp": "", "smtp_de": ""}}
+v_depart = int(time.time() * 1000)
+direct = {"v": v_depart, "pour": {}, "ici": {}, "dit": {}}  # jamais écrit : numéros d'état, présence et réactions
 
 
 def charger():
     FICHIER.parent.mkdir(parents=True, exist_ok=True)
     if FICHIER.exists():
-        etat.update(json.loads(FICHIER.read_text("utf-8")))
+        d = json.loads(FICHIER.read_text("utf-8"))
+        if "joueurs" in d:
+            shutil.copy2(FICHIER, FICHIER.with_name("revanche-avant-0.3.json"))
+            d = depuis_deux(d)
+        etat.update(d)
+
+
+def depuis_deux(d):
+    """Avant la 0.3, l'appli ne connaissait que deux joueurs, 0 et 1 : ils deviennent les comptes 1 et 2, et sont amis."""
+    n, t, inv = {k: d[k] for k in ("vapid", "envois", "mail") if k in d}, time.time(), d.get("invitation")
+    n["comptes"] = {str(j + 1): {"email": "", "mdp": "", **x, "gere": j == 0} for j, x in enumerate(d["joueurs"])}
+    n["suite"] = len(n["comptes"]) + 1
+    n["sessions"] = {h: {**x, "j": x["j"] + 1} for h, x in d["sessions"].items()}
+    n["oublis"] = {h: {**x, "j": x["j"] + 1} for h, x in d.get("oublis", {}).items()}
+    if len(d["joueurs"]) == 2:
+        n["paires"] = {"1-2": {"a": 1, "b": 2, "ami": True, **{k: d[k] for k in ("parties", "defi", "victoires", "duels")}}}
+    elif inv and inv["fin"] > t:
+        n["liens"] = {inv["h"]: {"de": inv["de"] + 1, "email": inv.get("email", ""), "fin": inv["fin"]}}
+        n["inscriptions"] = {h: {**i, "lien": inv["h"]} for h, i in d.get("inscriptions", {}).items()}
+    return n
 
 
 _ecriture = threading.Lock()
@@ -63,9 +83,11 @@ def ecrivain():
             time.sleep(5)
 
 
-def prevenir(garder=True):
-    """À appeler avec le verrou : réveille les deux téléphones, et fait écrire le fichier."""
+def prevenir(*comptes, garder=True):
+    """À appeler avec le verrou : réveille les téléphones de ces comptes, et fait écrire le fichier."""
     direct["v"] += 1
+    for c in comptes:
+        direct["pour"][c] = direct["v"]
     nouveau.notify_all()
     if garder:
         a_ecrire.set()
@@ -115,16 +137,52 @@ essais_ip, essais_total, rythme = Limite(20, 900), Limite(150, 900), Limite(60, 
 essais_compte, mails_adresse, mails_ip, mails_total = Limite(8, 900), Limite(3, 3600), Limite(10, 3600), Limite(90, JOUR)
 
 
+# --- Amis : tout ce qui se joue entre deux comptes est rangé dans leur paire, où ils portent les numéros 0 et 1 ---
+def qui(c):
+    return etat["comptes"][str(c)]
+
+
+def paires(c):
+    return [p for p in etat["paires"].values() if p["ami"] and c in (p["a"], p["b"])]
+
+
+def autre_de(p, c):
+    return p["b"] if p["a"] == c else p["a"]
+
+
+def lier(x, y):
+    """Devenir amis, avec le verrou. D'anciens amis retrouvent leurs parties et leurs scores."""
+    a, b = sorted((x, y))
+    p = etat["paires"].setdefault(f"{a}-{b}", {"a": a, "b": b, "ami": True, "parties": {}, "defi": None, "victoires": {}, "duels": []})
+    p["ami"] = True
+    etat["demandes"] = [d for d in etat["demandes"] if {d["de"], d["a"]} != {a, b}]
+    prevenir(a, b)
+
+
+def entre(req):
+    """La paire formée avec l'ami choisi, et mon numéro dedans."""
+    x = req.data.get("ami")
+    p = next((p for p in paires(req.j) if autre_de(p, req.j) == x), None) if type(x) is int else None
+    if not p:
+        raise Erreur("Cette personne n'est pas dans tes amis.", 404)
+    return p, 0 if p["a"] == req.j else 1
+
+
 # --- Présence : un téléphone est là si son flux est ouvert et s'il donne des nouvelles ---
+def ici_de(c):
+    return direct["ici"].setdefault(c, {"flux": 0, "vu": 0, "ferme": 0, "la": False, "recu": ""})
+
+
 def presences():
     while True:
         time.sleep(1)
         with verrou:
             t = time.time()
-            p = [(direct["flux"][j] > 0 and t - direct["vu"][j] < 45) or t - direct["ferme"][j] < 4 for j in (0, 1)]
-            if p != direct["present"]:
-                direct["present"] = p
-                prevenir(False)
+            for c, i in direct["ici"].items():
+                la = (i["flux"] > 0 and t - i["vu"] < 45) or t - i["ferme"] < 4
+                if la != i["la"]:
+                    i["la"] = la
+                    prevenir(*(autre_de(p, c) for p in paires(c)), garder=False)
 
 
 # --- Parties ----------------------------------------------------------------
@@ -134,11 +192,11 @@ def commencer(partie, premier):
     partie["etat"] = JEUX[partie["jeu"]].nouvelle(partie["options"], premier)
 
 
-def finir(partie):
+def finir(paire, partie):
     g = partie["etat"]["fini"]
     partie["score"][g] += 1
-    etat["victoires"].setdefault(partie["jeu"], [0, 0])[g] += 1
-    etat["duels"] = (etat["duels"] + [{"jeu": partie["jeu"], "g": g, "t": int(time.time()), "mode": partie["options"].get("mode", "")}])[-2000:]
+    paire["victoires"].setdefault(partie["jeu"], [0, 0])[g] += 1
+    paire["duels"] = (paire["duels"] + [{"jeu": partie["jeu"], "g": g, "t": int(time.time()), "mode": partie["options"].get("mode", "")}])[-2000:]
 
 
 def vue_partie(p, j):
@@ -147,23 +205,26 @@ def vue_partie(p, j):
             "pret": [p["pret"][j], p["pret"][a]], **JEUX[p["jeu"]].vue(p["etat"], j, p["options"])}
 
 
-def serie(j):
+def serie(duels, j):
     """Nombre de manches gagnées d'affilée : positif pour j, négatif pour l'autre."""
-    n, d = 0, etat["duels"]
-    while n < len(d) and d[-1 - n]["g"] == d[-1]["g"]:
+    n = 0
+    while n < len(duels) and duels[-1 - n]["g"] == duels[-1]["g"]:
         n += 1
-    return n if d and d[-1]["g"] == j else -n
+    return n if duels and duels[-1]["g"] == j else -n
 
 
-def vue(j):
+def vue_ami(p, c):
+    j, x, d = 0 if p["a"] == c else 1, autre_de(p, c), p["defi"]
+    dit = direct["dit"].get((p["a"], p["b"]))
+    return {"id": x, "nom": qui(x)["nom"], "present": ici_de(x)["la"], "notif": bool(qui(x)["abos"]), "defi": {**d, "de": d["de"] == j} if d else None,
+            "parties": {k: vue_partie(q, j) for k, q in p["parties"].items()}, "victoires": {k: [v[j], v[1 - j]] for k, v in p["victoires"].items()},
+            "serie": serie(p["duels"], j), "duels": [{**y, "g": y["g"] == j} for y in p["duels"][:-31:-1]], "dit": {**dit, "j": dit["j"] == j} if dit else None}
+
+
+def vue(c):
     with verrou:
-        a, js, d = 1 - j, etat["joueurs"], etat["defi"]
-        return {"connecte": True, "v": direct["v"], "version": VERSION, "recu": direct["recu"][j], "moi": js[j]["nom"], "autre": js[a]["nom"] if len(js) == 2 else None,
-                "present": direct["present"][a], "defi": {**d, "de": d["de"] == j} if d else None,
-                "parties": {k: vue_partie(p, j) for k, p in etat["parties"].items()},
-                "victoires": {k: [v[j], v[a]] for k, v in etat["victoires"].items()}, "serie": serie(j),
-                "duels": [{**x, "g": x["g"] == j} for x in etat["duels"][:-31:-1]],
-                "dit": {**direct["dit"], "j": direct["dit"]["j"] == j} if direct["dit"] else None, "notif": bool(js[j]["abos"]), "autreNotif": len(js) == 2 and bool(js[a]["abos"]), "compte": compte(j)}
+        return {"connecte": True, "v": direct["v"], "version": VERSION, "recu": ici_de(c)["recu"], "moi": qui(c)["nom"], "compte": compte(c),
+                "amis": [vue_ami(p, c) for p in paires(c)], "demandes": [{"id": d["de"], "nom": qui(d["de"])["nom"]} for d in etat["demandes"] if d["a"] == c]}
 
 
 def choix(d, cle, valeurs):
@@ -173,22 +234,17 @@ def choix(d, cle, valeurs):
     return v
 
 
-def autre_joueur(req):
-    if len(etat["joueurs"]) < 2:
-        raise Erreur("Invite d'abord la personne avec qui tu joues.")
-    return 1 - req.j
-
-
 def defier(req):
     jeu, opt = choix(req.data, "jeu", JEUX), req.data.get("options")
     opt = JEUX[jeu].options(opt if isinstance(opt, dict) else {})
     with verrou:
-        a = autre_joueur(req)
-        if etat["defi"] and etat["defi"]["de"] == a:
-            raise Erreur(f"{etat['joueurs'][a]['nom']} vient de te lancer un défi.", 409)
-        etat["defi"] = {"id": secrets.token_hex(6), "de": req.j, "jeu": jeu, "options": opt, "t": int(time.time())}
-        prevenir()
-        if not direct["present"][a]:
+        p, j = entre(req)
+        a = autre_de(p, req.j)
+        if p["defi"] and p["defi"]["de"] != j:
+            raise Erreur(f"{qui(a)['nom']} vient de te lancer un défi.", 409)
+        p["defi"] = {"id": secrets.token_hex(6), "de": j, "jeu": jeu, "options": opt, "t": int(time.time())}
+        prevenir(p["a"], p["b"])
+        if not ici_de(a)["la"]:
             threading.Thread(target=notifier, args=(a,), daemon=True).start()
     return vue(req.j)
 
@@ -196,16 +252,17 @@ def defier(req):
 def repondre_defi(req):
     """Accepter ou refuser le défi de l'autre, ou retirer le sien."""
     with verrou:
-        d = etat["defi"]
+        p, j = entre(req)
+        d = p["defi"]
         if not d or d["id"] != req.data.get("id"):
             raise Erreur("Ce défi n'est plus d'actualité.", 409)
         if req.data.get("oui") is True:
-            if d["de"] == req.j:
+            if d["de"] == j:
                 raise Erreur("C'est à l'autre d'accepter.", 409)
-            etat["parties"][d["jeu"]] = p = {"jeu": d["jeu"], "options": d["options"], "score": [0, 0], "num": 0}
-            commencer(p, secrets.randbelow(2))
-        etat["defi"] = None
-        prevenir()
+            p["parties"][d["jeu"]] = q = {"jeu": d["jeu"], "options": d["options"], "score": [0, 0], "num": 0}
+            commencer(q, secrets.randbelow(2))
+        p["defi"] = None
+        prevenir(p["a"], p["b"])
     return vue(req.j)
 
 
@@ -214,28 +271,30 @@ def coup(req):
     if not isinstance(c, dict) or not isinstance(n, str) or not 0 < len(n) <= 40:
         raise Erreur("Données illisibles.")
     with verrou:
-        if n == direct["recu"][req.j]:
+        if n == ici_de(req.j)["recu"]:
             return vue(req.j)  # déjà joué : le téléphone renvoie son coup quand le réseau a coupé avant la réponse
-        p = etat["parties"].get(jeu)
-        if not p or p["id"] != req.data.get("id"):
+        p, j = entre(req)
+        q = p["parties"].get(jeu)
+        if not q or q["id"] != req.data.get("id"):
             raise Erreur("Cette manche est finie.", 409)
-        JEUX[jeu].jouer(p["etat"], req.j, c, p["options"])
-        direct["recu"][req.j] = n
-        if p["etat"]["fini"] is not None:
-            finir(p)
-        prevenir()
+        JEUX[jeu].jouer(q["etat"], j, c, q["options"])
+        ici_de(req.j)["recu"] = n
+        if q["etat"]["fini"] is not None:
+            finir(p, q)
+        prevenir(p["a"], p["b"])
         return vue(req.j)
 
 
 def revanche(req):
     jeu = choix(req.data, "jeu", JEUX)
     with verrou:
-        p = etat["parties"].get(jeu)
-        if p and p["id"] == req.data.get("id") and p["etat"]["fini"] is not None:
-            p["pret"][req.j] = True
-            if all(p["pret"]):
-                commencer(p, 1 - p["etat"]["fini"])  # le perdant commence
-            prevenir()
+        p, j = entre(req)
+        q = p["parties"].get(jeu)
+        if q and q["id"] == req.data.get("id") and q["etat"]["fini"] is not None:
+            q["pret"][j] = True
+            if all(q["pret"]):
+                commencer(q, 1 - q["etat"]["fini"])  # le perdant commence
+            prevenir(p["a"], p["b"])
     return vue(req.j)
 
 
@@ -243,20 +302,21 @@ def dire(req):
     t = choix(req.data, "texte", REACTIONS)
     rythme.compter(req.j)
     with verrou:
-        direct["dit"] = {"n": secrets.token_hex(4), "j": req.j, "texte": t, "t": time.time()}
-        prevenir(False)
+        p, j = entre(req)
+        direct["dit"][p["a"], p["b"]] = {"n": secrets.token_hex(4), "j": j, "texte": t}
+        prevenir(p["a"], p["b"], garder=False)
     return {}
 
 
 # --- Notifications ----------------------------------------------------------
-def notifier(j):
+def notifier(c):
     with verrou:
-        abos, cle = list(etat["joueurs"][j]["abos"]), int(etat["vapid"], 16)
+        abos, cle = list(qui(c)["abos"]), int(etat["vapid"], 16)
     for url in abos:
         if pousser.envoyer(cle, url, "https://github.com/remiboes/umbrel-applis") in (404, 410):
             with verrou:
-                etat["joueurs"][j]["abos"] = [x for x in etat["joueurs"][j]["abos"] if x != url]
-                prevenir()
+                qui(c)["abos"] = [x for x in qui(c)["abos"] if x != url]
+                prevenir(c)
 
 
 def cle_notif(req):
@@ -266,11 +326,11 @@ def cle_notif(req):
 def abonner(req):
     url = pousser.verifier_adresse(req.data.get("url"))
     with verrou:
-        for x in etat["joueurs"]:
+        for x in etat["comptes"].values():
             x["abos"] = [u for u in x["abos"] if u != url]
         if req.data.get("oui") is True:
-            etat["joueurs"][req.j]["abos"] = (etat["joueurs"][req.j]["abos"] + [url])[-5:]
-        prevenir()
+            qui(req.j)["abos"] = (qui(req.j)["abos"] + [url])[-5:]
+        prevenir(req.j, *(autre_de(p, req.j) for p in paires(req.j)))
     return vue(req.j)
 
 
@@ -278,14 +338,19 @@ NOMS = {"zou": "à Zou", "bataille": "à la bataille navale"}
 
 
 def lire_notif(req):
-    d = etat["defi"]
-    if d and d["de"] != req.j:
-        return {"titre": f"{etat['joueurs'][d['de']]['nom']} te défie !", "texte": f"Une partie, {NOMS[d['jeu']]} ?"}
+    with verrou:
+        recus = [(p["defi"]["t"], autre_de(p, req.j), p["defi"]["jeu"]) for p in paires(req.j) if p["defi"] and p["defi"]["de"] != (0 if p["a"] == req.j else 1)]
+        if recus:
+            _, x, jeu = max(recus)
+            return {"titre": f"{qui(x)['nom']} te défie !", "texte": f"Une partie, {NOMS[jeu]} ?"}
+        d = next((d for d in reversed(etat["demandes"]) if d["a"] == req.j), None)
+        if d:
+            return {"titre": "Demande d'ami", "texte": f"{qui(d['de'])['nom']} veut jouer avec toi."}
     return {"titre": "Revanche", "texte": "Un défi t'attendait, il a été retiré."}
 
 
 # --- Comptes ----------------------------------------------------------------
-# Deux comptes au plus : 0 a installé l'appli et règle l'envoi d'e-mails, 1 est la personne invitée.
+# On entre sur invitation d'un ami. Le compte qui a installé l'appli (« gere ») règle l'envoi d'e-mails.
 def nom_valide(v):
     v = " ".join(v.split()) if isinstance(v, str) else ""
     if not 0 < len(v) <= 14 or not v.isprintable():
@@ -321,30 +386,39 @@ def mail_pret():
     return bool(etat["mail"]["smtp_hote"] and etat["mail"]["smtp_de"] and etat["mail"]["adresse"])
 
 
-def compte(j):
-    x = etat["joueurs"][j]
-    r = {"email": x.get("email", ""), "complet": bool(x.get("mdp")), "mail": mail_pret(), "gere": j == 0}
-    if j == 0:
+def compte(c):
+    x = qui(c)
+    r = {"email": x["email"], "complet": bool(x["mdp"]), "mail": mail_pret(), "gere": x["gere"]}
+    if x["gere"]:
         r["reglages"] = {k: v for k, v in etat["mail"].items() if k != "smtp_mdp"}
         r["envois"] = etat["envois"][:-6:-1]
     return r
 
 
 def par_mail(email):
-    return next((j for j, x in enumerate(etat["joueurs"]) if x.get("email") == email), None)
+    return next((int(c) for c, x in etat["comptes"].items() if x["email"] == email), None)
+
+
+def creer(x, gere=False):
+    """Avec le verrou."""
+    if len(etat["comptes"]) >= 200:
+        raise Erreur("Il n'y a plus de place pour un nouveau compte.")
+    c, etat["suite"] = etat["suite"], etat["suite"] + 1
+    etat["comptes"][str(c)] = {**x, "abos": [], "gere": gere}
+    return c
 
 
 def etat_public(req):
-    return vue(req.j) if req.j is not None else {"connecte": False, "installe": bool(etat["joueurs"]), "mail": mail_pret()}
+    return vue(req.j) if req.j is not None else {"connecte": False, "installe": bool(etat["comptes"]), "mail": mail_pret()}
 
 
 def ouvrir(req, j, seule=False):
     """Nouvelle session. À appeler sans le verrou."""
     secret, t = secrets.token_urlsafe(32), time.time()
     with verrou:
-        gardees = [(h, x) for h, x in etat["sessions"].items() if x["fin"] > t and not (seule and x["j"] == j)][-19:]
+        gardees = [(h, x) for h, x in etat["sessions"].items() if x["fin"] > t and not (seule and x["j"] == j)][-999:]
         etat["sessions"] = {**dict(gardees), empreinte(secret): {"j": j, "fin": t + SESSION}}
-        prevenir()
+        prevenir(j)
     ecrire()
     req.cookie(secret, SESSION)
     return vue(j)
@@ -355,9 +429,9 @@ def essayer(req):
     essais_total.compter("")
 
 
-def changer_mdp(j, h):
-    etat["joueurs"][j]["mdp"] = h
-    etat["oublis"] = {k: o for k, o in etat["oublis"].items() if o["j"] != j}
+def changer_mdp(c, h):
+    qui(c)["mdp"] = h
+    etat["oublis"] = {k: o for k, o in etat["oublis"].items() if o["j"] != c}
 
 
 def installer(req):
@@ -366,45 +440,45 @@ def installer(req):
     code, d = req.data.get("code"), req.data
     if not CODE or not isinstance(code, str) or not hmac.compare_digest(code.strip().encode(), CODE.encode()):
         raise Erreur("Ce code ne correspond pas à celui affiché par Umbrel.", 403)
-    if not etat["joueurs"]:
-        x = {"nom": nom_valide(d.get("nom")), "email": adresse_mail(d.get("email")), "mdp": hacher(nouveau_mdp(d)), "abos": []}
+    if not etat["comptes"]:
+        x = {"nom": nom_valide(d.get("nom")), "email": adresse_mail(d.get("email")), "mdp": hacher(nouveau_mdp(d))}
         with verrou:
-            if etat["joueurs"]:
+            if etat["comptes"]:
                 raise Erreur("L'appli est déjà installée.", 409)
-            etat["joueurs"].append(x)
-        return ouvrir(req, 0)
-    j = d.get("j")
-    if type(j) is not int or not 0 <= j < len(etat["joueurs"]):
-        return {"profils": [{"nom": x["nom"], "complet": bool(x.get("mdp"))} for x in etat["joueurs"]]}
-    if etat["joueurs"][j].get("mdp"):
-        h = hacher(nouveau_mdp(d))
-        with verrou:
-            changer_mdp(j, h)
-        return ouvrir(req, j, seule=True)
-    return ouvrir(req, j)
+            c = creer(x, gere=True)
+        return ouvrir(req, c)
+    c = d.get("j")
+    if type(c) is not int or str(c) not in etat["comptes"]:
+        return {"profils": [{"id": int(k), "nom": x["nom"], "email": x["email"]} for k, x in etat["comptes"].items()]}
+    if not qui(c)["mdp"]:
+        return ouvrir(req, c)
+    h = hacher(nouveau_mdp(d))
+    with verrou:
+        changer_mdp(c, h)
+    return ouvrir(req, c, seule=True)
 
 
 def connexion(req):
     essayer(req)
     email = adresse_mail(req.data.get("email"))
     essais_compte.compter(email)
-    j = par_mail(email)
-    if not verifier(mdp_recu(req.data), etat["joueurs"][j].get("mdp", "") if j is not None else ""):
+    c = par_mail(email)
+    if not verifier(mdp_recu(req.data), qui(c)["mdp"] if c else ""):
         raise Erreur("E-mail ou mot de passe incorrect.", 403)
-    return ouvrir(req, j)
+    return ouvrir(req, c)
 
 
 def completer(req):
     """Profil créé avant la 0.2, quand il n'y avait ni e-mail ni mot de passe."""
     email, h = adresse_mail(req.data.get("email")), hacher(nouveau_mdp(req.data))
     with verrou:
-        x = etat["joueurs"][req.j]
-        if x.get("mdp"):
+        x = qui(req.j)
+        if x["mdp"]:
             raise Erreur("Ton compte est déjà prêt.", 409)
         if par_mail(email) not in (None, req.j):
-            raise Erreur("Cette adresse sert déjà à l'autre compte.")
+            raise Erreur("Cette adresse sert déjà à un autre compte.")
         x["email"], x["mdp"] = email, h
-        prevenir()
+        prevenir(req.j)
     ecrire()
     return vue(req.j)
 
@@ -426,77 +500,95 @@ def poster(email, sujet, *reste):
         print("E-mail non envoyé :", raison.partition(" ")[0], file=sys.stderr, flush=True)
     with verrou:
         etat["envois"] = (etat["envois"] + [{"t": int(time.time()), "a": email, "sujet": sujet, "erreur": raison}])[-10:]
-        prevenir()
+        prevenir(*(int(c) for c, x in etat["comptes"].items() if x["gere"]))
     return not raison
 
 
-def places():
-    if len(etat["joueurs"]) > 1:
-        raise Erreur("Vous êtes déjà deux.", 409)
-
-
 def inviter(req):
-    """Lien pour la deuxième personne, à partager ou envoyé par e-mail. Un nouveau lien remplace le précédent."""
-    places()
+    """Lien d'ami à usage unique, à partager ou envoyé par e-mail. Si l'adresse a déjà un compte, la demande s'affiche aussi dans l'appli."""
     email = adresse_mail(req.data["email"]) if req.data.get("email") else ""
+    rythme.compter(("lien", req.j))
     if email:
         if not mail_pret():
             raise Erreur("L'envoi d'e-mails n'est pas encore réglé. Partage plutôt un lien.")
-        if email == etat["joueurs"][req.j].get("email"):
+        if email == qui(req.j)["email"]:
             raise Erreur("C'est ta propre adresse.")
         limiter_mail(req, email)
-    jeton = secrets.token_urlsafe(18)
+    jeton, t = secrets.token_urlsafe(18), time.time()
     with verrou:
-        etat["invitation"] = {"h": empreinte(jeton), "de": req.j, "email": email, "fin": time.time() + INVITATION}
-        prevenir()
+        etat["liens"] = {h: i for h, i in etat["liens"].items() if i["fin"] > t and not (email and i["email"] == email and i["de"] == req.j)}
+        miens = [h for h, i in etat["liens"].items() if i["de"] == req.j]
+        for h in miens[:-29]:
+            del etat["liens"][h]
+        etat["liens"][empreinte(jeton)] = {"de": req.j, "email": email, "fin": t + INVITATION}
+        c = par_mail(email) if email else None
+        if c and all(autre_de(p, req.j) != c for p in paires(req.j)) and {"de": req.j, "a": c} not in etat["demandes"]:
+            etat["demandes"].append({"de": req.j, "a": c})
+            prevenir(c)
+            threading.Thread(target=notifier, args=(c,), daemon=True).start()
+        prevenir(req.j)
+        nom = qui(req.j)["nom"]
     if not email:
         return {"jeton": jeton}
-    nom = etat["joueurs"][req.j]["nom"]
-    if not poster(email, f"{nom} te défie sur Revanche", f"{nom} t'invite à jouer à deux, chacun sur son téléphone.\n\nCrée ton compte avec ce lien, valable 14 jours. "
+    # Même e-mail et même réponse que l'adresse ait un compte ou non.
+    if not poster(email, f"{nom} te défie sur Revanche", f"{nom} t'invite à jouer à deux, chacun sur son téléphone.\n\nOuvre ce lien, valable 14 jours, pour répondre. "
                   "Si tu ne connais pas cette personne, ignore cet e-mail.", "Jouer", f"{etat['mail']['adresse']}/#i={jeton}"):
         raise Erreur("L'e-mail n'a pas pu partir vers cette adresse. Vérifie-la, ou partage plutôt un lien.", 502)
     return {"a": email}
 
 
-def invitation_recue(req):
-    inv, h = etat["invitation"], jeton_recu(req.data)
-    if not inv or inv["fin"] < time.time() or not hmac.compare_digest(h, inv["h"]) or len(etat["joueurs"]) != 1:
-        raise Erreur("Ce lien a déjà servi ou n'est plus valable. Connecte-toi, ou demande un nouveau lien.", 410)
-    return inv
+def lien_recu(req):
+    h = jeton_recu(req.data)
+    i = etat["liens"].get(h)
+    if not i or i["fin"] < time.time():
+        raise Erreur("Cette invitation a déjà servi ou n'est plus valable. Demande un nouveau lien.", 410)
+    return h, i
 
 
 def rejoindre(req):
     """Ce que montre une invitation, puis la création du compte. L'adresse est confirmée par e-mail, sauf si le lien y a déjà été envoyé."""
     essayer(req)
-    inv, d = invitation_recue(req), req.data
+    (h, inv), d = lien_recu(req), req.data
     if d.get("oui") is not True:
-        return {"de": etat["joueurs"][inv["de"]]["nom"], "email": inv.get("email", "")}
+        return {"de": qui(inv["de"])["nom"], "id": inv["de"], "email": inv["email"]}
     nom, email, mdp = nom_valide(d.get("nom")), adresse_mail(d.get("email")), nouveau_mdp(d)
-    if par_mail(email) is not None:
-        raise Erreur("Cette adresse sert déjà à l'autre compte.")
-    confirmer = mail_pret() and email != inv.get("email")
+    confirmer = mail_pret() and email != inv["email"]
+    deja = par_mail(email) is not None
+    if deja and not confirmer:
+        raise Erreur("Cette adresse a déjà un compte. Connecte-toi pour accepter l'invitation.")
     if confirmer:
         limiter_mail(req, email)
-    x = {"nom": nom, "email": email, "mdp": hacher(mdp), "abos": []}
+    x = {"nom": nom, "email": email, "mdp": hacher(mdp)}
     if not confirmer:
-        return inscrire(req, x)
-    secret, t = secrets.token_urlsafe(24), time.time()
-    with verrou:
-        attente = [(h, i) for h, i in etat["inscriptions"].items() if i["fin"] > t and i["x"]["email"] != email][-9:]
-        etat["inscriptions"] = {**dict(attente), empreinte(secret): {"x": x, "fin": t + JOUR}}
-        prevenir()
-    if not poster(email, "Confirme ton adresse e-mail", "Bienvenue sur Revanche ! Confirme ton adresse pour activer ton compte.\n\nCe lien est valable 24 heures. "
-                  "Si tu n'as rien demandé, ignore cet e-mail.", "Confirmer mon adresse", f"{etat['mail']['adresse']}/#v={secret}"):
-        raise Erreur("L'e-mail n'a pas pu partir vers cette adresse. Vérifie-la, ou préviens la personne qui gère l'appli.", 502)
+        return inscrire(req, x, h)
+    if deja:
+        message = ("Tu as déjà un compte Revanche", "Quelqu'un a essayé de créer un compte avec cette adresse, qui en a déjà un.\n\n"
+                   "Si c'était toi, connecte-toi, puis rouvre l'invitation.", "Ouvrir Revanche", etat["mail"]["adresse"] + "/")
+    else:
+        secret, t = secrets.token_urlsafe(24), time.time()
+        with verrou:
+            attente = [(k, i) for k, i in etat["inscriptions"].items() if i["fin"] > t and i["x"]["email"] != email][-49:]
+            etat["inscriptions"] = {**dict(attente), empreinte(secret): {"x": x, "lien": h, "fin": t + JOUR}}
+            prevenir()
+        message = ("Confirme ton adresse e-mail", "Bienvenue sur Revanche ! Confirme ton adresse pour activer ton compte.\n\nCe lien est valable 24 heures. "
+                   "Si tu n'as rien demandé, ignore cet e-mail.", "Confirmer mon adresse", f"{etat['mail']['adresse']}/#v={secret}")
+    if not poster(email, *message):
+        raise Erreur("L'e-mail n'a pas pu partir vers cette adresse. Vérifie-la, ou préviens la personne qui t'invite.", 502)
     return {"confirmer": email}
 
 
-def inscrire(req, x):
+def inscrire(req, x, h):
     with verrou:
-        places()
-        etat["joueurs"].append(x)
-        etat["invitation"], etat["inscriptions"] = None, {}
-    return ouvrir(req, 1)
+        inv = etat["liens"].get(h)
+        if not inv:
+            raise Erreur("Cette invitation a déjà servi. Demande un nouveau lien.", 410)
+        if par_mail(x["email"]) is not None:
+            raise Erreur("Ce compte est déjà activé. Connecte-toi.", 410)
+        c = creer(x)
+        del etat["liens"][h]
+        etat["inscriptions"] = {k: i for k, i in etat["inscriptions"].items() if i["x"]["email"] != x["email"]}
+        lier(c, inv["de"])
+    return ouvrir(req, c)
 
 
 def confirmer(req):
@@ -504,7 +596,39 @@ def confirmer(req):
     i = etat["inscriptions"].get(jeton_recu(req.data))
     if not i or i["fin"] < time.time():
         raise Erreur("Ce lien a expiré ou a déjà servi. Connecte-toi, ou rouvre l'invitation.", 410)
-    return inscrire(req, i["x"])
+    return inscrire(req, i["x"], i["lien"])
+
+
+def accepter_lien(req):
+    """Une invitation ouverte avec un compte déjà existant."""
+    with verrou:
+        h, inv = lien_recu(req)
+        if inv["de"] == req.j:
+            raise Erreur("C'est ta propre invitation. Envoie-la à quelqu'un d'autre.")
+        del etat["liens"][h]
+        lier(req.j, inv["de"])
+    return vue(req.j)
+
+
+def repondre_demande(req):
+    with verrou:
+        d = {"de": req.data.get("ami"), "a": req.j}
+        if d not in etat["demandes"]:
+            raise Erreur("Cette demande n'est plus d'actualité.", 409)
+        etat["demandes"].remove(d)
+        if req.data.get("oui") is True:
+            lier(req.j, d["de"])
+        prevenir(req.j)
+    return vue(req.j)
+
+
+def retirer_ami(req):
+    """Les parties et les scores sont gardés, et reviennent si on redevient amis."""
+    with verrou:
+        p, _ = entre(req)
+        p["ami"], p["defi"] = False, None
+        prevenir(p["a"], p["b"])
+    return vue(req.j)
 
 
 def oubli(req):
@@ -541,7 +665,7 @@ def nouveau_mot(req):
     """Depuis les réglages : les autres téléphones de ce compte sont déconnectés."""
     mdp = nouveau_mdp(req.data)
     essais_compte.compter(("mdp", req.j))
-    if not verifier(mdp_recu(req.data, "ancien"), etat["joueurs"][req.j].get("mdp", "")):
+    if not verifier(mdp_recu(req.data, "ancien"), qui(req.j)["mdp"]):
         raise Erreur("Ton mot de passe actuel est incorrect.", 403)
     h = hacher(mdp)
     with verrou:
@@ -550,7 +674,7 @@ def nouveau_mot(req):
 
 
 def gerant(req):
-    if req.j != 0:
+    if not qui(req.j)["gere"]:
         raise Erreur("Seule la personne qui a installé l'appli peut régler ça.", 403)
 
 
@@ -577,14 +701,14 @@ def regler_mail(req):
         raise Erreur("Le port n'est pas valable.")
     with verrou:
         etat["mail"] = m
-        prevenir()
+        prevenir(*map(int, etat["comptes"]))
     ecrire()
-    return vue(0)
+    return vue(req.j)
 
 
 def tester_mail(req):
     gerant(req)
-    email = etat["joueurs"][0].get("email")
+    email = qui(req.j)["email"]
     if not mail_pret() or not email:
         raise Erreur("Enregistre d'abord ces informations.")
     limiter_mail(req, email)
@@ -595,15 +719,15 @@ def tester_mail(req):
 
 def renommer(req):
     with verrou:
-        etat["joueurs"][req.j]["nom"] = nom_valide(req.data.get("nom"))
-        prevenir()
+        qui(req.j)["nom"] = nom_valide(req.data.get("nom"))
+        prevenir(req.j, *(autre_de(p, req.j) for p in paires(req.j)))
     return vue(req.j)
 
 
 def deconnexion(req):
     with verrou:
         etat["sessions"].pop(req.session, None)
-        prevenir()
+        prevenir(req.j)
     req.cookie("", 0)
     return etat_public(type("", (), {"j": None}))
 
@@ -615,7 +739,7 @@ def ici(req):
 ROUTES = {("GET", "/api/etat"): (etat_public, False),
           **{("POST", "/api/" + n): (f, False) for n, f in {"installer": installer, "connexion": connexion, "rejoindre": rejoindre, "confirmer": confirmer, "oubli": oubli, "choisir-mdp": choisir_mdp}.items()},
           **{("POST", "/api/" + n): (f, True) for n, f in {
-              "completer": completer, "inviter": inviter, "renommer": renommer, "mdp": nouveau_mot, "mail": regler_mail, "test-mail": tester_mail, "deconnexion": deconnexion, "ici": ici,
+              "completer": completer, "inviter": inviter, "accepter": accepter_lien, "demande": repondre_demande, "retirer": retirer_ami, "renommer": renommer, "mdp": nouveau_mot, "mail": regler_mail, "test-mail": tester_mail, "deconnexion": deconnexion, "ici": ici,
               "defier": defier, "defi": repondre_defi, "coup": coup, "revanche": revanche, "dire": dire, "cle": cle_notif, "abonner": abonner, "notif": lire_notif}.items()}}
 
 
@@ -681,7 +805,7 @@ class Requete(BaseHTTPRequestHandler):
         s = etat["sessions"].get(self.session)
         self.j = s["j"] if s and s["fin"] > time.time() else None
         if self.j is not None:
-            direct["vu"][self.j] = time.time()
+            ici_de(self.j)["vu"] = time.time()
         if self.chemin == "/api/flux" and self.command == "GET" and self.j is not None:
             return self.flux()
         f, prive = ROUTES.get(("GET" if self.command == "HEAD" else self.command, self.chemin), (None, self.chemin == "/api/flux"))
@@ -697,7 +821,7 @@ class Requete(BaseHTTPRequestHandler):
         j, v = self.j, 0
         self.close_connection = True
         with verrou:
-            direct["flux"][j] += 1
+            ici_de(j)["flux"] += 1
         try:
             self.send_response(200)
             for k, x in {"Content-Type": "text/event-stream; charset=utf-8", "Cache-Control": "no-cache, no-transform", "X-Accel-Buffering": "no", "Connection": "close"}.items():
@@ -705,17 +829,18 @@ class Requete(BaseHTTPRequestHandler):
             self.end_headers()
             while True:
                 with nouveau:
-                    change = nouveau.wait_for(lambda: direct["v"] != v, 5)
+                    change = nouveau.wait_for(lambda: direct["pour"].get(j, v_depart) != v, 5)
                     if self.session not in etat["sessions"]:
                         return
                     corps = vue(j) if change else {"ping": 1}
-                    v = direct["v"]
+                    v = direct["pour"].get(j, v_depart)
                 self.wfile.write(f"data: {json.dumps(corps, ensure_ascii=False)}\n\n".encode())
         finally:
             with verrou:
-                direct["flux"][j] -= 1
-                if not direct["flux"][j]:
-                    direct["ferme"][j] = time.time()
+                i = ici_de(j)
+                i["flux"] -= 1
+                if not i["flux"]:
+                    i["ferme"] = time.time()
 
     def fichier(self):
         f = (STATIC / (self.chemin.lstrip("/") or "index.html")).resolve() if "\0" not in self.chemin else STATIC

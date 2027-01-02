@@ -1,0 +1,87 @@
+'use strict';
+// Tous les sons sont fabriqués par le téléphone : rien à télécharger, et aucun délai au premier coup.
+const Sons = (() => {
+  let ctx = null, sortie, souffle, tir = 0, muet = false;
+  try { muet = localStorage.getItem('revanche-muet') === '1'; } catch {}
+
+  // Un navigateur n'autorise le son qu'après un premier toucher.
+  function ouvrir() {
+    if (muet) return;
+    if (!ctx) {
+      const A = window.AudioContext; if (!A) return;
+      try { ctx = new A({ latencyHint: 'interactive' }); } catch { return; }
+      const limite = ctx.createDynamicsCompressor();
+      sortie = ctx.createGain(); sortie.gain.value = .8;
+      sortie.connect(limite); limite.connect(ctx.destination);
+      souffle = ctx.createBuffer(1, ctx.sampleRate, ctx.sampleRate);
+      const d = souffle.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+    }
+    if (ctx.state !== 'running') ctx.resume().catch(() => {});
+  }
+  for (const e of ['pointerdown', 'pointerup', 'keydown']) addEventListener(e, ouvrir, { capture: true, passive: true });
+  document.addEventListener('visibilitychange', () => { if (ctx) (document.hidden ? ctx.suspend() : ctx.resume()).catch(() => {}); });
+
+  function enveloppe(t, d, vol, att) {
+    const g = ctx.createGain();
+    g.gain.setValueAtTime(.0001, t); g.gain.exponentialRampToValueAtTime(vol, t + att); g.gain.exponentialRampToValueAtTime(.0001, t + d);
+    g.connect(sortie); return g;
+  }
+  /** Une note : hauteur f, départ t, durée d ; elle glisse vers « vers ». */
+  function note(f, t, d, { type = 'triangle', vol = .25, vers, att = .006 } = {}) {
+    t += ctx.currentTime;
+    const o = ctx.createOscillator(); o.type = type; o.frequency.setValueAtTime(f, t);
+    if (vers) o.frequency.exponentialRampToValueAtTime(vers, t + d);
+    o.connect(enveloppe(t, d, vol, att)); o.start(t); o.stop(t + d + .02);
+  }
+  /** Un souffle filtré : frottement de carte, vent, éclaboussure, explosion. */
+  function bruit(f, t, d, { type = 'bandpass', q = .8, vol = .3, vers, att = .004 } = {}) {
+    t += ctx.currentTime;
+    const s = ctx.createBufferSource(), b = ctx.createBiquadFilter(); s.buffer = souffle; s.loop = true;
+    b.type = type; b.Q.value = q; b.frequency.setValueAtTime(f, t);
+    if (vers) b.frequency.exponentialRampToValueAtTime(vers, t + d);
+    s.connect(b); b.connect(enveloppe(t, d, vol, att)); s.start(t, Math.random() * .5); s.stop(t + d + .02);
+  }
+  const suite = (fs, t, pas, d, o) => fs.forEach((f, i) => note(f, t + i * pas, d, o));
+  const pose = t => { bruit(1700, t, .07, { vol: .55, q: .7 }); note(190, t, .08, { type: 'sine', vol: .35, vers: 95 }); };
+  const glisse = t => bruit(2200, t, .22, { vol: .38, vers: 4800, att: .07 });
+  const boum = (t, v = 1) => { bruit(900, t, .55, { type: 'lowpass', vol: .8 * v, vers: 90 }); note(130, t, .45, { type: 'sine', vol: .7 * v, vers: 38 }); };
+  const TROMBE = { type: 'sine', vol: .3 };
+
+  const sons = {
+    touche: () => note(520, 0, .1, { vol: .3 }),
+    carte: () => { glisse(0); pose(.3); },             // la carte part, puis se pose
+    pioche: (n = 1) => { for (let i = 0; i < Math.min(n, 8); i++) { glisse(i * .09); bruit(1300, i * .09 + .16, .05, { vol: .5 }); } },
+    distribue: () => { for (let i = 0; i < 9; i++) { glisse(i * .05); bruit(1500, i * .05 + .12, .04, { vol: .2 }); } },
+    tour: () => suite([587, 880], .38, .11, .24, { type: 'sine', vol: .2 }),
+    refus: () => suite([180, 150], 0, .08, .09, { vol: .25 }),
+    zou: () => { suite([523, 659, 784, 1047], 0, .06, .16, { type: 'square', vol: .1 }); note(1047, .24, .4, { vol: .25, vers: 1568 }); },
+    contre: () => suite([330, 247, 165], 0, .1, .2, { type: 'sawtooth', vol: .13 }),
+    rejoue: () => suite([660, 990], .32, .08, .14, { vol: .2 }),
+    joker: () => suite([523, 659, 784, 988], .3, .055, .26, { type: 'sine', vol: .18 }),
+    plus: (n = 2) => { const f = Math.min(n, 12); boum(.3, .5); for (let i = 0; i < Math.min(f, 6); i++) note(740 - i * 75, .34 + i * .07, .12, { type: 'square', vol: .09 }); },
+    E: () => { bruit(500, .28, .35, { vol: .35, vers: 3200, att: .1 }); bruit(3200, .5, .35, { vol: .35, vers: 500, att: .1 }); },
+    V: () => suite([1319, 1760, 2637], .32, .07, .35, { type: 'sine', vol: .14 }),
+    T: () => { for (let i = 0; i < 4; i++) bruit(350 + i * 130, .25 + i * .2, .34, { vol: .9, q: 2.500, vers: 1500 + i * 350, att: .12 }); },
+    K: () => { note(420, .3, .13, { type: 'sine', vol: .3, vers: 1500 }); bruit(2600, .42, .06, { vol: .55, q: 2 }); suite([784, 988], .56, .1, .26, { type: 'sine', vol: .16 }); },
+    B: () => { suite([1480, 2217, 3322], .32, .004, .55, { type: 'sine', vol: .12 }); bruit(5200, .32, .06, { vol: .35 }); },
+    C: () => suite([1047, 1319, 1568, 2093], .32, .09, .35, { type: 'sine', vol: .14 }),
+    tir: () => { tir = ctx.currentTime; bruit(900, 0, .2, { type: 'lowpass', vol: 1, vers: 150 }); note(160, 0, .18, { type: 'sine', vol: .6, vers: 60 }); note(1250, .05, .45, { type: 'sine', vol: .16, vers: 420 }); },
+    eau: () => { const t = arrivee(); bruit(1100, t, .4, { vol: .45, vers: 380, att: .02 }); suite([420, 620, 360], t + .06, .07, .1, TROMBE); },
+    touchee: () => { const t = arrivee(); boum(t); bruit(3200, t, .12, { vol: .4 }); },
+    coule: () => { const t = arrivee(); boum(t); boum(t + .22, .8); note(300, t + .35, .9, { type: 'sine', vol: .25, vers: 65 }); for (let i = 0; i < 5; i++) note(320 + i * 70, t + .7 + i * .09, .08, TROMBE); },
+    mer: () => { bruit(600, 0, .3, { vol: .6, vers: 300, att: .03 }); note(260, .02, .2, { type: 'sine', vol: .45, vers: 180 }); },
+    bulle: () => note(480, 0, .2, { type: 'sine', vol: .5, vers: 1000, att: .02 }),
+    defi: () => { suite([587, 784, 587, 784, 1175], 0, .12, .2, { vol: .24 }); },
+    depart: () => suite([392, 523, 784], 0, .1, .26, { vol: .24 }),
+    victoire: () => { suite([523, 523, 523, 784], 0, .12, .18, { type: 'square', vol: .1 }); [523, 659, 784, 1047].forEach(f => note(f, .5, .95, { vol: .17 })); },
+    defaite: () => suite([392, 370, 349, 294], 0, .2, .34, { vol: .2 }),
+  };
+  const arrivee = () => Math.max(0, tir + .3 - ctx.currentTime); // l'obus met un instant à tomber
+
+  return {
+    get muet() { return muet; },
+    regler(m) { muet = m; try { localStorage.setItem('revanche-muet', m ? '1' : '0'); } catch {} if (!m) { ouvrir(); ctx?.resume().then(sons.zou).catch(() => {}); } },
+    jouer(nom, x) { if (!muet && ctx?.state === 'running' && !document.hidden && sons[nom]) try { sons[nom](x); } catch {} },
+    noms: Object.keys(sons),
+  };
+})();

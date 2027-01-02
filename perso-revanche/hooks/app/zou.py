@@ -5,7 +5,7 @@ from commun import Erreur, noter
 
 COULEURS = "hsml"  # cœur, soleil, lune, feuille
 ZINZIN = "EVTKBC"  # échange, coup d'œil, tornade, bisou, bouclier, cadeau
-REGLES = {"cumul": True, "jusqua": False, "oubli": True}
+REGLES = {"cumul": True, "oubli": True}
 hasard = random.SystemRandom()
 
 
@@ -152,19 +152,14 @@ def jouer(s, j, coup, opt):
             _donner(s, j, n)
             _passer(s, j)
             return noter(s, j, "pioche", nb=n, force=True)
-        nb, bonne = 0, None
-        while bonne is None:
-            p = _donner(s, j, 1)
-            nb += len(p)
-            if p and jouable(s, p[0]):
-                bonne = p[0]
-            elif not p or not opt["jusqua"]:
-                break
-        if bonne:
-            s["tiree"] = bonne["i"]
+        if any(jouable(s, c) for c in s["mains"][j]):
+            raise Erreur("Tu peux jouer une de tes cartes.", 409)
+        p = _donner(s, j, 1)
+        if p and jouable(s, p[0]):
+            s["tiree"] = p[0]["i"]  # il peut la poser tout de suite, ou la garder
         else:
             _passer(s, j)
-        noter(s, j, "pioche", nb=nb)
+        noter(s, j, "pioche", nb=len(p))
     elif t == "passe" and s["tiree"] is not None:
         _passer(s, j)
         noter(s, j, "passe")

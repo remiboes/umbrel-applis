@@ -6,6 +6,7 @@ const calme = matchMedia('(prefers-reduced-motion: reduce)');
 const vibrer = m => { try { navigator.vibrate?.(m); } catch {} };
 const ICONES = {
   jouer: '<path d="M7 4.500v15l12-7.500z"/>', duels: '<path d="M8 4h8v6a4 4 0 0 1-8 0zM8 6H4c0 4 2 5 4 5M16 6h4c0 4-2 5-4 5M12 14v5M8 20h8"/>',
+  son: '<path d="M4 9.500v5h3.500L12 18.500v-13L7.500 9.500zM15.500 9a4 4 0 0 1 0 6M18 6.500a8 8 0 0 1 0 11"/>', muet: '<path d="M4 9.500v5h3.500L12 18.500v-13L7.500 9.500zM16 9.500l5 5M21 9.500l-5 5"/>', plus: '<path d="M12 5v14M5 12h14"/>',
   reglages: '<path d="M4 8h9M17 8h3M4 16h3M11 16h9"/><circle cx="15" cy="8" r="2"/><circle cx="9" cy="16" r="2"/>', retour: '<path d="M15 5l-7 7 7 7"/>', melanger: '<path d="M4 7h4l8 10h4M4 17h4l2.500-3M13.500 10L16 7h4M18 4.500L20.500 7 18 9.500M18 14.500l2.500 2.500-2.500 2.500"/>',
 };
 const ic = n => `<svg class="ic" aria-hidden="true" viewBox="0 0 24 24">${ICONES[n]}</svg>`;
@@ -15,6 +16,14 @@ const garder = { lire(c, d) { try { return { ...d, ...JSON.parse(localStorage.ge
 // --- Réseau -----------------------------------------------------------------
 let S = null;          // dernier état reçu du serveur
 let attente = null;    // mon coup affiché, mais pas encore confirmé
+// L'ami choisi : S.autre, S.parties, S.defi… parlent toujours de lui. Le choix est gardé sur ce téléphone.
+let AMI = garder.lire('revanche-ami', { id: 0 }).id;
+function viser(v) {
+  const a = v.amis.find(x => x.id === AMI) || v.amis.find(x => x.defi) || v.amis[0];
+  AMI = a?.id || 0;
+  return Object.assign(v, { autre: a?.nom, present: a?.present, autreNotif: a?.notif, parties: a?.parties || {}, defi: a?.defi, victoires: a?.victoires || {}, serie: a?.serie || 0, duels: a?.duels || [] });
+}
+function choisir(id) { AMI = id; garder.ecrire('revanche-ami', { id }); viser(S); }
 const MOI = Math.random().toString(36).slice(2, 10);
 let compteur = 0;
 
@@ -35,11 +44,11 @@ const pause = ms => new Promise(f => setTimeout(f, ms));
 async function jouer(jeu, coup, apercu) {
   const p = S.parties[jeu];
   if (attente || !p) return;
-  const a = attente = { n: `${MOI}-${++compteur}` };
+  const ami = AMI, a = attente = { n: `${MOI}-${++compteur}` };
   if (apercu) { const q = structuredClone(p); apercu(q); a.vue = q; JEUX[jeu].maj(q); }
   for (let essai = 0; attente === a; essai++) {
     try {
-      recevoir(await api('coup', { jeu, id: p.id, n: a.n, coup }));
+      recevoir(await api('coup', { ami, jeu, id: p.id, n: a.n, coup }));
       break;
     } catch (err) {
       if (attente !== a) return;
@@ -57,7 +66,7 @@ function recevoir(v) {
   if (attente && v.recu !== attente.n) return; // un état d'avant mon coup : le suivant arrive
   attente = null;
   const avant = S;
-  S = v;
+  S = viser(v);
   if (avant?.connecte) nouveautes(avant, v);
   peindre();
 }
@@ -116,7 +125,8 @@ function banniere(t) {
   b.textContent = t; b.classList.remove('la'); void b.offsetWidth; b.classList.add('la');
 }
 const REACTIONS = ['Bien joué', 'Aïe !', 'Même pas mal', 'Dépêche !', 'Pardon…', 'Mouahaha'];
-const reactions = () => `<div class="reactions">${REACTIONS.map(t => `<button data-dire="${esc(t)}">${esc(t)}</button>`).join('')}</div>`;
+const boutonSon = () => `<button class="son" data-son aria-pressed="${!Sons.muet}" aria-label="Sons">${ic(Sons.muet ? 'muet' : 'son')}</button>`;
+const reactions = () => `<div class="reactions">${boutonSon()}${REACTIONS.map(t => `<button data-dire="${esc(t)}">${esc(t)}</button>`).join('')}</div>`;
 const entete = () => `<header class="entete"><a class="bouton-rond" href="#" aria-label="Retour à l’accueil">${ic('retour')}</a>${rond(S.autre, 'autre', S.present)}<div class="qui"><b>${esc(S.autre)}</b><span class="sous"></span></div><div class="score" aria-label="Score"></div></header>`;
 function majEntete(el, p, sous) {
   poserTexte(el.querySelector('.sous'), S.present ? sous : 'Hors ligne');
@@ -136,20 +146,29 @@ function majFin(el, p) {
   b.dataset.revanche = p.jeu;
   b.disabled = p.pret[0];
   b.textContent = p.pret[0] ? `On attend ${S.autre}…` : p.pret[1] ? 'Accepter la revanche' : 'Revanche';
-  if (f.hidden && !f.t) f.t = setTimeout(() => { f.hidden = false; }, 1300);
+  if (f.hidden && !f.t) f.t = setTimeout(() => { f.hidden = false; Sons.jouer(p.fini === 'moi' ? 'victoire' : 'defaite'); }, 1300);
 }
 
 // --- Ce qui change entre deux états -----------------------------------------
+/** Je suis au milieu d'une manche avec quelqu'un d'autre : on ne me dérange pas. */
+const occupe = id => { const [q, k] = route().split('/'); return q === 'jeu' && id !== AMI && !!S.parties[k] && !S.parties[k].fini; };
 function nouveautes(a, v) {
-  if (v.dit && v.dit.n !== a.dit?.n && !v.dit.j) { bulle(false, v.dit.texte); vibrer(15); }
-  if (a.defi?.de && a.defi.id !== v.defi?.id) {
-    if (v.parties[a.defi.jeu] && v.parties[a.defi.jeu].id !== a.parties[a.defi.jeu]?.id) { vibrer([30, 40, 30]); location.replace('#jeu/' + a.defi.jeu); }
-    else if (!v.defi && !retire) dire(`${v.autre} ne peut pas jouer maintenant.`);
-    retire = false;
+  for (const x of v.amis) {
+    const y = a.amis.find(z => z.id === x.id);
+    if (!y) { dire(`${x.nom} et toi pouvez jouer ensemble.`); Sons.jouer('depart'); continue; }
+    if (x.dit && x.dit.n !== y.dit?.n && !x.dit.j && !occupe(x.id)) { if (x.id === AMI) bulle(false, x.dit.texte); else dire(`${x.nom} : ${x.dit.texte}`); vibrer(15); Sons.jouer('bulle'); }
+    const d = y.defi;
+    if (d?.de && d.id !== x.defi?.id) {
+      if (x.parties[d.jeu] && x.parties[d.jeu].id !== y.parties[d.jeu]?.id) {
+        if (occupe(x.id)) dire(`${x.nom} accepte ton défi. Votre partie t’attend.`);
+        else { choisir(x.id); vibrer([30, 40, 30]); Sons.jouer('depart'); location.replace('#jeu/' + d.jeu); }
+      } else if (!x.defi && retire !== d.id) dire(`${x.nom} ne peut pas jouer maintenant.`);
+    }
+    if (x.defi && !x.defi.de && x.defi.id !== d?.id) { vibrer([60, 60, 60]); Sons.jouer('defi'); if (occupe(x.id)) dire(`${x.nom} te défie ! Tu pourras répondre après.`); }
   }
-  if (v.defi && !v.defi.de && v.defi.id !== a.defi?.id) vibrer([60, 60, 60]);
+  for (const d of v.demandes) if (!a.demandes.some(x => x.id === d.id)) { dire(`${d.nom} veut jouer avec toi.`); Sons.jouer('defi'); }
 }
-let retire = false;
+let retire = '';
 
 // --- Écrans -----------------------------------------------------------------
 const JEUX = {};
@@ -165,19 +184,19 @@ function peindre() {
   const pret = S.connecte && S.compte.complet, r = pret ? route() : '', [quoi, lequel] = r.split('/');
   const p = quoi === 'jeu' && S.parties?.[lequel];
   if (quoi === 'jeu' && !p) { location.replace('#'); return; }
-  const cle = p ? lequel : '';
+  const cle = p ? `${AMI}/${lequel}` : '';
   document.body.classList.toggle('enjeu', !!p);
   $('#jeu').hidden = !p; $('#vue').hidden = !!p;
   const onglet = pret && ['', 'duels', 'reglages'].includes(r);
   $('#nav').hidden = !onglet;
   if (monte !== cle) {
-    if (monte) JEUX[monte].demonter?.();
+    if (monte) JEUX[monte.split('/')[1]].demonter?.();
     $('#jeu').innerHTML = ''; monte = cle;
-    if (cle) { $('#jeu').className = cle; JEUX[cle].monter($('#jeu'), p); }
+    if (p) { $('#jeu').className = lequel; JEUX[lequel].monter($('#jeu'), p); }
     veiller();
   }
-  $('meta[name=theme-color]').content = p ? JEUX[cle].couleur(p) : !r ? '#f5512b' : matchMedia('(prefers-color-scheme: dark)').matches ? '#121317' : '#ffffff';
-  if (p) JEUX[cle].maj(p);
+  $('meta[name=theme-color]').content = p ? JEUX[lequel].couleur(p) : !r ? '#f5512b' : matchMedia('(prefers-color-scheme: dark)').matches ? '#121317' : '#ffffff';
+  if (p) JEUX[lequel].maj(p);
   else if (!S.connecte || !S.compte.complet) porte();
   else {
     if (S.version !== document.documentElement.dataset.v && sessionStorage.v !== S.version) { sessionStorage.v = S.version; location.reload(); return; }
@@ -193,6 +212,16 @@ addEventListener('hashchange', () => { if (/^#[ivm]=/.test(location.hash)) retur
 
 function total() { return Object.values(S.victoires).reduce((t, v) => [t[0] + v[0], t[1] + v[1]], [0, 0]); }
 
+/** Les amis, à faire défiler. La pastille signale un défi reçu ou une partie où c'est mon tour. */
+function bandeAmis() {
+  if (!S.amis.length) return '';
+  return `<div class="amis" role="group" aria-label="Tes amis">${S.amis.map(x => {
+    const quoi = x.defi && !x.defi.de ? 'Défi !' : Object.values(x.parties).some(p => !p.fini && p.tour) ? 'À toi' : '';
+    return `<button data-ami="${x.id}" aria-pressed="${x.id === AMI}">${rond(x.nom, 'autre', x.present)}<b>${esc(x.nom)}</b>${quoi ? `<em>${quoi}</em>` : ''}</button>`;
+  }).join('')}<button data-inviter><span class="rond ajout">${ic('plus')}</span><b>Ajouter</b></button></div>`;
+}
+const demandes = () => S.demandes.map(d => `<div class="bloc demande"><p><b>${esc(d.nom)}</b> veut jouer avec toi.</p><div class="ligne"><button class="plein" data-demande="${d.id}" data-oui>Accepter</button><button class="texte" data-demande="${d.id}">Refuser</button></div></div>`).join('');
+
 function accueil() {
   const [a, b] = total(), encours = Object.values(S.parties).filter(p => !p.fini)[0];
   let action;
@@ -202,7 +231,7 @@ function accueil() {
   else action = `<a class="gros" href="#pre/zou">Lancer un Zou</a>`;
   return `<section class="face"><h1>Revanche</h1><div class="duo"><div>${rond(S.moi, 'moi')}Toi</div>${S.autre ? `<div>${esc(S.autre)}${rond(S.autre, 'autre', S.present)}</div>` : ''}</div>
 <div class="total" aria-label="${a} victoires à ${b}"><span>${a}</span><span>${b}</span></div>${action}</section>
-<section class="contenu"><div class="titre"><h2>${S.autre ? `Défier ${esc(S.autre)}` : 'Vos jeux'}</h2>${S.autre ? `<span>${S.present ? 'En ligne' : 'Hors ligne'}</span>` : ''}</div>
+<section class="contenu">${demandes()}${bandeAmis()}<div class="titre"><h2>${S.autre ? `Défier ${esc(S.autre)}` : 'Vos jeux'}</h2>${S.autre ? `<span>${S.present ? 'En ligne' : 'Hors ligne'}</span>` : ''}</div>
 <div class="tuiles">${Object.entries(TUILES).map(([k, t]) => {
     const pret = !!NOMS[k], v = S.victoires[k], p = S.parties[k];
     return `<${pret ? `a href="#${p && !p.fini ? 'jeu' : 'pre'}/${k}"` : 'div'} class="tuile${pret ? '' : ' bientot'}" style="grid-column:span ${t.large};--f:${t.fond};--e:${t.encre}"><svg aria-hidden="true" viewBox="0 0 ${t.large === 3 ? 174 : 112} 128" preserveAspectRatio="xMidYMid slice">${t.art}</svg><b>${t.nom}</b><span>${pret ? (v ? v.join(' à ') : 'Nouveau') : 'Bientôt'}</span></${pret ? 'a' : 'div'}>`;
@@ -211,8 +240,8 @@ function accueil() {
 
 function duels() {
   const n = S.serie, quand = t => { const d = new Date(t * 1000), j = new Date(); return d.toDateString() === j.toDateString() ? d.toLocaleTimeString('fr', { hour: 'numeric', minute: '2-digit' }) : d.toLocaleDateString('fr', { day: 'numeric', month: 'short' }); };
-  if (!S.duels.length) return `<section class="contenu page"><h1>Duels</h1><p class="vide">Vos manches apparaîtront ici dès la première partie.</p></section>`;
-  return `<section class="contenu page"><h1>Duels</h1><p class="serie ${n > 0 ? 'moi' : 'autre'}"><b>${Math.abs(n)}</b><span>${Math.abs(n) > 1 ? 'victoires d’affilée' : 'dernière victoire'}<br>pour ${n > 0 ? 'toi' : esc(S.autre)}</span></p>
+  if (!S.duels.length) return `<section class="contenu page"><h1>Duels</h1>${bandeAmis()}<p class="vide">Vos manches apparaîtront ici dès la première partie.</p></section>`;
+  return `<section class="contenu page"><h1>Duels</h1>${bandeAmis()}<p class="serie ${n > 0 ? 'moi' : 'autre'}"><b>${Math.abs(n)}</b><span>${Math.abs(n) > 1 ? 'victoires d’affilée' : 'dernière victoire'}<br>pour ${n > 0 ? 'toi' : esc(S.autre)}</span></p>
 ${Object.entries(S.victoires).map(([k, [a, b]]) => `<div class="barre"><div><b>${NOMS[k]}</b><span>${a} à ${b}</span></div><div class="jauge"><i style="width:${100 * a / (a + b)}%"></i></div></div>`).join('')}
 <h2>Dernières manches</h2><ul class="liste">${S.duels.map(d => `<li><span class="pion ${d.g ? 'moi' : 'autre'}"></span><span>${d.g ? 'Toi' : esc(S.autre)}</span><span>${d.jeu === 'zou' ? nomMode(d) : NOMS[d.jeu]}</span><time>${quand(d.t)}</time></li>`).join('')}</ul></section>`;
 }
@@ -227,8 +256,9 @@ function reglages() {
   return `<section class="contenu page"><h1>Réglages</h1>
 <form id="nom" class="bloc">${champNom(S.moi)}<button class="plein">Enregistrer</button></form>
 <div class="bloc"><b>Ton compte</b><p class="mail">${esc(c.email)}</p><details><summary>Changer de mot de passe</summary><form id="mdp">${champMdp(false, 'ancien', 'Mot de passe actuel')}${champMdp(true, 'mdp', 'Nouveau mot de passe')}<button class="plein">Changer</button></form></details></div>
-<div class="bloc"><b>Notifications</b><p>${push ? `Reçois un message quand ${esc(S.autre || 'l’autre')} te défie et que l’appli est fermée.` : 'Ce téléphone les bloque. Autorise-les dans les réglages du site, dans Chrome.'}</p>${push ? `<button class="plein" data-notif>${abonne ? 'Désactiver sur ce téléphone' : 'Activer sur ce téléphone'}</button>` : ''}</div>
-${S.autre ? '' : '<div class="bloc"><b>Inviter quelqu’un</b><p>Revanche se joue à deux : il reste une place.</p><button class="plein" data-inviter>Inviter</button></div>'}
+<div class="bloc"><b>Notifications</b><p>${push ? `Reçois un message quand un ami te défie et que l’appli est fermée.` : 'Ce téléphone les bloque. Autorise-les dans les réglages du site, dans Chrome.'}</p>${push ? `<button class="plein" data-notif>${abonne ? 'Désactiver sur ce téléphone' : 'Activer sur ce téléphone'}</button>` : ''}</div>
+<div class="bloc"><b>Tes amis</b>${S.amis.map(x => `<div class="ligne ami"><span>${esc(x.nom)}</span><button class="texte" data-oter="${x.id}">Retirer</button></div>`).join('') || '<p>Invite quelqu’un pour commencer à jouer.</p>'}<button class="plein" data-inviter>Inviter un ami</button></div>
+<button class="regle bloc" role="switch" aria-checked="${!Sons.muet}" data-son><span><b>Sons</b><small>Cartes, tirs, victoires. Le volume est celui des médias.</small></span><i></i></button>
 ${c.gere ? reglageMail(c) : ''}
 <button class="texte" data-sortir>Se déconnecter</button></section>`;
 }
@@ -239,7 +269,7 @@ function reglageMail({ mail, reglages: m, envois }) {
 }
 
 // Choix avant un défi : gardés sur ce téléphone.
-const opts = garder.lire('revanche-options', { mode: 'classique', cartes: 'EVTKBC', cumul: true, jusqua: false, oubli: true, rejoue: false });
+const opts = garder.lire('revanche-options', { mode: 'classique', cartes: 'EVTKBC', cumul: true, oubli: true, rejoue: false });
 let carteVue = 'E';
 const EFFETS = {
   E: 'Vous échangez toutes vos cartes. Parfait quand l’autre crie Zou.', V: 'Dévoile une carte de l’autre jusqu’à ce qu’elle soit jouée, puis tu rejoues.', T: 'Vos deux mains sont mélangées, puis repartagées à égalité.',
@@ -255,7 +285,7 @@ function avant(jeu) {
   return `<section class="contenu page pre">${tete}<div class="choix"><button data-mode="classique" aria-pressed="${!z}">Classique</button><button data-mode="zinzin" aria-pressed="${z}">Zinzin</button></div>
 ${z ? `<h2>Vos cartes en plus</h2><div class="paquet">${Object.keys(ZINZIN).map(k => `<button data-carte="${k}" aria-pressed="${k === carteVue}" aria-label="${esc(ZINZIN[k].n)}" class="${opts.cartes.includes(k) ? '' : 'retiree'}">${face({ k: 'f', v: k })}</button>`).join('')}</div>
 <div class="bloc effet"><div class="ligne"><b>${esc(ZINZIN[carteVue].n)}</b><button data-paquet aria-pressed="${la}">${la ? 'Dans le paquet' : 'Retirée'}</button></div><p>${EFFETS[carteVue]}</p></div>` : ''}
-<h2>Vos règles maison</h2>${interrupteur('cumul', 'Cumuler les +2', 'Un +2 répond à un +2, et l’addition grimpe.')}${interrupteur('jusqua', 'Piocher jusqu’à pouvoir jouer', 'Sinon, une seule carte par tour.')}${interrupteur('oubli', 'Oublier Zou coûte 2 cartes', 'Si l’autre dit « Contre ! » avant toi.')}
+<h2>Vos règles maison</h2>${interrupteur('cumul', 'Cumuler les +2', 'Un +2 répond à un +2, et l’addition grimpe.')}${interrupteur('oubli', 'Oublier Zou coûte 2 cartes', 'Si l’autre dit « Contre ! » avant toi.')}
 <div class="pied">${bas}</div></section>`;
 }
 
@@ -276,13 +306,17 @@ function porte(erreur = '') {
     parti: () => page('rien', 'Va voir ta boîte mail', `Si un compte existe pour <b>${esc(envoye)}</b>, un lien vient de partir. Il est valable une heure.`, '', '', aller('connexion', 'Retour à la connexion')),
     choisir: () => page('choisir', 'Nouveau mot de passe', 'Tes autres téléphones seront déconnectés.', champMdp(true), 'Enregistrer'),
     secours: () => page('secours', 'Accès perdu', 'Entre le code affiché par Umbrel (appui long sur l’icône, puis « Identifiants par défaut »).', champCode, 'Continuer', aller('connexion', 'Retour')),
-    profils: () => page('profil', 'Qui es-tu ?', 'Choisis ton profil et un nouveau mot de passe.', `<div class="profils">${(profils || []).map((p, j) => `<label><input type="radio" name="j" value="${j}" required>${esc(p.nom)}</label>`).join('')}</div>${champ('mdp', 'Nouveau mot de passe', 'type="password" maxlength="200" minlength="8" autocomplete="new-password" placeholder="8 caractères au moins"')}`, 'Ouvrir', aller('connexion', 'Retour')),
+    profils: () => page('profil', 'Qui es-tu ?', 'Choisis ton profil et un nouveau mot de passe.', `<div class="profils">${(profils || []).map(p => `<label><input type="radio" name="j" value="${p.id}" required>${esc(p.nom)}</label>`).join('')}</div>${champ('mdp', 'Nouveau mot de passe', 'type="password" maxlength="200" minlength="8" autocomplete="new-password" placeholder="8 caractères au moins"')}`, 'Ouvrir', aller('connexion', 'Retour')),
   }[S.connecte ? 'completer' : !S.installe ? 'installer' : ecran]());
 }
 function entrer(v) { jeton = code = ''; invit = profils = null; saisie = {}; ecran = 'connexion'; history.replaceState(null, '', '/'); S = null; recevoir(v); ecouter(); verifierAbo(); }
 const FORMULAIRES = {
   installer: async d => entrer(await api('installer', d)),
-  connexion: async d => entrer(await api('connexion', d)),
+  connexion: async d => {
+    const r = await api('connexion', d), j = invit && jeton, de = invit?.id;
+    entrer(r);
+    if (j) await accepterLien(j, de);
+  },
   completer: async d => { recevoir(await api('completer', d)); dire('Ton compte est prêt.'); },
   rejoindre: async d => {
     const r = await api('rejoindre', { jeton, oui: true, ...d });
@@ -299,25 +333,33 @@ const FORMULAIRES = {
   'inviter-mail': async d => { const r = await api('inviter', d); $('#feuille').close(); dire(`Invitation envoyée à ${r.a}.`); },
 };
 
+async function accepterLien(j, de) {
+  try { recevoir(await api('accepter', { jeton: j })); choisir(de); peindre(); } catch (err) { dire(err.message); }
+}
+function feuille(titre, texte, boutons) {
+  const f = $('#feuille');
+  f.innerHTML = `<h2 id="feuille-titre">${titre}</h2><p>${texte}</p>${boutons}`;
+  f.dataset.quoi = 'lien'; if (!f.open) f.showModal();
+}
 function feuilleInviter() {
   const f = $('#feuille');
-  f.innerHTML = `<h2 id="feuille-titre">Inviter quelqu’un</h2>${S.compte.mail ? `<p>L’invitation part par e-mail, avec un lien pour créer son compte.</p><form id="inviter-mail">${champMail()}<p class="erreur" role="alert" hidden></p><button class="gros sombre">Envoyer l’invitation</button></form><button class="texte" data-lien>Partager plutôt un lien</button>` : '<p>Envoie-lui un lien pour créer son compte. Il est valable 14 jours.</p><button class="gros sombre" data-lien>Créer le lien</button>'}<button class="texte" data-fermer>Fermer</button>`;
+  f.innerHTML = `<h2 id="feuille-titre">Inviter un ami</h2>${S.compte.mail ? `<p>L’invitation part par e-mail, avec un lien pour te rejoindre.</p><form id="inviter-mail">${champMail()}<p class="erreur" role="alert" hidden></p><button class="gros sombre">Envoyer l’invitation</button></form><button class="texte" data-lien>Partager plutôt un lien</button>` : '<p>Envoie-lui un lien pour te rejoindre. Il est valable 14 jours.</p><button class="gros sombre" data-lien>Créer le lien</button>'}<button class="texte" data-fermer>Fermer</button>`;
   f.dataset.quoi = 'lien'; if (!f.open) f.showModal();
 }
 async function lienInvitation() {
   try {
     const { jeton } = await api('inviter', {}), url = `${location.origin}/#i=${jeton}`, f = $('#feuille');
-    f.innerHTML = `<h2 id="feuille-titre">Lien d’invitation</h2><p>Envoie-le à la personne avec qui tu joues. Il est valable 14 jours et remplace le lien précédent.</p><input readonly aria-label="Lien" value="${esc(url)}"><button class="gros sombre" data-partager>${navigator.share ? 'Envoyer le lien' : 'Copier le lien'}</button><button class="texte" data-fermer>Fermer</button>`;
+    f.innerHTML = `<h2 id="feuille-titre">Lien d’invitation</h2><p>Envoie-le à la personne avec qui tu joues. Il sert une seule fois, pendant 14 jours. Crée un lien par ami.</p><input readonly aria-label="Lien" value="${esc(url)}"><button class="gros sombre" data-partager>${navigator.share ? 'Envoyer le lien' : 'Copier le lien'}</button><button class="texte" data-fermer>Fermer</button>`;
     f.dataset.quoi = 'lien'; f.dataset.url = url; if (!f.open) f.showModal();
   } catch (err) { dire(err.message); }
 }
 
 function feuilleDefi() {
-  const f = $('#feuille'), d = S.connecte && S.compte.complet && S.defi && !S.defi.de ? S.defi : null;
+  const f = $('#feuille'), x = S.connecte && S.compte.complet && S.amis.find(x => x.defi && !x.defi.de && !occupe(x.id)), d = x?.defi;
   if (!d) { if (f.open && f.dataset.quoi === 'defi') f.close(); return; }
   if (f.open && f.dataset.id === d.id) return;
-  const o = d.options, t = TUILES[d.jeu], r = d.jeu === 'zou' ? [o.cumul && 'les +2 se cumulent', o.jusqua && 'on pioche jusqu’à pouvoir jouer', !o.oubli && 'oublier Zou ne coûte rien'].filter(Boolean).join(', ') : o.rejoue ? 'touché, on rejoue' : 'un tir chacun';
-  f.innerHTML = `<div class="affiche" style="background:${t.fond}"><svg aria-hidden="true" viewBox="0 20 174 108" preserveAspectRatio="xMidYMid slice">${t.art}</svg></div><h2 id="feuille-titre">${esc(S.autre)} te défie !</h2><p><b>${nomMode(o)}</b>${r ? ` : ${r}.` : '.'}</p><button class="gros sombre" data-accepter="${d.id}" data-jeu="${d.jeu}">Jouer</button><button class="texte" data-refuser="${d.id}">Pas maintenant</button>`;
+  const o = d.options, t = TUILES[d.jeu], r = d.jeu === 'zou' ? [o.cumul && 'les +2 se cumulent', !o.oubli && 'oublier Zou ne coûte rien'].filter(Boolean).join(', ') : o.rejoue ? 'touché, on rejoue' : 'un tir chacun';
+  f.innerHTML = `<div class="affiche" style="background:${t.fond}"><svg aria-hidden="true" viewBox="0 20 174 108" preserveAspectRatio="xMidYMid slice">${t.art}</svg></div><h2 id="feuille-titre">${esc(x.nom)} te défie !</h2><p><b>${nomMode(o)}</b>${r ? ` : ${r}.` : '.'}</p><button class="gros sombre" data-accepter="${d.id}" data-de="${x.id}" data-jeu="${d.jeu}">Jouer</button><button class="texte" data-refuser="${d.id}" data-de="${x.id}">Pas maintenant</button>`;
   f.dataset.quoi = 'defi'; f.dataset.id = d.id; if (!f.open) f.showModal();
 }
 $('#feuille').addEventListener('close', () => { delete $('#feuille').dataset.id; });
@@ -347,16 +389,22 @@ const envoyer = async (route, corps) => { try { recevoir(await api(route, corps)
 document.addEventListener('click', async e => {
   const b = e.target.closest('button, a'); if (!b || b.disabled) return;
   const d = b.dataset;
-  if (d.dire) { bulle(true, d.dire); api('dire', { texte: d.dire }).catch(() => {}); }
-  else if (d.revanche) { b.disabled = true; b.textContent = `On attend ${S.autre}…`; if (!await envoyer('revanche', { jeu: d.revanche, id: S.parties[d.revanche].id })) b.disabled = false; }
+  if (d.dire) { bulle(true, d.dire); Sons.jouer('bulle'); api('dire', { ami: AMI, texte: d.dire }).catch(() => {}); }
+  else if (d.revanche) { b.disabled = true; b.textContent = `On attend ${S.autre}…`; if (!await envoyer('revanche', { ami: AMI, jeu: d.revanche, id: S.parties[d.revanche].id })) b.disabled = false; }
   else if ('inviter' in d) feuilleInviter();
   else if ('lien' in d) lienInvitation();
   else if (d.ecran) { const f = document.querySelector('.porte form'); if (f?.elements.email) saisie.email = f.elements.email.value; ecran = d.ecran; porte(); scrollTo(0, 0); }
   else if ('test' in d) { b.disabled = true; dire('Envoi en cours…'); try { dire(`E-mail envoyé à ${(await api('test-mail', {})).a}.`); } catch (err) { dire(err.message); } b.disabled = false; }
-  else if ('retirer' in d) { retire = true; if (S.defi) await envoyer('defi', { id: S.defi.id, oui: false }); }
-  else if (d.defier) { b.disabled = true; if (!await envoyer('defier', { jeu: d.defier, options: opts })) b.disabled = false; }
-  else if (d.accepter) { b.disabled = true; if (await envoyer('defi', { id: d.accepter, oui: true })) { $('#feuille').close(); if (location.hash) location.replace('#jeu/' + d.jeu); else location.hash = 'jeu/' + d.jeu; } }
-  else if (d.refuser) { await envoyer('defi', { id: d.refuser, oui: false }); }
+  else if ('retirer' in d) { retire = S.defi?.id; if (S.defi) await envoyer('defi', { ami: AMI, id: S.defi.id, oui: false }); }
+  else if (d.defier) { b.disabled = true; if (!await envoyer('defier', { ami: AMI, jeu: d.defier, options: opts })) b.disabled = false; }
+  else if (d.accepter) { b.disabled = true; if (await envoyer('defi', { ami: +d.de, id: d.accepter, oui: true })) { choisir(+d.de); Sons.jouer('depart'); $('#feuille').close(); if (location.hash) location.replace('#jeu/' + d.jeu); else location.hash = 'jeu/' + d.jeu; peindre(); } }
+  else if (d.refuser) { await envoyer('defi', { ami: +d.de, id: d.refuser, oui: false }); }
+  else if (d.ami) { choisir(+d.ami); peindre(); }
+  else if (d.demande) { b.disabled = true; if (await envoyer('demande', { ami: +d.demande, oui: 'oui' in d }) && 'oui' in d) { choisir(+d.demande); peindre(); } }
+  else if (d.oter) feuille(`Retirer ${esc(S.amis.find(x => x.id === +d.oter)?.nom)} ?`, 'Vous ne pourrez plus jouer ensemble. Si vous redevenez amis, vous retrouverez vos scores.', `<button class="gros sombre" data-oterai="${d.oter}">Retirer</button><button class="texte" data-fermer>Annuler</button>`);
+  else if (d.oterai) { b.disabled = true; await envoyer('retirer', { ami: +d.oterai }); $('#feuille').close(); }
+  else if (d.rejoindre) { $('#feuille').close(); await accepterLien(d.rejoindre, +d.de); }
+  else if ('son' in d) { Sons.regler(!Sons.muet); if (b.classList.contains('son')) b.outerHTML = boutonSon(); else peindre(); }
   else if ('fermer' in d) $('#feuille').close();
   else if ('partager' in d) {
     const url = $('#feuille').dataset.url;
@@ -391,7 +439,15 @@ async function demarrer() {
       const v = await api('etat');
       coupure(false);
       if (quoi) history.replaceState(null, '', '/');
-      if (v.connecte && quoi !== 'm') { recevoir(v); ecouter(); verifierAbo(); if (quoi) dire(quoi === 'v' ? 'Ton adresse est déjà confirmée.' : 'Cette invitation est pour l’autre personne.'); return; }
+      if (v.connecte && quoi !== 'm') { recevoir(v); ecouter(); verifierAbo(); 
+        if (quoi === 'v') dire('Ton adresse est déjà confirmée.');
+        else if (quoi) try {
+          const { de, id } = await api('rejoindre', { jeton: cle });
+          if (S.amis.some(x => x.id === id)) { choisir(id); peindre(); dire(`${de} est déjà dans tes amis.`); }
+          else feuille(`${esc(de)} t’invite`, 'Accepte pour jouer ensemble.', `<button class="gros sombre" data-rejoindre="${cle}" data-de="${id}">Accepter</button><button class="texte" data-fermer>Plus tard</button>`);
+        } catch (err) { dire(err.message); }
+        return;
+      }
       S = v.connecte ? { connecte: false, installe: true, mail: true } : v;
       jeton = cle || '';
       try {

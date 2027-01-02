@@ -20,7 +20,7 @@ JEUX.zou = (() => {
   function monter(e, partie) {
     el = e; cartes = new Map(); manche = null; taille = ''; choix = don = null;
     el.innerHTML = `${entete()}<div class="ronds" aria-hidden="true"></div><div class="table"></div><button class="pioche" aria-label="Piocher"><i>${DOS}</i><i>${DOS}</i></button><span class="etiq p"></span><span class="etiq coul"></span>
-<div class="etat"><div aria-live="polite"><b></b><small></small></div><div class="actions"><button class="passer" hidden>Passer</button><button class="contre" hidden>Contre !</button><button class="zou-b">Zou !</button></div></div>
+<div class="etat"><div aria-live="polite"><b></b><small></small></div><div class="actions"><button class="passer" hidden>Garder</button><button class="contre" hidden>Contre !</button><button class="zou-b">Zou !</button></div></div>
 <p class="bulle autre"></p><p class="bulle moi"></p><p class="banniere"></p>${reactions()}
 <div class="couleurs" hidden><p>Quelle couleur ?</p><div>${Object.entries(COULEURS).map(([k, c]) => `<button data-col="${k}" style="background:${c.f};color:${c.e}"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="${SYMBOLES[k]}"/></svg>${c.n}</button>`).join('')}</div><button class="texte" data-col="">Annuler</button></div>
 <div class="bisou" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path fill-rule="evenodd" d="${ZINZIN.K.d}"/></svg></div>${fin()}`;
@@ -72,17 +72,18 @@ JEUX.zou = (() => {
     for (const [i, e] of cartes) if (!ids.has(i)) {
       cartes.delete(i);
       if (e.ou === 'pile' || calme.matches) e.remove();
-      else { place(e, { x: g.W / 2, y: g.milieu, r: 200, s: .3, z: 60 }); e.style.opacity = 0; setTimeout(() => e.remove(), 380); }
+      else { place(e, { x: g.W / 2, y: g.milieu, r: 200, s: .3, z: 60 }); e.style.opacity = 0; setTimeout(() => e.remove(), 560); }
     }
     const tornade = q.evts.at(-1)?.n > vu && q.evts.at(-1)?.c?.v === 'T';
     let n = 0;
-    const arrivent = [];
+    const arrivent = [], apres = !neuf && q.evts.at(-1)?.n > vu && q.evts.at(-1)?.t === 'pose' ? 320 : 0; // la carte se pose, puis on pioche
+    if (neuf) Sons.jouer('distribue');
     for (const a of l) if (!cartes.has(a.c.i)) {
       const e = document.createElement('button');
       e.className = 'c cachee'; e.innerHTML = `<span><i class="recto"></i><i class="dos">${DOS}</i></span>`;
       e.dataset.i = a.c.i;
       place(e, a.ou === 'pile' ? a : tornade ? { x: g.W / 2, y: g.milieu, r: 0, s: .3, z: a.z } : { x: g.xp, y: g.milieu, r: 0, s: g.s, z: a.z });
-      e.style.transitionDelay = a.ou === 'pile' ? '0s' : `${Math.min(n++ * (neuf ? 45 : 55), 420)}ms`;
+      e.style.transitionDelay = a.ou === 'pile' ? '0s' : `${apres + Math.min(n++ * (neuf ? 50 : 70), 490)}ms`;
       table.append(e); cartes.set(a.c.i, e); arrivent.push(e);
     }
     if (arrivent.length) void table.offsetWidth; // la position de départ compte avant le premier déplacement
@@ -106,7 +107,7 @@ JEUX.zou = (() => {
     if (don) return 'Touche la carte à offrir';
     if (!q.tour) return !S.present ? 'Hors ligne, la partie attend' : attente ? '' : q.due ? `+${q.due} à encaisser ou à renvoyer` : d?.t === 'pioche' && d.j ? 'Tu as pioché' : 'Joue en ce moment';
     if (q.due) return ok ? `Réponds, ou pioche ${q.due} cartes` : `Pioche ${q.due} cartes`;
-    if (q.tiree) return 'Joue-la, ou passe';
+    if (q.tiree) return 'Pose ta carte, ou garde-la';
     if (q.main.length === 2 && !q.dit && ok && q.options.oubli) return 'Dis Zou avant de jouer';
     if (d && !d.j && d.t === 'pioche') return d.nb > 1 ? `${nom} a pioché ${d.nb} cartes` : `${nom} a pioché`;
     return ok ? 'Joue une carte levée' : 'Rien ne va, pioche';
@@ -137,16 +138,19 @@ JEUX.zou = (() => {
     el.querySelector('.pioche').classList.toggle('appelle', q.tour && !q.tiree && !q.fini && !q.main.some(c => c.ok));
     const c = COULEURS[q.col], e = el.querySelector('.etiq.coul');
     if (e.dataset.c !== q.col) { e.dataset.c = q.col; e.innerHTML = `<svg aria-hidden="true" viewBox="0 0 24 24"><path d="${SYMBOLES[q.col]}" fill="${c.c}"/></svg>${c.n}`; }
-    if (change && q.tour && !document.hidden) vibrer(25);
+    if (change && q.tour && !q.fini && !document.hidden) { vibrer(25); Sons.jouer('tour'); }
     majFin(el, q);
   }
 
   function evenement(e, q) {
     const nom = S.autre;
-    if (e.t === 'zou') return bulle(e.j, 'Zou !');
-    if (e.t === 'contre') { vibrer(e.j ? 20 : [60, 40, 60]); return banniere(e.j ? 'Contré ! +2 cartes' : 'Contré… +2 pour toi'); }
+    if (e.t === 'zou') { Sons.jouer('zou'); return bulle(e.j, 'Zou !'); }
+    if (e.t === 'pioche' && !e.j) Sons.jouer('pioche', e.nb);
+    if (e.t === 'contre') { Sons.jouer('contre'); vibrer(e.j ? 20 : [60, 40, 60]); return banniere(e.j ? 'Contré ! +2 cartes' : 'Contré… +2 pour toi'); }
     if (e.t !== 'pose') return;
     const v = e.c.v;
+    if (!e.j) Sons.jouer('carte'); // la mienne a déjà fait son bruit
+    if (v === 'J') Sons.jouer('joker'); else if (v === 'R') Sons.jouer('rejoue'); else if (v[0] === '+') Sons.jouer('plus', e.due || 4); else Sons.jouer(v);
     if (v === 'E') banniere('Échange !');
     else if (v === 'T') banniere('Tornade !');
     else if (v === 'K') { if (e.j) banniere('Bisou envoyé'); else { const b = el.querySelector('.bisou'); b.hidden = false; vibrer([40, 60, 120]); clearTimeout(b.t); b.t = setTimeout(() => { b.hidden = true; }, 1700); } }
@@ -157,10 +161,10 @@ JEUX.zou = (() => {
     else if (v === '+4') { banniere('+4'); if (!e.j) vibrer([50, 40, 50, 40, 50]); }
   }
 
-  const refuser = e => { vibrer(10); e?.animate([{ translate: '0' }, { translate: '-7px' }, { translate: '7px' }, { translate: '0' }], 180); };
+  const refuser = e => { vibrer(10); Sons.jouer('refus'); e?.animate([{ translate: '0' }, { translate: '-7px' }, { translate: '7px' }, { translate: '0' }], 180); };
   /** Montre la carte posée sans attendre ; le serveur confirme juste après. */
   function poser(c, col, offerte) {
-    vibrer(8);
+    vibrer(8); Sons.jouer('carte');
     const coup = { t: 'pose', i: c.i, ...(col && { col }), ...(offerte && { don: offerte.i }) };
     don = null;
     jouer('zou', coup, q => {
@@ -180,7 +184,8 @@ JEUX.zou = (() => {
     if (b.classList.contains('passer')) return jouer('zou', { t: 'passe' }, q => { q.tour = false; q.tiree = null; q.main.forEach(c => { c.ok = false; }); });
     if (b.classList.contains('pioche')) {
       if (!p.tour || p.tiree || p.fini || don) return refuser(b);
-      vibrer(8);
+      if (!p.due && p.main.some(c => c.ok)) { dire('Tu peux poser une carte levée.'); return refuser(b); }
+      vibrer(8); Sons.jouer('pioche', p.due || 1);
       return jouer('zou', { t: 'pioche' }, q => { q.main.forEach(c => { c.ok = false; }); q.tour = false; });
     }
     if (!b.dataset.i) return;
