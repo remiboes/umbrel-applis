@@ -15,13 +15,13 @@ JEUX.bowling = (() => {
   const mur = (x1, z1, x2, z2, r = .06, va = 0, en = 0) => ({ x1, z1, x2, z2, r, va, en }), plot = (x, z, r = .085) => mur(x, z, x, z, r);
   const PARCOURS = [
     ['le plot', [plot(0, -9, .1)]],
-    ['les deux piliers', [plot(-.28, -8.5, .1), plot(.28, -8.5, .1)]],
+    ['les deux piliers', [plot(-.31, -8.5, .1), plot(.31, -8.5, .1)]],
     ['le mur', [mur(-.46, -9, .23, -9)]],
-    ['la porte', [mur(-.46, -9, -.12, -9), mur(.38, -9, .46, -9)]],
-    ['la chicane', [mur(-.46, -5, -.21, -5), mur(.21, -13, .46, -13)]],
+    ['la porte', [mur(-.46, -9, -.15, -9), mur(.38, -9, .46, -9)]],
+    ['la chicane', [mur(-.46, -5, -.25, -5), mur(.25, -13, .46, -13)]],
     ['le slalom', [plot(0, -6), plot(.27, -9.5), plot(-.27, -9.5), plot(0, -13)]],
     ['le portillon', [mur(-.24, -9, .24, -9, .06, .22, 600)]],
-    ['l’entonnoir', [mur(-.46, -6, -.24, -10), mur(.46, -6, .24, -10)]],
+    ['l’entonnoir', [mur(-.46, -6, -.25, -10), mur(.46, -6, .25, -10)]],
     ['le grand virage', [mur(0, -5, 0, -13, .17), mur(.25, -9, .46, -9)]],
     ['la double porte', [mur(-.13, -6.5, .13, -6.5, .06, .28, 600), mur(-.13, -12, .13, -12, .06, -.28, 600)]],
   ], COURT = [0, 2, 4, 6, 9];
@@ -37,15 +37,15 @@ JEUX.bowling = (() => {
     for (; i < 240 * 6; i++) {
       if (i % SAUT === 0) { images.push([b.x, b.y, b.z, b.wx, 0, murs && !rigole ? b.wz - c * 9 : b.wz]); if (i >= fin || (rigole ? b.z < -BOUT + .2 : b.z < -LOIN + .75)) break; }
       if (!rigole) {
-        if (murs) {
+        if (murs) { // l'effet courbe, les obstacles repoussent
           if (morte) { b.vx += (morte * .9 - b.vx) * 2.5 * dt; b.vz -= b.vz * 2.5 * dt; } else b.vx += c * COURBE * b.vz * b.vz * dt;
           b.wz = -b.vx / RB;
-          for (const o of murs) {
-            const d = glisse(o, phase + i), ex = o.x2 - o.x1, ez = o.z2 - o.z1, px = b.x - o.x1 - d, pz = b.z - o.z1, l = ex * ex + ez * ez, u = l ? borner((px * ex + pz * ez) / l, 0, 1) : 0, dx = px - ex * u, dz = pz - ez * u, q = Math.sqrt(dx * dx + dz * dz), e = o.r + RB - q;
+          for (let m = 0; m < murs.length; m++) {
+            const o = murs[m], d = glisse(o, phase + i), ex = o.x2 - o.x1, ez = o.z2 - o.z1, px = b.x - o.x1 - d, pz = b.z - o.z1, l = ex * ex + ez * ez, u = l ? borner((px * ex + pz * ez) / l, 0, 1) : 0, dx = px - ex * u, dz = pz - ez * u, q = Math.sqrt(dx * dx + dz * dz), e = o.r + RB - q;
             if (e <= 0 || q < 1e-6) continue;
             const nx = dx / q, nz = dz / q, vm = o.va ? (glisse(o, phase + i + 1) - d) / dt : 0, vn = (b.vx - vm) * nx + b.vz * nz;
             b.x += nx * e; b.z += nz * e;
-            if (vn < 0) { const k = 1 + REBOND; b.vx -= k * vn * nx; b.vz -= k * vn * nz; if (i - dernier > 12 && vn < -.15) { heurts.push([images.length - 1, -vn]); c *= .5; } dernier = i; }
+            if (vn < 0) { const k = 1 + REBOND; b.vx -= k * vn * nx; b.vz -= k * vn * nz; if (i - dernier > 12 && vn < -.15) { heurts.push([images.length - 1, -vn, m]); c *= .5; } dernier = i; }
           }
           if (!morte && heurts.length && b.vz > -2) morte = b.x < 0 ? -1 : 1; // arrêtée par un obstacle : elle finit doucement dans la rigole
         }
@@ -235,6 +235,18 @@ JEUX.bowling = (() => {
     const boule = poser(gb, peaux[0], 0, RB, .25), image = poser(gb, peaux[0], 0, -RB, .25); boule.castShadow = true;
     const halo = (f, a) => g(peindreToile(128, 128, c => { const d = c.createRadialGradient(64, 64, 4, 64, 64, 62); d.addColorStop(0, `rgba(${f},${a})`); d.addColorStop(.45, `rgba(${f},${a * .6})`); d.addColorStop(1, `rgba(${f},0)`); c.fillStyle = d; c.fillRect(0, 0, 128, 128); }));
     const mo = plat({ map: halo('30,8,0', .75), transparent: true, depthWrite: false }), ombre = poser(sol(.42, .42), mo, 0, .003, 0); ombre.renderOrder = 2;
+    // Les obstacles : un seul objet coloré par boudin, plus son reflet et son ombre
+    const peint = mat({ vertexColors: true, roughness: .38 }), rail = plat({ color: '#8a4a1e' }), mf = plat({ map: mo.map, transparent: true, depthWrite: false, opacity: .8 }), carre = g(sol(1, 1)); let obstacles = [];
+    const boudin = o => {
+      const ex = o.x2 - o.x1, ez = o.z2 - o.z1, l = Math.hypot(ex, ez), ux = l ? ex / l : 1, uz = l ? ez / l : 0, bord = [], P = [], N = [], C = [], I = [], n = 15;
+      for (const s of [1, -1]) for (let i = 0; i <= n; i++) { const a = Math.PI * (i / n - .5), c = Math.cos(a) * s, d = Math.sin(a) * s; bord.push([s * l / 2, c * ux - d * uz, c * uz + d * ux]); }
+      const rang = (y, rentre, t, v) => { const c = new T.Color(t); for (const [m, nx, nz] of bord) { P.push(m * ux + nx * (o.r - rentre), y, m * uz + nz * (o.r - rentre)); N.push(nx * (1 - v), v, nz * (1 - v)); C.push(c.r, c.g, c.b); } };
+      const corps = o.va ? JAUNE : BLEU, haut = o.va ? BRUN : CREME, b = bord.length;
+      for (const a of [[0, 0, BRUN, 0], [.022, 0, BRUN, 0], [.022, 0, corps, 0], [.14, 0, corps, 0], [.14, 0, CREME, 0], [.172, 0, CREME, 0], [.186, .005, CREME, .5], [.19, .018, CREME, 1], [.19, .018, haut, 1]]) rang(...a);
+      for (let r = 0; r < 8; r++) for (let i = 0; i < b; i++) { const a = r * b + i, c = r * b + (i + 1) % b; I.push(a, a + b, c, c, a + b, c + b); }
+      for (let i = 1; i < b - 1; i++) I.push(8 * b, 8 * b + i + 1, 8 * b + i);
+      const q = new T.BufferGeometry(); q.setAttribute('position', new T.Float32BufferAttribute(P, 3)); q.setAttribute('normal', new T.Float32BufferAttribute(N, 3)); q.setAttribute('color', new T.Float32BufferAttribute(C, 3)); q.setIndex(I); return q;
+    };
     // Le râteau qui ramasse les quilles
     const rateau = new T.Group(); scene.add(rateau); rateau.visible = false;
     poser(new T.BoxGeometry(2 * MUR - .04, .2, .05), mat({ color: CREME, roughness: .4 }), 0, .12, 0, rateau).castShadow = true; poser(new T.BoxGeometry(2 * MUR - .04, .05, .056), plat({ color: ORANGE }), 0, .12, 0, rateau); for (const s of [-1, 1]) poser(new T.BoxGeometry(.05, 1.2, .05), bleu, s * .66, .8, -.01, rateau);
@@ -256,10 +268,25 @@ JEUX.bowling = (() => {
         ombre.visible = m; ombre.position.set(x, .003, z); mo.opacity = borner((z + LOIN - .6) / .8, 0, 1);
       },
       montrerBoule(v) { boule.visible = v; if (!v) ombre.visible = image.visible = false; },
+      /** Monte le parcours d'un tour ; liste vide : la piste nue. */
+      dresser(murs) {
+        for (const o of obstacles) { scene.remove(o.groupe, o.rail); o.geo.dispose(); }
+        obstacles = murs.map(o => {
+          const geo = boudin(o), groupe = new T.Group(), x = (o.x1 + o.x2) / 2, l = Math.hypot(o.x2 - o.x1, o.z2 - o.z1), corps = new T.Mesh(geo, peint), reflet = new T.Mesh(geo, peint), tache = new T.Mesh(carre, mf), fil = new T.Mesh(carre, rail);
+          reflet.scale.y = -1; tache.position.y = .003; tache.renderOrder = 1; tache.scale.set(l + 2 * o.r + .2, 1, 2 * o.r + .2); tache.rotation.y = -Math.atan2(o.z2 - o.z1, o.x2 - o.x1); groupe.add(corps, reflet, tache);
+          groupe.position.set(x, 0, (o.z1 + o.z2) / 2); fil.visible = !!o.va; fil.position.set(x, .002, o.z1); fil.scale.set(2 * Math.abs(o.va) + l + .06, 1, .035); scene.add(groupe, fil);
+          return { o, x, geo, groupe, corps, reflet, rail: fil, ecart: 0 };
+        });
+      },
+      /** Hauteur des obstacles, de 0 à 1, pendant qu'ils sortent de la piste ou quand un choc les tasse. */
+      lever(h, k) { obstacles.forEach((q, i) => { if (k !== undefined && i !== k) return; q.groupe.visible = h > .01; q.corps.scale.y = h; q.reflet.scale.y = -h; q.rail.visible = !!q.o.va && h > .01; }); },
+      /** Place les obstacles mobiles après n pas ; « reste » : part de l'écart noté par « noter » qu'il faut encore rattraper. */
+      glisser(n, reste = 0) { for (const q of obstacles) if (q.o.va) q.groupe.position.x = q.x + glisse(q.o, n) + q.ecart * reste; },
+      noter(n) { for (const q of obstacles) q.ecart = q.groupe.position.x - q.x - glisse(q.o, n); },
       tourner(wx, wy, wz, dt) { const w = Math.hypot(wx, wy, wz); if (w > 1e-4) boule.quaternion.premultiply(Q.setFromAxisAngle(V.set(wx / w, wy / w, wz / w), w * dt)); },
       allumer(l) { lampes.forEach((o, k) => o.material.color.set(l.includes(k) ? '#ffd75e' : '#5c2413')); },
       dessiner() { rendu.render(scene, camera); },
-      jeter() { for (const o of jetables) if (o !== rendu) o.dispose?.(); rendu.dispose(); rendu.forceContextLoss(); },
+      jeter() { for (const o of obstacles) o.geo.dispose(); for (const o of jetables) if (o !== rendu) o.dispose?.(); rendu.dispose(); rendu.forceContextLoss(); },
     };
     return s;
   }
@@ -293,32 +320,56 @@ JEUX.bowling = (() => {
 
   // --- Partie ---
   let p, manche, vu, suite, passage = 0, place = 0, prise = null, anime = false, encours = null;
+  let monte = null, dit = '', horloge = 0, filme = false, manege = false; // mode « Obstacles » : parcours en place, titre déjà montré, avance des obstacles mobiles
   const ATTENTE = .25; // où la boule attend, juste derrière la ligne
   const pause = ms => new Promise(f => setTimeout(f, ms));
+
+  /** Le tour en cours, à partir de 0. */
+  const rang = q => { const f = q.feuilles[q.tour ? 0 : 1]; return Math.min(q.nb - 1, f.length - (f.length && !finiC(f.at(-1), f.length === q.nb) ? 1 : 0)); };
+  const murs = (q, r) => q.obstacles ? parcours(r, q.nb)[1] : null, titre = q => `Tour ${rang(q) + 1}\u00a0: ${parcours(rang(q), q.nb)[0]}`, mobile = l => l?.find(o => o.va);
+  /** Entre deux lancers : le parcours du tour sort de la piste, avec son titre, et les obstacles mobiles vont et viennent. */
+  function annoncer(q) {
+    if (!q.obstacles) { if (monte !== null) { sc.dresser([]); monte = null; } return; }
+    const r = rang(q), neuf = r !== monte, jeton = passage;
+    if (neuf) {
+      monte = r; horloge = 0; sc.dresser(murs(q, r)); sc.glisser(0); sc.lever(0); son(SON.machine, .35, 1.25);
+      animer(620, u => { if (monte === r) sc.lever(doux(Math.min(1, u * 1.4)) * (1 + .16 * Math.sin(Math.PI * borner(u * 1.9 - .9, 0, 1)))); });
+    }
+    if (!q.fini && (neuf || q.tour) && dit !== r + '/' + q.tour) { dit = r + '/' + q.tour; banniere(titre(q)); }
+    if (mobile(murs(q, r)) && q.tour && !manege) {
+      manege = true;
+      taches.add(dt => { if (jeton !== passage || !mobile(murs(p, monte)) || !filme && !p.tour) { if (jeton === passage) manege = false; return true; } if (!filme) { horloge += dt * 240; sc.glisser(horloge); } });
+    }
+  }
 
   function ranger(debout, places) { for (let k = 0; k < 10; k++) { const d = places.find(o => o[0] === k) || [k, 0, 0]; sc.quille(k, QUILLES[k][0] + d[1] / 1000, CG, QUILLES[k][1] + d[2] / 1000, 0, 0, 0, 1, debout.includes(k) ? 1 : 0); } sc.allumer(debout); }
   /** La boule du prochain lancer, derrière la ligne. */
   function presenter(q) { sc.montrerBoule(!q.fini); if (q.fini) return; sc.boule.quaternion.set(-.4, .12, .05, .9).normalize(); sc.poserBoule(q.tour ? place : 0, RB, ATTENTE, q.tour ? 0 : 1); }
   function repos(q) {
     if (!sc) return;
-    sc.rateau.visible = false; ranger(q.debout, q.places || []); cadrer(poseA); if (!prise) presenter(q);
+    sc.rateau.visible = false; ranger(q.debout, q.places || []); cadrer(poseA); if (!prise) presenter(q); annoncer(q);
     redessiner();
   }
 
   /** Joue un lancer du début à la fin. « envoi » reçoit le résultat dès que le calcul est fini, bien avant la fin du film. */
   async function rouler(jet, avant, places, jeton, qui, depart, envoi) { // depart : où est la boule quand le doigt la quitte
-    const r = trajet(jet), c = r.rigole ? null : chute(R, r.b, avant, places), n0 = r.images.length - 1, film = i => i < n0 ? r.images[i] : c ? c.images[i - n0] : r.images[n0];
+    const ou = jet.rang ?? rang(p), l = murs(p, ou), va = mobile(l); let r = trajet(jet, l);
+    if (l && ou !== monte) { monte = ou; sc.dresser(l); }
+    if (va && envoi) { const k = depart ? Math.max(0, r.images.findIndex(i => i[2] <= depart[1])) : 0; jet.phase = ((Math.round(horloge) - k * SAUT) % va.en + va.en) % va.en; r = trajet(jet, l); } // l'obstacle mobile continue depuis l'endroit où on le voit
+    const c = r.rigole ? null : chute(R, r.b, avant, places), n0 = r.images.length - 1, film = i => i < n0 ? r.images[i] : c ? c.images[i - n0] : r.images[n0];
     const finir = () => { while (c && !c.fini) c.avancer(); rendre(); };
     let donne = false; const rendre = () => { if (donne) return; donne = true; encours = null; envoi?.(c ? c.tombees : [], c ? c.places : places); };
     encours = { hater: finir, jeter: () => c?.jeter() };
     if (!c) rendre();
     sc.montrerBoule(true); el.classList.add('file'); ranger(avant, places);
     const d0 = depart ? Math.max(0, r.images.findIndex(i => i[2] <= depart[1])) : 0, depuis = d0 / IPS, A0 = r.images[d0], ecart = depart ? [depart[0] - A0[0], depart[1] - A0[2]] : [0, ATTENTE], duree = r.duree, Z0 = poseA;
+    const loinMax = r.morte ? Math.min(...r.images.map(i => i[2])) : 0, bosses = [...(r.heurts || [])];
+    if (va) { filme = true; sc.noter(jet.phase + depuis * 240); }
     let T0 = depuis, choc = 0, tombe = false, coup = Infinity; const vite = jet.v / 8;
-    son(SON.pose, .75, .95 + vite * .05); Sons.jouer('roule', [SON.roule, (r.rigole || duree) - depuis, .72 + vite * .28, .8]);
+    son(SON.pose, .75, .95 + vite * .05); Sons.jouer('roule', [SON.roule, (r.morte ? r.heurts[0][0] / IPS + .2 : r.rigole || duree) - depuis, .72 + vite * .28, .8]);
     await new Promise(ok => {
       taches.add(dt => {
-        if (jeton !== passage) { c?.jeter(); ok(); return true; }
+        if (jeton !== passage) { filme = false; c?.jeter(); ok(); return true; }
         if (c && !c.fini) { // un peu de calcul à chaque image, pour garder de l'avance sur le film
           const t = performance.now(), but = (T0 + .12) * IPS - n0; do { for (let i = 0; i < 6 && !c.fini; i++) c.avancer(); } while (!c.fini && (performance.now() - t < 5 || c.images.length < but)); if (c.fini) rendre();
         }
@@ -328,6 +379,11 @@ JEUX.bowling = (() => {
         const max = n0 + (c ? c.images.length - 1 : 0), k = Math.min(max, T0 * IPS), i = Math.floor(k), u = k - i, A = film(i), B = film(Math.min(max, i + 1)), e = Math.exp(-(T0 - depuis) * 9);
         sc.tourner(A[3], A[4], A[5], dt * lent); sc.poserBoule(melange(A[0], B[0], u) + ecart[0] * e, melange(A[1], B[1], u), melange(A[2], B[2], u) + ecart[1] * e, qui);
         if (A.length > 6 && B.length > 6) avant.forEach((q, n) => { const o = 6 + n * 7, s = A[o + 3] * B[o + 3] + A[o + 4] * B[o + 4] + A[o + 5] * B[o + 5] + A[o + 6] * B[o + 6] < 0 ? -1 : 1, v = m => melange(A[o + m], (m > 2 ? s : 1) * B[o + m], u); let [a, b, d, w] = [v(3), v(4), v(5), v(6)]; const l = Math.hypot(a, b, d, w) || 1; sc.quille(q, v(0), v(1), v(2), a / l, b / l, d / l, w / l); });
+        if (va) { horloge = jet.phase + T0 * 240; sc.glisser(horloge, envoi ? 0 : Math.max(0, 1 - (T0 - depuis) / .45)); }
+        while (bosses.length && bosses[0][0] <= k) { // la boule cogne un obstacle : un coup sourd, et il se tasse un instant
+          const [, f, m] = bosses.shift(), g = Math.min(1, f / 6); son(SON.pose, .45 + .65 * g, .78 - .16 * g); son(un('tic1', 'tic3'), .15 + .35 * g, .55); vibrer(8 + Math.round(g * 30));
+          animer(260, u => { if (monte === ou) sc.lever(1 - .22 * g * Math.sin(Math.PI * Math.min(1, u * 1.15)) * (1 - u), m); });
+        }
         if (r.rigole && !tombe && T0 > r.rigole) { tombe = true; son(SON.pose, .8, 1.3); Sons.jouer('roule', [SON.roule, duree - r.rigole - .15, .82, .75]); vibrer(15); }
         while (c && choc < c.chocs.length && n0 + c.chocs[choc][0] <= k) {
           const [o, f, m] = c.chocs[choc]; if (!m) son(SON.pose, .55, .72);
@@ -335,12 +391,12 @@ JEUX.bowling = (() => {
           else if (o - c.chocs[0][0] > 30) tic(Math.min(1, f / 7)); // ensuite, les quilles qui s'entrechoquent encore
           choc++;
         }
-        const w = borner((T0 - depuis) / (duree * (r.rigole ? .95 : .97) - depuis), 0, 1), v = w * .78 + doux(w) * .22, m = entre(Z0, poseB, v), bosse = Math.sin(Math.PI * v); m[1] -= bosse * Math.max(0, m[1] - 1.05) * .3; m[2] += bosse * 1.7; m[0] += A[0] * .35 * bosse; m[3] += A[0] * .5 * bosse; cadrer(m);
-        if (k >= max && (!c || c.fini)) { ok(); return true; }
+        const w = borner((T0 - depuis) / (duree * (r.rigole ? .95 : .97) - depuis), 0, 1), v = r.morte ? doux(w) * borner((3 - loinMax) / 22.5, .1, .7) : w * .78 + doux(w) * .22, m = entre(Z0, poseB, v), bosse = Math.sin(Math.PI * v); m[1] -= bosse * Math.max(0, m[1] - 1.05) * .3; m[2] += bosse * 1.7; m[0] += A[0] * .35 * bosse; m[3] += A[0] * .5 * bosse; cadrer(m);
+        if (k >= max && (!c || c.fini)) { filme = false; ok(); return true; }
       });
       redessiner();
     });
-    return { tombees: c ? c.tombees : [], images: c ? c.images.at(-1) : null };
+    return { morte: r.morte, tombees: c ? c.tombees : [], images: c ? c.images.at(-1) : null };
   }
 
   /** Le râteau : les quilles debout montent, les autres partent au fond, et le jeu suivant descend. */
@@ -377,7 +433,7 @@ JEUX.bowling = (() => {
 
   function monter(e, partie) {
     el = e; el.classList.add('plat'); manche = null; p = null; prise = null; anime = false; place = 0; hate = 1; Sons.preparer(BRUITS);
-    vu = partie.evts.at(-1)?.n ?? 0; dpr = Math.min(2, devicePixelRatio || 1);
+    monte = null; dit = ''; filme = manege = false; vu = partie.evts.at(-1)?.n ?? 0; dpr = Math.min(2, devicePixelRatio || 1);
     el.innerHTML = `<div class="zone"><canvas></canvas><p class="charge">On prépare la piste…</p></div>${entete()}<div class="feuilles"></div><div class="espace"></div><div class="etat"><div aria-live="polite"><b></b><small></small></div></div><p class="bulle autre"></p><p class="bulle moi"></p><p class="banniere"></p>${reactions()}${fin()}`;
     zone = el.querySelector('.zone');
     zone.onpointerdown = appui; zone.onpointermove = bouge; zone.onpointerup = lache; zone.onpointercancel = reprendre;
@@ -476,7 +532,7 @@ JEUX.bowling = (() => {
     prise = null; if (!sc) return;
     const z = sc.boule.position.z; place = sc.boule.position.x; animer(220, u => { if (!prise && !anime) { const b = sc.boule.position, n = melange(z, ATTENTE, doux(u)); sc.tourner((n - b.z) / RB, 0, 0, 1); sc.poserBoule(place, RB, n, 0); } });
   }
-  function lancer(g) { const b = sc.boule.position; prise = null; place = g.x; envoyerJet(preparerJet(g), [b.x, b.z]); }
+  function lancer(g) { const b = sc.boule.position; prise = null; place = g.x; envoyerJet(preparerJet(g, p.obstacles), [b.x, b.z]); }
   function envoyerJet(jet, depart) {
     const avant = p.debout, places = p.places || [], jeton = passage, n = vu + 1;
     vibrer(12); anime = true; hate = 1; etat('C’est parti !', `${Math.round(jet.v * 3.6)} km/h${direEffet(jet.c)}`);
@@ -490,19 +546,19 @@ JEUX.bowling = (() => {
   async function conclure(r, avant, e, jeton) {
     if (!e || !sc) return;
     if (r.tombees.join() !== e.tombees.join()) console.warn('bowling : les deux téléphones ne trouvent pas la même chute', r.tombees, e.tombees); // le serveur a raison
-    verdict(e); sc.allumer(avant.filter(k => !e.tombees.includes(k))); await animer(e.quoi === 'strike' ? 900 : 480, () => {}, jeton); if (jeton !== passage) return;
+    verdict(e, r.morte); sc.allumer(avant.filter(k => !e.tombees.includes(k))); await animer(e.quoi === 'strike' ? 900 : 480, () => {}, jeton); if (jeton !== passage) return;
     const s = p.evts.find(x => x.n === e.n + 1), debout = s ? s.avant : p.debout, places = (s ? s.places : p.places) || [];
     await ramasser(r.images, avant, e.tombees, { debout, places, neuf: debout.length > avant.length - e.tombees.length }, jeton); if (jeton !== passage) return;
     if (e === p.evts.at(-1)) feuille(p); el.classList.remove('file'); presenter(p); await revenir(jeton); hate = 1;
   }
   const compter = n => !n ? 'Aucune quille' : n === 1 ? 'Une quille' : `${n} quilles`;
-  function verdict(e) {
+  function verdict(e, morte) {
     const n = e.tombees.length;
     if (e.quoi === 'strike') {
       let suiteX = 0; if (e === p.evts.at(-1)) for (const v of p.feuilles[e.j ? 0 : 1].flat().reverse()) { if (v !== 10) break; suiteX++; }
       banniere(['Strike !', 'Strike !', 'Double strike !', 'Triple strike !'][suiteX] || `${suiteX} strikes de suite !`); Sons.jouer('strike'); vibrer([30, 40, 80]); feter(90);
     } else if (e.quoi === 'spare') { banniere('Spare !'); Sons.jouer('spare'); vibrer([20, 30, 30]); feter(40); }
-    else banniere(compter(n));
+    else banniere(morte ? 'Bloquée !' : compter(n));
     poserTexte(el.querySelector('.etat b'), e.quoi === 'strike' ? 'Strike !' : e.quoi === 'spare' ? 'Spare !' : compter(n));
   }
 
@@ -528,7 +584,7 @@ JEUX.bowling = (() => {
     if (!q || !el) return;
     const neuve = manche !== q.id, n = q.evts.at(-1)?.n ?? 0, tourne = p && !p.tour && q.tour;
     p = q;
-    if (neuve) { if (manche) { encours?.jeter(); encours = null; passage++; suite = sc ? Promise.resolve() : ouvrir(passage); } manche = q.id; anime = false; prise = null; hate = 1; vu = n; place = 0; el.classList.remove('file'); finir(q); if (sc) { mesurer(); repos(q); } return; }
+    if (neuve) { if (manche) { encours?.jeter(); encours = null; passage++; suite = sc ? Promise.resolve() : ouvrir(passage); } manche = q.id; anime = false; monte = null; dit = ''; filme = manege = false; prise = null; hate = 1; vu = n; place = 0; el.classList.remove('file'); finir(q); if (sc) { mesurer(); repos(q); } return; }
     const jeton = passage, neufs = q.evts.filter(e => e.n > vu);
     vu = Math.max(vu, n);
     for (const e of neufs) suite = suite.then(async () => {
@@ -543,7 +599,7 @@ JEUX.bowling = (() => {
     if (sc && vues > 60) { if (lents / vues > 26 && dpr > 1.1) { dpr = Math.max(1, dpr - .35); mesurer(); } vues = lents = 0; } // un téléphone qui peine dessine un peu moins fin
     if (!prise) { if (!q.tour) place = 0; repos(q); }
     const [a, b] = [0, 1].map(j => provisoire(q, j)), n = q.debout.length;
-    etat(q.fini ? 'Manche finie' : q.tour ? 'À toi' : S.autre, q.fini ? `${a} à ${b}` : q.tour ? (n === 10 ? 'Lance la boule du doigt, courbe ton geste pour l’effet' : n === 1 ? 'Encore une quille' : `Encore ${n} quilles`) : S.present ? 'Prépare son lancer' : 'Hors ligne, la partie attend');
+    etat(q.fini ? 'Manche finie' : q.tour ? 'À toi' : S.autre, q.fini ? `${a} à ${b}` : q.tour ? (q.obstacles && n === 10 ? titre(q) : n === 10 ? 'Lance la boule du doigt, courbe ton geste pour l’effet' : n === 1 ? 'Encore une quille' : `Encore ${n} quilles`) : S.present ? 'Prépare son lancer' : 'Hors ligne, la partie attend');
     if (son && !document.hidden) { vibrer(20); Sons.jouer('tour'); }
     majFin(el, q);
   }

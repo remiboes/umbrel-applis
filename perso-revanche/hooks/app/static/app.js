@@ -178,7 +178,7 @@ const JEUX = {};
 const NOMS = { zou: 'Zou', bataille: 'Bataille navale', domino: 'Dominos', mancala: 'Mancala', flechettes: 'Fléchettes', bowling: 'Bowling', billard: 'Billard' };
 const LES = { zou: 'Zou', bataille: 'la bataille navale', domino: 'les dominos', mancala: 'le mancala', flechettes: 'les fléchettes', bowling: 'le bowling', billard: 'le billard' };
 const route = () => decodeURIComponent(location.hash.slice(1));
-const nomMode = (jeu, o) => o.mode === 'zinzin' ? 'Zou zinzin' : NOMS[jeu];
+const nomMode = (jeu, o) => o.mode === 'zinzin' ? 'Zou zinzin' : o.mode === 'obstacles' ? 'Bowling à obstacles' : NOMS[jeu];
 let peint = '', monte = '';
 
 function afficher(html) { if (html !== peint) { const y = scrollY; $('#vue').innerHTML = peint = html; scrollTo(0, y); } }
@@ -279,7 +279,7 @@ function reglageMail({ mail, reglages: m, envois }) {
 }
 
 // Choix avant un défi : gardés sur ce téléphone.
-const opts = garder.lire('revanche-options', { mode: 'classique', cartes: 'EVTKBC', cumul: true, oubli: true, rejoue: false, prise: true, jusqua: true, long: false, double: false, courte: false, points: 20 });
+const opts = garder.lire('revanche-options', { mode: 'classique', cartes: 'EVTKBC', cumul: true, oubli: true, rejoue: false, prise: true, jusqua: true, long: false, double: false, courte: false, piste: 1, points: 20 });
 let carteVue = 'E';
 // Règles au choix : [réglage, titre, explication, résumé si activé, résumé si coupé]
 const REGLES = {
@@ -287,7 +287,7 @@ const REGLES = {
   mancala: [['prise', 'Prendre en face', 'Ta dernière bille dans un de tes trous vides prend celles d’en face.', 'avec prises', 'sans prise']],
   domino: [['points', 'Partie en', { 20: '20 points', 50: '50 points', 100: '100 points', 0: 'Une donne' }], ['jusqua', 'Piocher jusqu’à pouvoir jouer', 'Sinon, un seul domino, puis c’est à l’autre.', 'on pioche jusqu’à pouvoir jouer', 'on pioche un seul domino']],
   flechettes: [['long', 'Partie longue', 'On part de 501 au lieu de 301.', 'en 501', 'en 301'], ['double', 'Finir par un double', 'La dernière fléchette doit tomber dans l’anneau extérieur ou en plein centre. Après 20 tours chacun, le plus petit reste gagne.', 'on finit par un double', 'on finit comme on veut']],
-  bowling: [['courte', 'Partie courte', '5 tours chacun au lieu de 10.', '5 tours', '10 tours']],
+  bowling: [['piste', 'Piste', { 1: 'Classique', 2: 'Obstacles' }, 'Obstacles : un parcours différent à chaque tour, à contourner en courbant ton geste.'], ['courte', 'Partie courte', '5 tours chacun au lieu de 10.', '5 tours', '10 tours']],
 };
 const BUTS = {
   bataille: 'Cache tes cinq bateaux, puis tirez chacun votre tour. Touche une case pour la viser, et confirme avec le bouton. Le premier qui coule toute la flotte d’en face gagne.',
@@ -302,7 +302,7 @@ const EFFETS = {
   K: 'Ton bisou s’affiche en grand chez l’autre, qui passe son tour.', B: 'Renvoie un +2, ou tout le cumul, à l’envoyeur.', C: 'Tu choisis une de tes cartes et tu l’offres à l’autre.',
 };
 const cadrage = jeu => `viewBox="${TUILES[jeu].large === 3 ? '0 20 174 108' : jeu === 'mancala' ? '-8 14 174 106' : '-16 24 174 106'}" preserveAspectRatio="xMidYMid slice"`;
-const segments = (cle, t, choix) => `<h3 class="seg-t">${t}</h3><div class="choix seg">${Object.entries(choix).sort((a, b) => (+a[0] || 999) - (+b[0] || 999)).map(([v, n]) => `<button data-option="${cle}" data-val="${v}" aria-pressed="${opts[cle] === +v}">${n}</button>`).join('')}</div>`;
+const segments = (cle, t, choix, note) => `<h3 class="seg-t">${t}</h3><div class="choix seg">${Object.entries(choix).sort((a, b) => (+a[0] || 999) - (+b[0] || 999)).map(([v, n]) => `<button data-option="${cle}" data-val="${v}" aria-pressed="${opts[cle] === +v}">${n}</button>`).join('')}</div>${note ? `<p class="seg-n">${note}</p>` : ''}`;
 const interrupteur = (cle, t, d) => `<button class="regle" role="switch" aria-checked="${opts[cle]}" data-regle="${cle}"><span><b>${t}</b><small>${d}</small></span><i></i></button>`;
 function avant(jeu) {
   const z = opts.mode === 'zinzin', p = S.parties[jeu], la = opts.cartes.includes(carteVue);
@@ -386,7 +386,7 @@ function feuilleDefi() {
   const f = $('#feuille'), x = S.connecte && S.compte.complet && S.amis.find(x => x.defi && !x.defi.de && !occupe(x.id)), d = x?.defi;
   if (!d) { if (f.open && f.dataset.quoi === 'defi') f.close(); return; }
   if (f.open && f.dataset.id === d.id) return;
-  const o = d.options, t = TUILES[d.jeu], r = d.jeu === 'zou' ? [o.cumul && 'les +2 se cumulent', !o.oubli && 'oublier Zou ne coûte rien'].filter(Boolean).join(', ') : (REGLES[d.jeu] || []).map(g => typeof g[2] === 'object' ? (o[g[0]] ? 'en ' : '') + g[2][o[g[0]]].toLowerCase() : o[g[0]] ? g[3] : g[4]).join(', ');
+  const o = d.options, t = TUILES[d.jeu], r = d.jeu === 'zou' ? [o.cumul && 'les +2 se cumulent', !o.oubli && 'oublier Zou ne coûte rien'].filter(Boolean).join(', ') : (REGLES[d.jeu] || []).filter(g => g[0] !== 'piste').map(g => typeof g[2] === 'object' ? (o[g[0]] ? 'en ' : '') + g[2][o[g[0]]].toLowerCase() : o[g[0]] ? g[3] : g[4]).join(', ');
   f.innerHTML = `<div class="affiche" style="background:${t.fond}"><svg aria-hidden="true" ${cadrage(d.jeu)}>${t.art}</svg></div><h2 id="feuille-titre">${esc(x.nom)} te défie !</h2><p><b>${nomMode(d.jeu, o)}</b>${r ? ` : ${r}.` : '.'}</p><button class="gros sombre" data-accepter="${d.id}" data-de="${x.id}" data-jeu="${d.jeu}">Jouer</button><button class="texte" data-refuser="${d.id}" data-de="${x.id}">Pas maintenant</button>`;
   f.dataset.quoi = 'defi'; f.dataset.id = d.id; if (!f.open) f.showModal();
 }

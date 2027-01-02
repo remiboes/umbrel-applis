@@ -107,7 +107,7 @@ body:has(#jeu.zou:not([hidden])){background:#3b1638}body:has(#jeu.zou.zinzin:not
 .petite{flex:none;position:relative;padding:0;border-radius:14px;overflow:hidden;box-shadow:0 0 0 3px #cfe8ef,0 5px 0 #86b4c6}.petite canvas{display:block}.petite span{display:block;background:#cfe8ef;color:#10264e;font-size:12.5px;line-height:17px;font-weight:800}.petite:active{filter:brightness(1.1)}
 .melanger{display:none;height:56px;padding:0 20px;border-radius:28px;background:#cfe8ef;color:#10264e;box-shadow:0 3px 0 #86b4c6;font-weight:800;align-items:center;gap:8px}.pose .melanger{display:flex}.melanger:active{transform:translateY(2px)}
 .bataille .bulle.autre{left:72px;top:calc(66px + var(--haut))}.bataille .bulle.moi{bottom:calc(70px + var(--bas))}.bataille .banniere{left:50%;top:var(--ban,40%)}
-.but{margin-top:14px}.seg-t{margin:0 0 8px;font-size:17px;font-weight:800}.choix.seg{margin:0 0 14px}.seg button{font-size:15px;padding:0 2px}
+.but{margin-top:14px}.seg-t{margin:0 0 8px;font-size:17px;font-weight:800}.choix.seg{margin:0 0 14px}.seg button{font-size:15px;padding:0 2px}.seg-n{margin:-6px 0 14px;font-size:15px;line-height:1.35;color:var(--t2)}
 .bilan{text-align:center}
 
 /* Jeux de plateau : un en-tête, le plateau, l'état, les réactions */
