@@ -86,16 +86,12 @@ body:has(#jeu.zou:not([hidden])){background:#3b1638}body:has(#jeu.zou.zinzin:not
 @keyframes fin{from{clip-path:circle(0 at 50% 50%)}to{clip-path:circle(150% at 50% 50%)}}
 
 /* Zou */
-.ronds{position:absolute;width:0;height:0}.ronds::before,.ronds::after{content:"";position:absolute;border-radius:50%;translate:-50% -50%;width:calc(472px*var(--u));height:calc(472px*var(--u));background:var(--t2)}.ronds::after{width:calc(336px*var(--u));height:calc(336px*var(--u));background:var(--t3)}
-.table{position:absolute;inset:0;pointer-events:none}
-.c{position:absolute;left:0;top:0;width:96px;height:142px;perspective:700px;will-change:transform;transition:transform .52s cubic-bezier(.3,.75,.3,1),opacity .4s;cursor:default}.c:not(:disabled){pointer-events:auto;cursor:pointer}
-.c>span{position:absolute;inset:0;transform-style:preserve-3d;transition:transform .52s}.c.cachee>span{transform:rotateY(180deg)}
-.c i{position:absolute;inset:0;border-radius:16px;overflow:hidden;backface-visibility:hidden;box-shadow:0 0 0 2px var(--om),0 5px 0 1px var(--om)}.c svg,.pioche svg{display:block;width:100%;height:100%}.c .dos{transform:rotateY(180deg)}
-.c.sombre .recto::after{content:"";position:absolute;inset:0;background:var(--om);opacity:.38}
-.c.vue::after{content:"";position:absolute;right:6px;top:6px;width:30px;height:30px;border-radius:50%;background:#bfe3f2 url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='-5 -5 34 34'%3E%3Cpath fill='%230e2b4d' fill-rule='evenodd' d='M1 12C5 5 19 5 23 12 19 19 5 19 1 12zM12 7.500a4.500 4.500 0 1 0 0 9 4.500 4.500 0 0 0 0-9z'/%3E%3C/svg%3E")}
-.pioche{position:absolute;width:calc(103.680px*var(--u));height:calc(153.360px*var(--u))}.pioche i{position:absolute;inset:0;border-radius:calc(17px*var(--u));overflow:hidden;box-shadow:4px 4px 0 #b93211,8px 8px 0 var(--om)}.pioche i:first-child{translate:3px 3px}.pioche:active i+i{translate:2px 2px}.pioche.appelle i+i{animation:appelle 1.300s ease-in-out infinite}
-@keyframes appelle{50%{translate:0 -7px}}
-.etiq{position:absolute;transform:translateX(-50%);display:flex;align-items:center;gap:7px;font-weight:700;white-space:nowrap}.etiq svg{width:20px;height:20px}
+#jeu.zou .zone{position:absolute;inset:0;touch-action:none;user-select:none;-webkit-user-select:none}.zou .zone canvas{display:block}.zou .attend{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;padding:24px;text-align:center;font-weight:700}
+.zou .entete{pointer-events:none}.zou .entete a{pointer-events:auto}
+.zou .table,.zou .c{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);pointer-events:none}
+.pioche{position:absolute;border-radius:20px;touch-action:none}
+.suite{position:absolute;z-index:70;width:30px;height:44px;border-radius:15px;display:flex;align-items:center;justify-content:center;background:#17181ccc;color:#fff;font-weight:800;font-size:24px;line-height:1;padding-bottom:4px;pointer-events:none;translate:0 -50%}.suite.g{left:4px}.suite.d{right:4px}.suite.bon{background:#f5b53d;color:#3d2600}
+.etiq{position:absolute;pointer-events:none;text-shadow:0 1px 3px #0008;transform:translateX(-50%);display:flex;align-items:center;gap:7px;font-weight:700;white-space:nowrap}.etiq svg{width:20px;height:20px}
 .zou .etat{position:absolute;right:0;z-index:80;pointer-events:none}.zou .etat button{pointer-events:auto}.actions{display:flex;gap:8px;flex:none}.actions button{height:52px;padding:0 20px;border-radius:26px;background:var(--t3);font-weight:900;font-size:18px}.actions .zou-b:not(.pret){color:#ffffffb3}.actions .pret{background:#f5b53d;color:#3d2600;animation:bat 1s ease-in-out infinite}.actions .contre{background:#f5512b;color:#2e0800;animation:bat .6s ease-in-out infinite}
 @keyframes bat{50%{scale:1.07}}
 .couleurs{position:absolute;inset:0;z-index:98;background:color-mix(in srgb,var(--om) 92%,transparent);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:22px}.couleurs p{font-weight:900;font-size:28px}.couleurs>div{display:grid;grid-template-columns:repeat(2,132px);gap:14px}.couleurs>div button{height:132px;border-radius:26px;font-weight:800;font-size:17px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px}.couleurs svg{width:52px;height:52px;fill:currentColor}

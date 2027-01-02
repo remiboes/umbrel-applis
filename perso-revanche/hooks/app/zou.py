@@ -178,6 +178,6 @@ def vue(s, j, opt):
     s["opt_cumul"] = opt["cumul"]
     return {"main": [{**c, "ok": s["tour"] == j and not fini and jouable(s, c), "vue": c["i"] in s["vues"][j]} for c in s["mains"][j]],
             "autre": [c if fini or c["i"] in s["vues"][a] else {"i": c["i"]} for c in s["mains"][a]],
-            "pile": s["pile"][-3:], "col": s["col"], "tour": s["tour"] == j, "due": s["due"], "tiree": s["tiree"] if s["tour"] == j else None,
+            "pile": s["pile"][-3:], "tas": len(s["pile"]), "talon": len(s["pioche"]), "col": s["col"], "tour": s["tour"] == j, "due": s["due"], "tiree": s["tiree"] if s["tour"] == j else None,
             "dit": s["dit"][j], "contre": not fini and contrable(s, a, opt), "danger": not fini and contrable(s, j, opt),
             "evts": [{**e, "j": e["j"] == j} for e in s["evts"]]}

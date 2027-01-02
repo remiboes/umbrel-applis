@@ -1,0 +1,15 @@
+Bruitages de cartes de Zou (zou-*.m4a)
+Œuvre : « Casino Audio », par Kenney (https://kenney.nl/assets/casino-audio)
+Licence : CC0 1.0, domaine public (https://creativecommons.org/publicdomain/zero/1.0/)
+Copie utilisée : paquet npm game-sound-effects 0.2.6, dossier public/sounds/casino-audio, dont le README et la LICENSE confirment « Kenney » et « CC0 1.0 »
+(https://registry.npmjs.org/game-sound-effects/-/game-sound-effects-0.2.6.tgz)
+Modifications : début et fin coupés, fondu, volume égalisé, passage en AAC mono.
+
+zou-pose-1   card-place-1
+zou-pose-2   card-place-2
+zou-pose-3   card-place-3
+zou-pose-4   card-slide-2
+zou-glisse-1 card-slide-7
+zou-glisse-2 card-shove-3
+zou-glisse-3 card-slide-4
+zou-melange  card-shuffle
