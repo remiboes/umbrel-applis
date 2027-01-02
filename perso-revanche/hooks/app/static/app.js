@@ -282,11 +282,11 @@ const REGLES = {
   bataille: [['rejoue', 'Touché, on rejoue', 'Tu tires encore tant que tu touches.', 'touché, on rejoue', 'un tir chacun']],
   mancala: [['prise', 'Prendre en face', 'Ta dernière graine dans un de tes trous vides prend celles d’en face.', 'avec prises', 'sans prise']],
   domino: [['jusqua', 'Piocher jusqu’à pouvoir jouer', 'Sinon, un seul domino, puis c’est à l’autre.', 'on pioche jusqu’à pouvoir jouer', 'on pioche un seul domino']],
-  flechettes: [['long', 'Partie longue', 'On part de 501 au lieu de 301.', 'en 501', 'en 301'], ['double', 'Finir par un double', 'La dernière fléchette doit tomber dans l’anneau extérieur.', 'on finit par un double', 'on finit comme on veut']],
+  flechettes: [['long', 'Partie longue', 'On part de 501 au lieu de 301.', 'en 501', 'en 301'], ['double', 'Finir par un double', 'La dernière fléchette doit tomber dans l’anneau extérieur. C’est bien plus long.', 'on finit par un double', 'on finit comme on veut']],
   bowling: [['courte', 'Partie courte', '5 tours chacun au lieu de 10.', '5 tours', '10 tours']],
 };
 const BUTS = {
-  flechettes: 'Trois fléchettes par tour, et il faut arriver pile à zéro. Si tu dépasses, ton tour ne compte pas. Pose le doigt, vise, puis lâche.',
+  flechettes: 'Trois fléchettes par tour, et il faut arriver pile à zéro. Si tu dépasses, ton tour ne compte pas. Prends la fléchette et lance-la d’un geste vers l’avant : la direction du doigt la place, sa vitesse donne la hauteur.',
   bowling: 'Deux lancers par tour pour faire tomber dix quilles. Glisse la boule de côté pour la placer, puis lance d’un geste vers le haut. Un geste courbe donne de l’effet.',
   billard: 'Rentre tes sept boules, pleines ou rayées, puis la noire. Attention : la noire rentrée trop tôt fait perdre. Après une faute, l’autre place la blanche où il veut.',
   mancala: 'Sème tes graines une par une, en descendant vers ton grenier. La dernière tombe dedans ? Tu rejoues. Le grenier le plus rempli gagne.',

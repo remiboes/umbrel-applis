@@ -70,8 +70,15 @@ const Sons = (() => {
     prise: () => { for (let i = 0; i < 6; i++) note(480 + i * 90, i * .035, .08, { type: 'sine', vol: .3 }); },
     domino: () => { bruit(2100, .24, .05, { vol: .8, q: 1.2 }); note(310, .24, .07, { type: 'triangle', vol: .5, vers: 170 }); },
     passe: () => suite([300, 240], 0, .12, .14, { type: 'sine', vol: .25 }),
-    lance: () => bruit(1500, 0, .28, { vol: .45, vers: 3800, att: .1 }),
-    plante: () => { bruit(900, 0, .07, { type: 'lowpass', vol: 1 }); note(150, 0, .12, { type: 'sine', vol: .7, vers: 85 }); note(1900, .01, .05, { vol: .12 }); },
+    lance: (f = 1) => { const v = Math.min(1.5, Math.max(.6, f)); bruit(900 * v, 0, .2, { vol: 1.1 * v, q: 1.3, vers: 2900 * v, att: .05 }); bruit(3000 * v, .08, .24, { vol: .4 * v, q: 2.500, vers: 1100, att: .05 }); }, // la fléchette fend l'air
+    plante: (m = 1) => { // la pointe entre dans le sisal, le fût vibre un instant
+      bruit(3400, 0, .018, { type: 'highpass', vol: .8, att: .001 }); bruit(620, 0, .1, { type: 'lowpass', vol: 2.6, q: 1.2, vers: 190, att: .002 }); note(178, 0, .13, { type: 'sine', vol: 1.1, vers: 78, att: .002 });
+      note(1330, .012, .16, { type: 'sine', vol: .05 }); note(2110, .012, .1, { type: 'sine', vol: .03 }); if (m > 1) note(3950, .004, .3, { type: 'sine', vol: .045, att: .002 }); // le fil de fer, tout près
+    },
+    mur: bois => { // elle cogne le mur ou le bois, puis tombe
+      if (bois) { note(330, 0, .09, { type: 'triangle', vol: .55, vers: 190, att: .001 }); bruit(1100, 0, .05, { vol: .6, q: 1.5, att: .001 }); } else { bruit(1500, 0, .05, { vol: .6, q: .8, att: .001 }); note(210, 0, .08, { type: 'sine', vol: .5, vers: 120, att: .001 }); }
+      [[0, .1], [.46, .13], [.545, .07], [.6, .04]].forEach(([t, v], i) => { for (const [f, d] of [[2730, .2], [4410, .15], [6890, .09]]) note(f * (1 + i * .013), t, d, { type: 'sine', vol: v * 2730 / f, att: .001 }); bruit(5200, t, .02, { vol: v * 2, q: 1, att: .001 }); });
+    },
     roule: (d = 1.2) => { bruit(130, 0, d + .1, { type: 'lowpass', vol: .9, q: 1.5, vers: 240, att: d * .5 }); note(95, 0, .12, { type: 'sine', vol: .6, vers: 60 }); },
     quilles: (f = 1) => { for (let i = 0; i < 1 + f * 4; i++) { const t = Math.random() * .06 * f, h = 700 + Math.random() * 900; note(h, t, .09, { vol: .1 + .22 * f, vers: h * .75 }); bruit(2200 + Math.random() * 1500, t, .06, { vol: .15 + .35 * f, q: 1.5 }); } },
     rigole: () => { note(180, 0, .2, { type: 'sine', vol: .5, vers: 75 }); bruit(260, .05, .7, { type: 'lowpass', vol: .5 }); },

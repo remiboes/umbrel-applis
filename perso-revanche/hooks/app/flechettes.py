@@ -4,7 +4,7 @@ import math
 from commun import Erreur, noter
 
 SECTEURS = [20, 1, 18, 4, 13, 6, 10, 15, 2, 17, 3, 19, 7, 16, 8, 11, 14, 9, 12, 5]
-CENTRE, BULLE, TRIPLE, DOUBLE = .065, .15, (.57, .66), (.91, 1)  # rayons, le bord du double valant 1 ; les mêmes dans flechettes.js
+CENTRE, BULLE, TRIPLE, DOUBLE = 6.35 / 170, 15.9 / 170, (99 / 170, 107 / 170), (162 / 170, 1)  # rayons d'une vraie cible, le bord du double (170 mm) valant 1 ; les mêmes dans flechettes.js
 
 
 def options(d):
@@ -46,7 +46,7 @@ def jouer(s, j, coup, opt):
     if gagne:
         s["fini"] = j
     elif creve or len(s["volee"]["f"]) == 3:
-        s["volee"]["finie"] = True
+        s["volee"].update(finie=True, creve=creve)
         s["tour"] = 1 - j
     noter(s, j, "lance", x=x, y=y, s=n, m=m, creve=creve, reste=s["restes"][j], k=len(s["volee"]["f"]), total=s["debut"] - reste if not creve else 0)
 
