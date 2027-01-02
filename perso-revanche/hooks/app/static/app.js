@@ -286,7 +286,7 @@ function reglageMail({ mail, reglages: m, envois }) {
 }
 
 // Choix avant un défi : gardés sur ce téléphone.
-const opts = garder.lire('revanche-options', { mode: 'classique', cartes: 'EVTKBC', cumul: true, oubli: true, rejoue: false, prise: true, jusqua: true, long: false, double: false, courte: false, piste: 1, points: 20, manches: 1, ejecter: false, lettres: 5, mots: 2, premiere: true, plateau: 9, distances: true });
+const opts = garder.lire('revanche-options', { mode: 'classique', cartes: 'EVTKBC', cumul: true, oubli: true, rejoue: false, prise: true, jusqua: true, long: false, double: false, courte: false, piste: 1, points: 20, manches: 1, ejecter: false, limite: 1, lettres: 5, mots: 2, premiere: true, plateau: 9, distances: true });
 let carteVue = 'E';
 // Règles au choix : [réglage, titre, explication, résumé si activé, résumé si coupé]
 const REGLES = {
@@ -297,7 +297,7 @@ const REGLES = {
   aligne: [['manches', 'Manche en', { 1: '1 victoire', 2: '2 victoires', 3: '3 victoires' }], ['ejecter', 'Éjecter un jeton', 'À ton tour, tu peux aussi faire sortir un de tes jetons par le bas : la colonne descend d’un cran. Si les deux couleurs s’alignent d’un coup, c’est celui qui a joué qui gagne.', 'on peut éjecter un jeton', 'sans éjection']],
   bowling: [['piste', 'Piste', { 1: 'Classique', 2: 'Obstacles' }, 'Obstacles : un parcours différent à chaque tour, à contourner en courbant ton geste.'], ['courte', 'Partie courte', '5 tours chacun au lieu de 10.', '5 tours', '10 tours']],
   murs: [['plateau', 'Plateau', { 7: 'Rapide', 9: 'Classique' }, 'Rapide : 7 cases sur 7 et 6 murs chacun. Classique : 9 sur 9 et 10 murs.', { 7: 'plateau rapide, 6 murs chacun', 9: 'plateau classique, 10 murs chacun' }], ['distances', 'Montrer les distances', 'Le nombre de cases qu’il reste à chacun par le plus court chemin.', 'distances affichées', 'distances cachées']],
-  mots: [['lettres', 'Longueur des mots', { 5: '5 lettres', 6: '6 lettres', 7: '7 lettres' }], ['mots', 'Premier à', { 2: '2 mots', 3: '3 mots' }], ['premiere', 'Première lettre donnée', 'Elle est déjà posée au début de chaque essai.', 'avec la première lettre', 'sans la première lettre']],
+  mots: [['limite', 'Mode', { 1: 'Classique', 2: 'Essais illimités' }, 'Classique : six essais, et si personne ne trouve, le mot va à celui qui a le plus de points (2 par lettre bien placée, 1 par lettre découverte). Essais illimités : on cherche jusqu’à trouver, en cinq minutes au plus.', { 1: 'classique, six essais', 2: 'essais illimités' }], ['lettres', 'Longueur des mots', { 5: '5 lettres', 6: '6 lettres', 7: '7 lettres' }], ['mots', 'Premier à', { 2: '2 mots', 3: '3 mots' }], ['premiere', 'Première lettre donnée', 'Elle est déjà posée au début de chaque essai.', 'avec la première lettre', 'sans la première lettre']],
 };
 const BUTS = {
   bataille: 'Cache tes cinq bateaux, puis tirez chacun votre tour. Touche une case pour la viser, et confirme avec le bouton. Le premier qui coule toute la flotte d’en face gagne.',
@@ -306,7 +306,7 @@ const BUTS = {
   billard: 'Rentre tes sept boules, pleines ou rayées, puis la noire. Attention : la noire rentrée trop tôt fait perdre. Après une faute, l’autre place la blanche à son gré. Glisse le doigt sur la table pour viser, puis tire la jauge et lâche.',
   mancala: 'Tes trous sont à droite, ton grenier en haut. Sème tes billes une par une, en montant. La dernière tombe dedans ? Tu rejoues. Le grenier le plus rempli gagne.',
   aligne: 'Chacun son tour, glisse le doigt sur la grille pour choisir une colonne, puis lâche ton jeton. Le premier qui en aligne quatre gagne, en ligne, en colonne ou en diagonale.',
-  mots: 'Un mot est caché, le même pour vous deux, et vous le cherchez en même temps. Tu as six essais. Vert : la lettre est à sa place. Jaune : elle est ailleurs dans le mot. Les accents ne comptent pas : É s’écrit E. Le plus rapide marque le point.',
+  mots: 'Un mot est caché, le même pour vous deux, et vous le cherchez en même temps. Le premier qui le trouve le gagne. Vert : la lettre est à sa place. Jaune : elle est ailleurs dans le mot. Les accents ne comptent pas : É s’écrit E.',
   murs: 'Amène ton pion de l’autre côté du plateau avant l’autre. À ton tour, avance d’une case ou pose un mur pour rallonger son chemin. Il doit toujours rester un passage.',
   domino: 'Le premier qui a posé tous ses dominos marque les points restés dans la main de l’autre. Si tout est bloqué, c’est celui qui en a le moins en main. On redonne jusqu’au but.',
 };
