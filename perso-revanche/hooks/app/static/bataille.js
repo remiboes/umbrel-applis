@@ -533,7 +533,7 @@ void main() { vec4 t = texture2D(uAtlas, vU); float a = clamp((t.a - vS.x) * vS.
     if (!q || p !== q || file) return;
     const reste = q.sienne.filter(b => !b?.coule).length, d = q.evts.at(-1), b = el.querySelector('.feu');
     neuf = !q.pret ? (q.autrePret ? 'Flotte en mer' : 'Place sa flotte') : !q.autrePret ? 'Place sa flotte' : `${reste} navire${reste > 1 ? 's' : ''} à flot`; majEntete(el, q, neuf);
-    if (!q.pret) { titre('Place ta flotte', 'Glisse, ou touche pour tourner'); b.disabled = false; poserTexte(b, 'Prêt'); return majFin(el, q); }
+    if (!q.pret) { titre('Ta flotte', 'Glisse, ou touche pour tourner'); b.disabled = false; poserTexte(b, 'Prêt'); return majFin(el, q); }
     el.querySelectorAll('.coques span').forEach((s, i) => s.classList.toggle('coule', !!q.sienne[i]?.coule));
     if (q.tirs.some(x => x.c === vise)) vise = null;
     if (sc && !attente && (sc.poses.length !== q.tirs.length + q.recus.length || q.sienne.some((s, k) => !!s !== !!sc.navires.sien[k]))) disposer(q, 400);
