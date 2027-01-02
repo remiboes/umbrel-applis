@@ -1,0 +1,27 @@
+Bruits des fléchettes : de vraies prises de son, coupées, filtrées des graves et mises en mono.
+
+flechettes-cible1, cible2
+  « Darts.wav » par aidansamuel, https://freesound.org/people/aidansamuel/sounds/540132/
+  Licence CC0 1.0 (domaine public), https://creativecommons.org/publicdomain/zero/1.0/
+  Copie utilisée : https://github.com/RianFlow/clubiq-music (soundpack/recorded-dart-hit.wav, source et licence dans soundpack/manifest.json)
+
+flechettes-cible3, cible4, cible5
+  « dart hits.wav » par bsumusictech, https://freesound.org/people/bsumusictech/sounds/62455/
+  Licence CC0 1.0 (domaine public), https://creativecommons.org/publicdomain/zero/1.0/
+  Copie utilisée : https://github.com/RianFlow/clubiq-music (soundpack/recorded-darts.wav, source et licence dans soundpack/manifest.json)
+
+flechettes-vol1, vol2, vol3, flechettes-mur1
+  dart_whoosh.wav, dart_whooshh.wav, dart_whooshhh.wav et dart_miss.wav, projet « Throw Lab »
+  https://github.com/Snapchat/Spectacles-Sample/tree/main/Throw%20Lab/Assets/Audio
+  Copyright (c) 2026 Specs Inc., licence MIT (texte ci-dessous)
+
+flechettes-mur2, bois1, bois2, sol1, sol2, sol3
+  « Impact Sounds (1.0) » par Kenney, https://kenney.nl/assets/impact-sounds
+  Licence CC0 1.0 (domaine public), https://creativecommons.org/publicdomain/zero/1.0/
+
+--- MIT License ---
+Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation files (the "Software"), to deal in the Software without restriction, including without limitation the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to permit persons to whom the Software is furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
