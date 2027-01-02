@@ -288,7 +288,7 @@ const REGLES = {
 const BUTS = {
   flechettes: 'Trois fléchettes par tour, et il faut arriver pile à zéro. Si tu dépasses, ton tour ne compte pas. Pose le doigt, vise, puis lâche.',
   bowling: 'Deux lancers par tour pour faire tomber dix quilles. Glisse la boule de côté pour la placer, puis lance d’un geste vers le haut. Un geste courbe donne de l’effet.',
-  billard: 'Rentre tes sept boules, pleines ou rayées, puis la noire. Attention : la noire rentrée trop tôt fait perdre. Après une faute, l’autre place la blanche où il veut.',
+  billard: 'Rentre tes sept boules, pleines ou rayées, puis la noire. Attention : la noire rentrée trop tôt fait perdre. Après une faute, l’autre place la blanche à son gré. Glisse le doigt sur la table pour viser, puis tire la jauge et lâche.',
   mancala: 'Sème tes graines une par une, en descendant vers ton grenier. La dernière tombe dedans ? Tu rejoues. Le grenier le plus rempli gagne.',
   domino: 'Le premier qui a posé tous ses dominos gagne. Si tout est bloqué, c’est celui qui a le moins de points en main.',
 };

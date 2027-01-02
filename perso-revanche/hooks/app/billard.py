@@ -5,7 +5,8 @@ import random
 
 from commun import Erreur, noter
 
-R = .034  # rayon d'une boule, le même dans billard.js
+R = .036  # rayon d'une boule et plus forte vitesse, les mêmes dans billard.js
+VMAX = 10
 BLANCHE, TRIANGLE = [.5, 1.5], [.5, .52]
 hasard = random.SystemRandom()
 
@@ -27,13 +28,18 @@ def nouvelle(opt, premier):
     billes, n = [list(BLANCHE)] + [None] * 15, 0
     for i in range(5):
         for k in range(i + 1):  # un soupçon de jeu entre les boules : deux casses ne se ressemblent pas
-            billes[ordre[n]] = [round(TRIANGLE[0] + (k - i / 2) * R * 2.02 + hasard.uniform(-.0003, .0003), 6), round(TRIANGLE[1] - i * R * 1.755, 6)]
+            billes[ordre[n]] = [round(TRIANGLE[0] + (k - i / 2) * R * 2.014 + hasard.uniform(-.0002, .0002), 6), round(TRIANGLE[1] - i * R * 1.746, 6)]
             n += 1
     return {"billes": billes, "groupes": ["", ""], "main": False, "casse": True, "tour": premier, "n": 0, "evts": [], "fini": None}
 
 
 def _nombres(v, n):
     return isinstance(v, list) and len(v) == n and all(type(x) in (int, float) and math.isfinite(x) for x in v)
+
+
+def _jet(v):
+    """Direction (x, y), vitesse, puis l'endroit où la queue touche la blanche : côté et hauteur, en rayons."""
+    return _nombres(v, 5) and abs(v[0] ** 2 + v[1] ** 2 - 1) < .001 and 0 < v[2] <= VMAX and v[3] ** 2 + v[4] ** 2 < .2525
 
 
 def _libre(billes, x, y, sauf):
@@ -61,10 +67,10 @@ def jouer(s, j, coup, opt):
             raise Erreur("La blanche ne peut pas aller là.", 409)
         avant[0] = place
     sur = {k for k, b in enumerate(avant) if b}
-    if (not _nombres(jet, 4) or not isinstance(entrees, list) or any(type(k) is not int for k in entrees) or len(set(entrees)) != len(entrees) or not set(entrees) <= sur
+    if (not _jet(jet) or not isinstance(entrees, list) or any(type(k) is not int for k in entrees) or len(set(entrees)) != len(entrees) or not set(entrees) <= sur
             or not (premiere is None or type(premiere) is int and premiere in sur - {0}) or not isinstance(fin, list) or len(fin) != 16
             or any((b is None) != (k not in sur or k in entrees) for k, b in enumerate(fin))
-            or any(b is not None and not (_nombres(b, 2) and 0 <= b[0] <= 1 and 0 <= b[1] <= 2) for b in fin)):
+            or any(b is not None and not (_nombres(b, 2) and -.05 <= b[0] <= 1.05 and -.05 <= b[1] <= 2.05) for b in fin)):
         raise Erreur("Coup illisible.")
     g, a, casse = s["groupes"][j], 1 - j, s["casse"]
     reste = [k for k in sur if groupe(k) == g] if g else []
