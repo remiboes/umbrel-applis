@@ -414,6 +414,7 @@ JEUX.zou = (() => {
     if (don) return 'Touche la carte à offrir';
     if (!q.tour) return q.seul ? (q.due ? `Encaisse ${q.due} cartes` : 'Rien à poser, et pioche') : !S.present ? 'Hors ligne, la partie attend' : attente ? '' : q.due ? `+${q.due} à encaisser ou à renvoyer` : d?.t === 'pioche' && d.j ? (d.nb > 1 ? `Tu as pioché ${d.nb} cartes` : 'Tu as pioché') : 'Joue en ce moment';
     if (q.contre && !ok) return 'Dis Contre ! avant de piocher';
+    if (q.seul) return q.due ? `Rien à répondre : ${q.due} cartes pour toi` : 'Rien ne va, tu pioches';
     if (q.due) return ok ? `Réponds, ou pioche ${q.due} cartes` : `Rien à répondre : ${q.due} cartes pour toi`;
     if (q.tiree) return 'Pose ta carte, ou garde-la';
     if (q.main.length === 2 && !q.dit && ok && q.options.oubli) return 'Dis Zou avant de jouer';
@@ -454,7 +455,7 @@ JEUX.zou = (() => {
     tAuto = setTimeout(va, q.quand - Date.now());
   }
   function affiche(q) {
-    const change = p?.id !== q.id || (p && !p.tour && q.tour);
+    const change = p?.id !== q.id || (p && (!p.tour || p.seul) && q.tour && !q.seul);
     if (p?.id !== q.id) { don = choix = null; el.querySelector('.couleurs').hidden = true; if (p) vu = 0; }
     if (!q.tour) { don = null; }
     p = q;
