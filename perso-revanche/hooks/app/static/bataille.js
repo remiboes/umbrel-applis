@@ -258,16 +258,16 @@ void main() { vec4 f = texture2D(uFixe, vU); if (uMix < 1.) { highp vec2 z = (vU
     const u = n / 12; g.textAlign = 'center'; g.textBaseline = 'middle'; g.font = `800 ${u * .48}px SG, sans-serif`; g.fillStyle = '#f2fcff'; g.shadowColor = '#06233c'; g.shadowBlur = 10; g.shadowOffsetY = 4;
     for (let i = 0; i < 10; i++) { g.fillText(LETTRES[i], (i + 1.5) * u, u * .6); g.fillText(i + 1, u * .6, (i + 1.53) * u); }
   });
-  let qualite = 2.5; // la finesse la plus haute tenue par ce téléphone ; elle ne remonte jamais en cours de route
+  let qualite = 2.2; // la finesse la plus haute tenue par ce téléphone ; elle ne remonte jamais en cours de route
   function batir() {
     const T = T3, rendu = new T.WebGLRenderer({ antialias: false, alpha: false, stencil: false, powerPreference: 'high-performance' }), dpr = Math.min(devicePixelRatio || 1, qualite);
     rendu.setPixelRatio(dpr); rendu.toneMapping = T.NoToneMapping; rendu.outputColorSpace = T.LinearSRGBColorSpace; rendu.shadowMap.enabled = true; rendu.shadowMap.type = T.PCFShadowMap; rendu.shadowMap.autoUpdate = false;
-    zone.prepend(rendu.domElement); rendu.domElement.addEventListener('webglcontextrestored', () => { if (sc) { creuser(); atlas(); sc.acuire = true; reveiller(); } });
+    zone.prepend(rendu.domElement); rendu.domElement.addEventListener('webglcontextrestored', () => { if (sc) { sc.ciel.dispose(); eclairer(); creuser(); atlas(); sc.acuire = true; reveiller(); } });
     const scene = new T.Scene(), v2 = () => new T.Vector2(), image = (o = {}) => new T.WebGLRenderTarget(4, 4, { stencilBuffer: false, depthBuffer: false, generateMipmaps: false, ...o });
     sc = { rendu, scene, dpr, u: { uHoule: { value: houle() }, uFlot: { value: null }, uMasque: { value: null }, uT: { value: 0 }, uL: { value: v2() }, uFixe: { value: null }, uAvant: { value: null }, uMix: { value: 1 }, uZoom: { value: new T.Vector4(.5, .5, 1, 0) } }, images: [image(), image()], cuve: image({ samples: 4, depthBuffer: true }), flot: image(), masque: image(), plan: new T.WebGLRenderTarget(1024, 1280, { depthBuffer: false, generateMipmaps: true, minFilter: T.LinearMipmapLinearFilter }), planche: new T.WebGLRenderTarget(1024, 1280, { depthBuffer: false, generateMipmaps: true, minFilter: T.LinearMipmapLinearFilter }), large: new T.Scene(), copie: new T.Scene(),
       oeil: new T.PerspectiveCamera(CHAMP * 180 / Math.PI, 1, 2, 160), anims: [], rid: 0, dernier: 0, poses: [], finis: new Set(), pas: null, attend: null, nm: 0, nf: MARQUES, nb: 0, som: 0, mou: 0, cache: false, mers: {}, geos: { moi: [], sien: [] }, navires: { moi: [], sien: [] }, tremble: 0 };
     sc.creux = { value: sc.plan.texture }; sc.u.uFlot.value = sc.flot.texture; sc.u.uMasque.value = sc.masque.texture;
-    const pm = new T.PMREMGenerator(rendu), salle = new T.RoomEnvironment(); sc.ciel = pm.fromScene(salle, .05); scene.environment = sc.ciel.texture; scene.environmentIntensity = .42; salle.dispose(); pm.dispose();
+    eclairer();
     const peint = o => finition(new T.MeshStandardMaterial({ vertexColors: true, roughness: .5, metalness: .08, side: T.DoubleSide, ...o }), true); sc.bois = peint({}); sc.epave = peint({ color: '#8b90a0', roughness: .9 }); sc.rouge = peint({ color: '#ffb3a0', emissive: '#c42a08', emissiveIntensity: .45 });
     sc.halo = new T.ShaderMaterial({ transparent: true, depthTest: false, depthWrite: false, side: T.DoubleSide, blending: T.CustomBlending, blendEquation: T.MaxEquation, blendSrc: T.OneFactor, blendDst: T.OneFactor, vertexShader: 'attribute vec4 color; varying float vA; void main() { vA = color.a; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }', fragmentShader: 'varying float vA; void main() { gl_FragColor = vec4(vA, 0., 0., 1.); }' });
     sc.ecume = finition(new T.MeshBasicMaterial({ vertexColors: true, transparent: true, depthWrite: false, opacity: .55 }));
@@ -276,7 +276,7 @@ void main() { vec4 f = texture2D(uFixe, vU); if (uMix < 1.) { highp vec2 z = (vU
     // ce qui est cuit : grilles, lettres, flotteurs, ombres sur l'eau
     const cuit = (g, m, ordre = 0) => { const o = new T.Mesh(g, m); o.layers.set(1); o.renderOrder = ordre; return o; }, pl = new T.PlaneGeometry(12, 12).rotateX(-Math.PI / 2);
     const voile = c => { const t = new T.CanvasTexture(c); t.colorSpace = T.SRGBColorSpace; t.anisotropy = 4; return finition(new T.MeshBasicMaterial({ map: t, transparent: true, depthWrite: false })); };
-    const ml = voile(reperes()), mo = finition(new T.ShadowMaterial({ color: '#021c33', opacity: .5, depthWrite: false })), mp = finition(new T.MeshStandardMaterial({ roughness: .38 })), gp = new T.CapsuleGeometry(.056, .1, 4, 12).rotateZ(Math.PI / 2), gc = new T.SphereGeometry(.16, 24, 14).scale(1, .85, 1), ga = new T.CylinderGeometry(.166, .166, .06, 24), M = new T.Matrix4(), rg = new T.Color('#f5512b'), bl = new T.Color('#f6fbfc');
+    const ml = voile(reperes()), mo = finition(new T.ShadowMaterial({ color: '#021c33', opacity: .5, depthWrite: false })), mp = finition(new T.MeshStandardMaterial({ roughness: .38 })), gp = new T.CapsuleGeometry(.056, .1, 4, 12).rotateZ(Math.PI / 2), gc = new T.SphereGeometry(.16, 24, 14).scale(1, .85, 1), ga = new T.CylinderGeometry(.166, .166, .06, 24), M = new T.Matrix4(), rg = new T.Color('#e23a12'), bl = new T.Color('#eef6f8');
     // le plan de jeu : un voile d'eau claire, un damier à peine visible et un trait fin, quelle que soit la taille
     const grille = new T.ShaderMaterial({ transparent: true, depthWrite: false, vertexShader: 'varying vec2 vC; void main() { vC = position.xz; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }', fragmentShader: `varying vec2 vC; void main() { vec2 a = abs(vC), w = fwidth(vC), d = abs(fract(vC + .5) - .5); float e = .011, dedans = step(max(a.x, a.y), 5.);
   vec2 t = 1. - smoothstep(vec2(e), vec2(e) + w * 1.1, d); float trait = max(t.x, t.y), damier = mod(floor(vC.x) + floor(vC.y), 2.), creux = smoothstep(.34, .5, max(d.x, d.y)) * .0;
@@ -294,6 +294,8 @@ void main() { vec4 f = texture2D(uFixe, vU); if (uMix < 1.) { highp vec2 z = (vU
     for (let k = 0; k < 5; k++) { bateau('moi', k); geo('sien', k); }
     creuser(); vignettes(); taille = ''; mesures();
   }
+  /** Le ciel que reflètent les coques. */
+  function eclairer() { const pm = new T3.PMREMGenerator(sc.rendu), salle = new T3.RoomEnvironment(); sc.ciel = pm.fromScene(salle, .05); sc.scene.environment = sc.ciel.texture; sc.scene.environmentIntensity = .42; salle.dispose(); pm.dispose(); }
   /** Tout ce qui servira en pleine action passe une fois par la carte graphique, sous l'écran d'attente : pas d'à-coup au premier tir. */
   function chauffer() {
     const s = sc, essais = [0, 1, 2, 3, 4].map(k => { const g = bateau('sien', k, true); vivant(g, true); g.position.set(0, 0, 0); return g; }), m = [s.bois, s.epave, s.rouge];
@@ -301,11 +303,17 @@ void main() { vec4 f = texture2D(uFixe, vU); if (uMix < 1.) { highp vec2 z = (vU
     for (let i = 0; i < 3; i++) { essais.forEach(g => { g.corps.material = m[i]; }); dessiner(); }
     essais.forEach(g => s.mers.sien.remove(g)); for (let i = LIBRES; i < TOUT; i++) s.tab[i * 20 + 7] = .001; envoyer3(LIBRES, TOUT); s.u.uMix.value = 1; s.libre = LIBRES;
   }
+  /** Un seul bateau a bougé : on ne refait que le coin de mer autour de lui. */
+  function salir(g) {
+    if (!sc || sc.acuire === true) return; const m = sc.mers.moi.children.includes(g) ? sc.mers.moi : sc.mers.sien, s = m.scale.x, [x, z] = ou(g.b), [X, Y] = projeter(m.position.x + x * s, m.position.z + z * s, sc.cam), r = s * sc.cam.e, a = ((g.b.v ? 1 : g.b.n) / 2 + 1) * r, b = ((g.b.v ? g.b.n : 1) / 2 + 1) * r, q = sc.acuire || [W, H, 0, 0];
+    sc.acuire = [Math.max(0, Math.min(q[0], X - a)), Math.max(0, Math.min(q[1], Y - b)), Math.min(W, Math.max(q[2], X + a)), Math.min(H, Math.max(q[3], Y + b))]; reveiller();
+  }
   function dessiner() { const { rendu, flot, large, scene, oeil } = sc; rendu.setRenderTarget(flot); rendu.render(large, oeil); rendu.setRenderTarget(null); rendu.render(scene, oeil); }
   /** Redessine ce qui ne bouge pas. fondu : durée du passage de l'ancienne image à la nouvelle ; zoom : le coin de mer vers lequel l'ancienne se resserre. */
-  function cuire(fondu = 0, zoom = null) {
-    if (!sc || !W) return; const { rendu, u, images } = sc; images.reverse(); const o = sc.oeil;
-    sc.acuire = false; u.uAvant.value = images[1].texture; u.uFixe.value = images[0].texture; u.uMix.value = 1;
+  function cuire(fondu = 0, zoom = null, coin = null) {
+    if (!sc || !W) return; const { rendu, u, images } = sc, o = sc.oeil; if (!coin) images.reverse();
+    for (const i of [sc.cuve, images[0]]) { i.scissorTest = !!coin; if (coin) { const d = sc.dpr, [x0, y0, x1, y1] = coin; i.scissor.set(Math.floor(x0 * d), Math.floor((H - y1) * d), Math.ceil((x1 - x0) * d), Math.ceil((y1 - y0) * d)); } }
+    sc.acuire = false; if (!coin) { u.uAvant.value = images[1].texture; u.uFixe.value = images[0].texture; u.uMix.value = 1; }
     o.layers.set(1); rendu.shadowMap.needsUpdate = true; rendu.setRenderTarget(sc.cuve); rendu.setClearColor(0, 0); rendu.clear(); rendu.render(sc.scene, o);
     o.layers.set(2); rendu.setRenderTarget(sc.masque); rendu.clear(); rendu.render(sc.scene, o); o.layers.set(0); rendu.setRenderTarget(images[0]); rendu.render(sc.copie, o); rendu.setRenderTarget(null);
     if (fondu && !calme.matches) { const n = sc.fond = {}; u.uMix.value = 0; anime(fondu, k => { if (sc.fond !== n) return; const a = doux(k); u.uMix.value = zoom ? borne((k - .55) / .45, 0, 1) : a; if (zoom) u.uZoom.value.set(zoom[0], zoom[1], mel(1, zoom[2], a), mel(0, zoom[3], a)); else u.uZoom.value.set(.5, .5, 1, 0); }); }
@@ -339,7 +347,7 @@ void main() { vec2 g = vec2(vU.x * 4., vU.y * 5.), i = floor(g), p = fract(g) * 
   else if (k == 13) { float r1 = abs(d - .54) - .045, q = min(abs(p.x), abs(p.y)), u = max(abs(p.x), abs(p.y)), t = max(q - .045, abs(u - .66) - .2), v = min(min(r1, t), d - .06); c = vec4(.02, .14, .26, .6 * bord(v - .035, .09)); c = sur(c, vec4(1., .86, .30, bord(v, .03))); }
   else if (k == 14) c.a = pow(max(0., 1. - d), .8);
   else if (k == 15) { vec2 q = abs(p) - .70; float v = length(max(q, 0.)) - .2; c.a = bord(v, .03) * (.62 + .38 * smoothstep(-.14, -.02, v)); }
-  else if (k == 16) { vec2 q = vec2(p.x, p.y * .5 + .5); float y = 1. - q.y, m = fbm(vec2(p.x * 2.6, p.y * 2.1) + 4.), w = .62 * sqrt(max(0., 1. - y)) * (.35 + 1.25 * min(1., y * 3.)); float v = 1. - abs(p.x + (m - .5) * .9 * y) / max(w, .02); v = clamp(v + (m - .5) * .9, 0., 1.) * smoothstep(0., .14, y); c = vec4(mix(mix(vec3(.90, .16, .03), vec3(1., .55, .08), smoothstep(.15, .5, v)), vec3(1., .93, .62), smoothstep(.45, .9, v) * (1. - y * .6)), clamp(v * 2.2, 0., 1.) * bord(abs(p.x) - .9, .15)); }
+  else if (k == 16) { float y = (1. - p.y) * .5, w = .58 * pow(max(0., 1. - y), .8) * smoothstep(-.12, .3, y), o = (fbm(vec2(p.x * 1.3, p.y * 1.5) + 4.) - .5) * 1.1 * y, m = fbm(vec2(p.x * 3.4, p.y * 1.7) + 11.); float v = clamp(1. - abs(p.x + o) / max(w, .02) + (m - .5) * .55, 0., 1.) * smoothstep(0., .16, y); c = vec4(mix(mix(vec3(.93, .20, .03), vec3(1., .56, .08), smoothstep(.1, .45, v)), vec3(1., .95, .68), smoothstep(.4, .95, v) * (1.1 - y)), smoothstep(0., .6, v)); }
   else if (k == 17) { float m = fbm(p * 4.2), f = abs(fbm(p * 3.1 + 9.) - .5) * 2.; c = vec4(.90, .97, .98, clamp((1.05 - d) * 1.5, 0., 1.) * clamp(m * 1.5 - f * 1.3 + .25, 0., 1.)); }
   else if (k == 18) { vec2 q = abs(p); c.a = clamp(.035 / (q.x * q.y * 6. + .02) - .18, 0., 1.) * pow(max(0., 1. - d), 1.5); }
   else if (k == 19) { float q = d + .35 * sin(a * 3. + 1.) * .5 + .12 * sin(a * 7.); c = vec4(vec3(.55 + .45 * fbm(p * 4.)), bord(q - .62, .05)); }
@@ -358,7 +366,7 @@ void main() { float vie = abs(aV.w), a = vie > 0. ? (uT - aP.w) / vie : 0.; if (
   if (aG.y > 1.5) { vec4 p0 = viewMatrix * vec4(q, 1.), p1 = viewMatrix * vec4(q + .05 * vec3(aV.x, aV.y - aG.z * t, aV.z), 1.); vec2 e = normalize(p1.xy - p0.xy + 1e-5); v = p0; v.xy += (e * position.x + vec2(-e.y, e.x) * position.y) * s; }
   else { vec2 c = vec2(position.x * cos(r) - position.y * sin(r), position.x * sin(r) + position.y * cos(r)) * s; if (aG.y > .5) v = viewMatrix * vec4(q + vec3(c.x, 0., -c.y), 1.); else { v = viewMatrix * vec4(q, 1.); v.xy += c; } }
   gl_Position = projectionMatrix * v; float k = aG.x; vU = (vec2(mod(k, 4.), floor(k * .25)) + vec2(position.x, -position.y) * .485 + .5) * vec2(.25, .2);
-  float volute = max(step(k, 5.5), step(15.5, k) * step(k, 17.5)); vS = vec2(volute * a * .72, mix(1., 3.2, volute)); float al = aC.a * mix(min(1., a * 14.) * (1. - a * a), 1., fixe); if (aG.y > 1.5) al = aC.a; vC = vec4(aC.rgb, al); }`,
+  float volute = max(step(k, 5.5), step(15.5, k) * step(k, 17.5)); vS = vec2(volute * a * .72, k < 1.5 || k > 15.5 ? mix(1., 1.7, volute) : mix(1., 3.2, volute)); float al = aC.a * mix(min(1., a * 14.) * (1. - a * a), 1., fixe); if (aG.y > 1.5) al = aC.a; vC = vec4(aC.rgb, al); }`,
       fragmentShader: `precision mediump float; uniform sampler2D uAtlas; varying vec2 vU; varying vec4 vC; varying vec2 vS;
 void main() { vec4 t = texture2D(uAtlas, vU); float a = clamp((t.a - vS.x) * vS.y, 0., 1.) * abs(vC.a); gl_FragColor = vec4(t.rgb * vC.rgb * a, vC.r > 1.5 ? 0. : a); }` });
     const o = sc.vignettes = new T.Mesh(g, m); o.frustumCulled = false; o.renderOrder = 8; sc.scene.add(o);
@@ -394,7 +402,7 @@ void main() { vec4 t = texture2D(uAtlas, vU); float a = clamp((t.a - vS.x) * vS.
   function obus(A, B, s0, s1) {
     const d = Math.hypot(B.x - A.x, B.z - A.z), t = calme.matches ? 0 : .42 + d * .012, g = 22, vx = (B.x - A.x) / t, vz = (B.z - A.z) / t, vy = .5 * g * t; if (!t) return 0;
     debut(); jet(V.ombre, A.x + .3, .02, A.z + .3, vx, 0, vz, 0, t, .3, .24, NUIT, .5, 0, 0, PLAT);
-    for (let i = 1; i < 15; i++) { const u = i / 15 * t; jet(i % 2 ? V.fumee : V.fumee2, A.x + vx * u, vy * u - .5 * g * u * u, A.z + vz * u, 0, .2, 0, u, .42, .11, .26, CLAIRE, .55, 0, 0, 0, i * 2, 1); }
+    for (let i = 1; i < 27; i++) { const u = i / 27 * t; jet(i % 2 ? V.fumee : V.fumee2, A.x + vx * u, vy * u - .5 * g * u * u, A.z + vz * u, 0, .2, 0, u, .55, .13, .34, CLAIRE, .5, 0, 0, 0, i * 2, 1); }
     jet(V.obus, A.x, 0, A.z, vx, vy, vz, 0, t, .34, .34, BLANC, 1, g, 0, OBUS);
     jet(V.lueur, A.x, .2, A.z, 0, 0, 0, 0, .2, .7 * s0 + .2, 1.1 * s0 + .3, ECLAT, .7); for (let i = 0; i < 5; i++) { const a = Math.random() * TAU; jet(i < 2 ? V.feu : V.fumee, A.x, .2, A.z, vx * .12 + Math.cos(a) * .7 * s0, 1, vz * .12 + Math.sin(a) * .7 * s0, 0, i < 2 ? .22 : hz(.5, .8), .2 * s0 + .06, .7 * s0 + .1, i < 2 ? BLANC : CLAIRE, .8, 0, 2, 0, a, 1); }
     envoi(); return t;
@@ -409,8 +417,8 @@ void main() { vec4 t = texture2D(uAtlas, vU); float a = clamp((t.a - vS.x) * vS.
       const [x, z, s] = lieu(cote, c), noye = ok && sc.finis.has(cote + c), petit = cote === 'moi'; grain(n++, !ok ? V.rate : noye ? V.noye : V.but, x, ok && petit ? .2 * s : .03, z, 0, 0, 0, 0, 0, (!ok ? .36 : noye ? .35 : petit ? .44 : .47) * s, 0, BLANC, 1, 0, 0, PLAT);
       if (!ok || noye) continue; const y = .1 * s, Z = z - .16 * s, q = s * (petit ? 1.12 : 1); // un foyer derrière la bouée : lueur, flammes, braises, fumée qui file dans le vent
       grain(f++, V.lueur, x, y, Z, 0, 0, 0, 0, 0, .62 * q, 0, LUEUR, .55, 0, 0, 0, 0, .09);
-      for (let k = 0; k < 2; k++) grain(f++, k ? V.fumee : V.fumee2, x + (H0(c, k) - .5) * .14 * s, y, Z - .16 * s, (.26 + H0(c, k + 9) * .16) * s, .8 * s, -.42 * s, -H0(c, k) - k * 1.4, -2.8, .13 * q, .52 * q, FUMEE, .62, 0, 0, 0, H0(c, k + 3) * 6, .9);
-      for (let k = 0; k < 3; k++) grain(f++, V.flamme, x + (k - 1) * .13 * s + (H0(c, k + 5) - .5) * .05 * s, y, Z - (k === 1 ? .09 : .02) * s, .03 * s, .12 * s, -.07 * s, -H0(c, k + 4), -.5 - .17 * H0(c, k + 6), .2 * q, (k === 1 ? .33 : .25) * q, BLANC, .95, 0, 0, 0, (H0(c, k + 7) - .5) * .5, 0);
+      for (let k = 0; k < 2; k++) grain(f++, k ? V.fumee : V.fumee2, x + (H0(c, k) - .5) * .14 * s, y, Z - .16 * s, (.26 + H0(c, k + 9) * .16) * s, .8 * s, -.42 * s, -H0(c, k) - k * 1.4, -2.8, .13 * q, .52 * q, FUMEE, .72, 0, 0, 0, H0(c, k + 3) * 6, .9);
+      for (let k = 0; k < 3; k++) grain(f++, V.flamme, x + (k - 1) * .12 * s + (H0(c, k + 5) - .5) * .05 * s, y, Z - (k === 1 ? .12 : .03) * s, .03 * s, .16 * s, -.09 * s, -H0(c, k + 4), -.5 - .2 * H0(c, k + 6), .26 * q, (k === 1 ? .42 : .32) * q, BLANC, .95, 0, 0, 0, (H0(c, k + 7) - .5) * .5, 0);
     }
     for (let i = n; i < sc.nm; i++) q[i * 20 + 7] = .001; for (let i = f; i < sc.nf; i++) q[i * 20 + 7] = .001;
     const a = Math.max(n, sc.nm), b = Math.max(f, sc.nf); sc.nm = n; sc.nf = f; envoyer3(0, a); if (b > MARQUES) envoyer3(MARQUES, b);
@@ -446,8 +454,8 @@ void main() { vec4 t = texture2D(uAtlas, vU); float a = clamp((t.a - vS.x) * vS.
     let zoom = null; if (avant && !avant.pret && p.pret && avant.H === H) { const [x1, y1, s1] = sc.cadre.moi, [x0, y0, s0] = avant.moi; zoom = [x1, y1, s0 / s1, y0 - y1]; }
     sc.acuire = true; sc.zoom = zoom; poserMarques(); reveiller();
   }
-  const FLOT = 1.1; // la finesse de l'eau, en points par point de page
-  function dimensions() { const { rendu, dpr, images, u } = sc; rendu.setPixelRatio(dpr); rendu.setSize(W, H); const l = rendu.domElement.width, h = rendu.domElement.height; [...images, sc.cuve].forEach(i => i.setSize(l, h)); [sc.flot, sc.masque].forEach(i => i.setSize(Math.round(W * FLOT), Math.round(H * FLOT))); u.uL.value.set(W / sc.cam.e * 1.05, H / sc.cam.e * 1.05); sc.acuire = true; }
+  /** L'eau est douce : elle se calcule en plus petit, et s'allège avec le reste quand le téléphone peine. */
+  function dimensions() { const { rendu, dpr, images, u } = sc, fin = Math.min(1, dpr * .42); rendu.setPixelRatio(dpr); rendu.setSize(W, H); const l = rendu.domElement.width, h = rendu.domElement.height; [...images, sc.cuve].forEach(i => i.setSize(l, h)); [sc.flot, sc.masque].forEach(i => i.setSize(Math.round(W * fin), Math.round(H * fin))); u.uL.value.set(W / sc.cam.e * 1.05, H / sc.cam.e * 1.05); sc.acuire = true; }
 
   // --- Le temps : chaque image de l'écran est dessinée, et tout se règle sur l'heure, jamais sur le nombre d'images ---
   function boucle(t) {
@@ -455,7 +463,7 @@ void main() { vec4 t = texture2D(uAtlas, vU); float a = clamp((t.a - vS.x) * vS.
     if (!calme.matches) sc.u.uT.value += Math.min(dt, 250) / 1000;
     for (let i = A.length - 1; i >= 0; i--) { const a = A[i]; if (a.d < 0) a.d = t; const k = a.ms ? Math.min(1, (t - a.d) / a.ms) : 1; if (a.fini) { A.splice(i, 1); continue; } a.f(k, Math.min(dt, 60)); if (k === 1) { A.splice(i, 1); a.ok(); } }
     if (!sc) return;
-    if (sc.acuire) { const z = sc.zoom; sc.zoom = null; cuire(z ? 520 : 0, z); }
+    if (sc.acuire) { const z = sc.zoom, c = sc.acuire; sc.zoom = null; if (c === true) cuire(z ? 520 : 0, z); else cuire(0, null, c); }
     if (sc.tremble) { const q = sc.tremble *= Math.exp(-dt / 90); if (q < .004) sc.tremble = 0; const o = sc.oeil; zone.firstChild.style.transform = sc.tremble ? `translate(${(Math.random() - .5) * q * 60}px,${(Math.random() - .5) * q * 60}px)` : ''; }
     dessiner();
     // téléphone à la peine : moins de points, une marche à la fois
@@ -501,7 +509,7 @@ void main() { vec4 t = texture2D(uAtlas, vU); float a = clamp((t.a - vS.x) * vS.
     const c = { ...b, p: Math.round(py) * 10 + Math.round(px) }; if (c.p !== tenu.cible?.p) { tenu.cible = c; tenu.ok = libre(c, tenu.k); vibrer(3); empreinte(c, tenu.k); sc.navires.moi[tenu.k].corps.material = tenu.ok ? sc.bois : sc.rouge; }
   }
   function lever(t) { // le bateau monte sous le doigt et suit en douceur
-    const g = sc.navires.moi[t.k]; g.occupe = t; vivant(g, true); g.ecume.visible = false; sc.acuire = true; t.vx = g.position.x; t.vz = g.position.z; let v = 0;
+    const g = sc.navires.moi[t.k]; g.occupe = t; vivant(g, true); g.ecume.visible = false; salir(g); t.vx = g.position.x; t.vz = g.position.z; let v = 0;
     const a = { ms: 1e9, d: -1, fini: false, ok() {}, f: (_, dt) => { if (tenu !== t) { a.fini = true; return; } const k = 1 - Math.exp(-dt / 30), dx = (t.vx - g.position.x) * k; g.position.x += dx; g.position.z += (t.vz - g.position.z) * k; g.position.y += (.6 - g.position.y) * k; v = mel(v, borne(dx * 1.6, -.35, .35), .25); g.rotation.z = -v * .6; porter(g); } }; sc.anims.push(a); reveiller();
   }
   /** L'ombre reste sur l'eau, et s'écarte quand le bateau monte. */
@@ -509,8 +517,8 @@ void main() { vec4 t = texture2D(uAtlas, vU); float a = clamp((t.a - vS.x) * vS.
   let AXE = null;
   function empreinte(b, k) { if (!b) sc.pas = null; else { const autres = occupees(k); sc.pas = cases(b).map(c => [c, autres.has(c)]); } poserMarques(); }
   function rejoindre(k, b, ms = 200, saut = 0) { // un bateau glisse jusqu'à sa place et se repose
-    const g = sc.navires.moi[k], n = g.occupe = {}, [x, z] = ou(b), X = g.position.x, Y = g.position.y, Z = g.position.z, a0 = g.rotation.y, a1 = b.v ? Math.PI / 2 : 0; if (!g.vivant) { vivant(g, true); sc.acuire = true; } g.ecume.visible = false; g.corps.material = sc.bois; g.corps.rotation.set(0, 0, 0);
-    return anime(calme.matches ? 0 : ms, q => { if (g.occupe !== n) return; const t = doux(q); g.position.set(mel(X, x, t), mel(Y, 0, t) + saut * Math.sin(Math.PI * q), mel(Z, z, t)); g.rotation.set(0, mel(a0, a1, t), 0); porter(g); if (q < 1) return; g.occupe = null; g.ecume.visible = true; g.b = b; vivant(g, false); sc.acuire = true; const m = sc.mers.moi, s = m.scale.x; if (!calme.matches) { debut(); jet(V.anneau, m.position.x + x * s, .02, m.position.z + z * s, 0, 0, 0, 0, .7, .3 * s, .6 * b.n * s, CLAIRE, .6, 0, 0, PLAT); envoi(); } });
+    const g = sc.navires.moi[k], n = g.occupe = {}, [x, z] = ou(b), X = g.position.x, Y = g.position.y, Z = g.position.z, a0 = g.rotation.y, a1 = b.v ? Math.PI / 2 : 0; if (!g.vivant) { vivant(g, true); salir(g); } g.ecume.visible = false; g.corps.material = sc.bois; g.corps.rotation.set(0, 0, 0);
+    return anime(calme.matches ? 0 : ms, q => { if (g.occupe !== n) return; const t = doux(q); g.position.set(mel(X, x, t), mel(Y, 0, t) + saut * Math.sin(Math.PI * q), mel(Z, z, t)); g.rotation.set(0, mel(a0, a1, t), 0); porter(g); if (q < 1) return; g.occupe = null; g.ecume.visible = true; g.b = b; vivant(g, false); salir(g); const m = sc.mers.moi, s = m.scale.x; if (!calme.matches) { debut(); jet(V.anneau, m.position.x + x * s, .02, m.position.z + z * s, 0, 0, 0, 0, .7, .3 * s, .6 * b.n * s, CLAIRE, .6, 0, 0, PLAT); envoi(); } });
   }
   function lache(e) {
     if (e.pointerId !== tenu?.id) return; const g = tenu; tenu = null; if (g.vise || !sc) return;
@@ -550,7 +558,7 @@ void main() { vec4 t = texture2D(uAtlas, vU); float a = clamp((t.a - vS.x) * vS.
     son('canon', moi ? {} : { vol: .6, vitesse: .82 }, 'tir');
     const [x, z, s] = lieu(moi ? 'sien' : 'moi', c), g = moi ? sc.navires.moi.find(n => !n.coule) ?? sc.navires.moi[0] : null, m = sc.mers.moi, n = sc.mers.sien; // le mien part d'un de mes bateaux ; l'autre vient du large, sans rien trahir
     const A = moi ? { x: m.position.x + g.position.x * m.scale.x, z: m.position.z + g.position.z * m.scale.x } : { x: n.position.x, z: n.position.z - 6.4 };
-    if (e && !moi && e.coule !== null) { const b = sc.navires.moi[e.coule]; b.occupe = b; vivant(b, true); porter(b); sc.acuire = true; } // celui qui va couler sort du décor avant l'impact
+    if (e && !moi && e.coule !== null) { const b = sc.navires.moi[e.coule]; b.occupe = b; vivant(b, true); porter(b); salir(b); } // celui qui va couler sort du décor avant l'impact
     await attendre(1000 * obus(A, { x, z }, moi ? m.scale.x : 1, s)); if (!ok()) return;
     if (mien && !mien.e && attente) { sc.attend = c; poserMarques(); while (!mien.e && attente && jeton === passage) await pause(20); if (!ok()) return; sc.attend = null; poserMarques(); }
     e ??= mien?.e; if (!e) return; // le serveur n'a pas pris ce coup
@@ -566,7 +574,7 @@ void main() { vec4 t = texture2D(uAtlas, vU); float a = clamp((t.a - vS.x) * vS.
   /** Coulé : il se montre, les explosions courent le long du bord, il se couche et s'enfonce. */
   async function naufrage(k, cote, b, f, ok) {
     if (!b) return; let g = sc.navires[cote][k]; const neuf = !g; if (neuf) { g = sc.navires[cote][k] = bateau(cote, k); placer(g, b); }
-    const mien = g.occupe = {}, suis = () => ok() && g.occupe === mien, cs = cases(b), fin = () => { g.occupe = null; couler(g, 1); vivant(g, false); finis(); poserMarques(); sc.acuire = true; reveiller(); };
+    const mien = g.occupe = {}, suis = () => ok() && g.occupe === mien, cs = cases(b), fin = () => { g.occupe = null; couler(g, 1); vivant(g, false); finis(); poserMarques(); salir(g); };
     if (calme.matches) return fin();
     vivant(g, true); couler(g, .001); porter(g); let i = 0; son('bulles', { vol: .8, quand: .35 });
     await anime(1250, t => { if (!suis()) return; if (i < cs.length && t > .05 + i * .07) { const [X, Z, s] = lieu(cote, cs[i]); explosion(X, .3 * s, Z, f, .6); if (i === 2) son('explosion', { vol: .5, vitesse: 1.15 }); i++; } if (neuf && t < .12) g.corps.position.y = -.5 * (1 - t / .12); else couler(g, Math.max(.001, (t - .12) / .88)); });
