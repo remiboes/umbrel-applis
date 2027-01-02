@@ -47,13 +47,6 @@ const Sons = (() => {
   const boum = (t, v = 1) => { bruit(900, t, .55, { type: 'lowpass', vol: .8 * v, vers: 90 }); note(130, t, .45, { type: 'sine', vol: .7 * v, vers: 38 }); };
   const TROMBE = { type: 'sine', vol: .3 };
 
-  // Une quille heurtée : trois résonances de bois et un claquement, calculés une fois puis rejoués à des hauteurs variées.
-  let bois;
-  function clac(t, vol) {
-    if (!bois) { const n = ctx.sampleRate * .16 | 0; bois = ctx.createBuffer(1, n, ctx.sampleRate); const d = bois.getChannelData(0); for (let i = 0; i < n; i++) { const s = i / ctx.sampleRate; d[i] = .5 * Math.sin(s * 7350) * Math.exp(-s * 27) + .32 * Math.sin(s * 15900) * Math.exp(-s * 48) + .2 * Math.sin(s * 26100) * Math.exp(-s * 95) + .5 * (Math.random() * 2 - 1) * Math.exp(-s * 330); } }
-    const s = ctx.createBufferSource(), g = ctx.createGain(); s.buffer = bois; s.playbackRate.value = .78 + Math.random() * .5; g.gain.value = .2 + 1.35 * vol; s.connect(g); g.connect(sortie); s.start(ctx.currentTime + t);
-  }
-
   const sons = {
     touche: () => note(520, 0, .1, { vol: .3 }),
     carte: () => { glisse(0); pose(.3); },             // la carte part, puis se pose
@@ -86,22 +79,13 @@ const Sons = (() => {
       if (bois) { note(330, 0, .09, { type: 'triangle', vol: .55, vers: 190, att: .001 }); bruit(1100, 0, .05, { vol: .6, q: 1.5, att: .001 }); } else { bruit(1500, 0, .05, { vol: .6, q: .8, att: .001 }); note(210, 0, .08, { type: 'sine', vol: .5, vers: 120, att: .001 }); }
       [[0, .1], [.46, .13], [.545, .07], [.6, .04]].forEach(([t, v], i) => { for (const [f, d] of [[2730, .2], [4410, .15], [6890, .09]]) note(f * (1 + i * .013), t, d, { type: 'sine', vol: v * 2730 / f, att: .001 }); bruit(5200, t, .02, { vol: v * 2, q: 1, att: .001 }); });
     },
-    roule: (d = 2.5) => { // le grondement de la boule sur le bois, jusqu'aux quilles
-      const t = ctx.currentTime, g = ctx.createGain(), s = ctx.createBufferSource(), v = ctx.createOscillator(), p = ctx.createGain();
-      note(150, 0, .16, { type: 'sine', vol: .7, vers: 62 }); bruit(700, 0, .05, { vol: .35 });
-      g.gain.setValueAtTime(.0001, t); g.gain.linearRampToValueAtTime(.5, t + .15); g.gain.linearRampToValueAtTime(.85, t + d); g.gain.linearRampToValueAtTime(.0001, t + d + .2); g.connect(sortie);
-      v.frequency.value = 13; p.gain.value = .16; v.connect(p); p.connect(g.gain); s.buffer = souffle; s.loop = true;
-      for (const [type, f, q, vol] of [['lowpass', 170, 1, .9], ['bandpass', 430, 1.6, .6], ['bandpass', 950, 2, .12]]) { const b = ctx.createBiquadFilter(), h = ctx.createGain(); b.type = type; b.frequency.value = f; b.Q.value = q; h.gain.value = vol; s.connect(b); b.connect(h); h.connect(g); }
-      s.start(t, Math.random() * .5); s.stop(t + d + .22); v.start(t); v.stop(t + d + .22);
+    roule: ([f, d, vitesse, vol]) => { // le grondement enregistré de la boule : la boucle tourne entre ses marges, le temps du trajet
+      const b = prets.get(f); if (!b || d < .1) return;
+      const s = ctx.createBufferSource(), g = ctx.createGain(), t = ctx.currentTime; s.buffer = b; s.loop = true; s.loopStart = .1; s.loopEnd = b.duration - .1; s.playbackRate.value = vitesse;
+      g.gain.setValueAtTime(.0001, t); g.gain.linearRampToValueAtTime(vol * .7, t + .09); g.gain.linearRampToValueAtTime(vol, t + d); g.gain.linearRampToValueAtTime(.0001, t + d + .14); s.connect(g); g.connect(sortie); s.start(t, .1 + Math.random() * 1.2); s.stop(t + d + .16);
     },
-    quilles: ([f, n] = [1, 1]) => { for (let i = 0; i < Math.min(4, n + (f > .6 ? 1 : 0)); i++) clac(i ? Math.random() * .035 : 0, f * (i ? .6 : 1)); if (f > .5) { note(210, 0, .12, { type: 'sine', vol: .5 * f, vers: 90 }); bruit(1400, 0, .1, { vol: .3 * f, vers: 600 }); } },
-    fond: () => { bruit(240, 0, .3, { type: 'lowpass', vol: .9, vers: 90 }); note(95, 0, .25, { type: 'sine', vol: .6, vers: 45 }); },
-    rateau: () => { note(88, 0, 1.5, { type: 'sawtooth', vol: .05, vers: 104, att: .15 }); bruit(520, .42, .6, { vol: .16, vers: 900, att: .2 }); for (let i = 0; i < 4; i++) clac(.55 + i * .11 + Math.random() * .05, .1); },
-    repose: () => { for (let i = 0; i < 3; i++) clac(i * .014, .13); note(170, 0, .07, { type: 'sine', vol: .3, vers: 110 }); },
-    strike: () => { suite([392, 523, 659], 0, .075, .16, { type: 'square', vol: .09 }); [784, 1047, 1319].forEach(f => note(f, .24, .8, { vol: .16 })); bruit(6000, .24, .7, { vol: .12 }); suite([1568, 2093, 1568, 2093, 2637], .42, .07, .2, { type: 'sine', vol: .1 }); },
-    spare: () => { suite([523, 784], 0, .09, .16, { type: 'square', vol: .08 }); [659, 988].forEach(f => note(f, .2, .5, { vol: .17 })); },
-    rigole: () => { clac(0, .3); note(200, 0, .2, { type: 'sine', vol: .6, vers: 75 }); bruit(330, .05, .9, { vol: .7, q: 1.5, vers: 240 }); },
-    // Billard : le procédé en cuir, l'ivoire des boules, le caoutchouc des bandes, la chute dans la poche
+    strike: () => { suite([392, 523, 659, 784], 0, .085, .3, { type: 'sine', vol: .16 }); [784, 1047, 1319].forEach(f => note(f, .36, .9, { type: 'sine', vol: .12 })); },
+    spare: () => { suite([523, 784], 0, .1, .24, { type: 'sine', vol: .18 }); note(1047, .22, .5, { type: 'sine', vol: .14 }); },
     queue: (f = .5) => { bruit(1900, 0, .022, { vol: .6 + .9 * f, q: .9, att: .001 }); note(760, 0, .04, { type: 'sine', vol: .5 + .6 * f, vers: 430, att: .001 }); note(215, 0, .07 + .04 * f, { type: 'triangle', vol: .3 + .7 * f, vers: 120, att: .002 }); },
     bille: (f = .5) => { const v = .1 + 1.5 * f ** .65, h = 1 + Math.random() * .05; bruit(3600 + 2600 * f, 0, .012, { vol: v, q: 1.1, att: .0008 }); note(2350 * h, 0, .03 + .025 * f, { type: 'sine', vol: v * .7, vers: 2150 * h, att: .0008 }); note(4700 * h, 0, .016, { type: 'sine', vol: v * .35, att: .0008 }); note(1180 * h, 0, .024, { type: 'sine', vol: v * .3, att: .001 }); },
     bande: (f = .5) => { note(128, 0, .1 + .07 * f, { type: 'sine', vol: .2 + 1.1 * f, vers: 62, att: .003 }); bruit(420, 0, .05, { type: 'lowpass', vol: .2 + .9 * f, att: .002 }); if (f > .45) bruit(1400, .004, .05, { vol: .18 * f, q: 2 }); },

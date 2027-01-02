@@ -1,0 +1,22 @@
+BRUITAGES DU BOWLING : sources, licences et crédits
+===================================================
+
+De vrais enregistrements, tous publiés sur Freesound par leurs auteurs sous licence Creative Commons Zero
+(CC0 1.0, domaine public : https://creativecommons.org/publicdomain/zero/1.0/).
+Retouches pour Revanche : extraits, mono, filtrage des graves, aigus relevés pour un téléphone, niveau, fondus, AAC.
+
+strike1          « Bowling Strike », SieuAmThanh, https://freesound.org/s/514385/
+strike2, pose    « Bowling Ball Hits Pins, Once », CHallSmith, https://freesound.org/s/870830/
+choc1            « B_2 Bowling ball striking pins.wav », Yarmonics, https://freesound.org/s/441856/
+choc2            « SPRTInd-Int_BowlingStrike_Zus_OwSfx_Hard », ZusIsKing, https://freesound.org/s/766871/
+quille1 à 4      « Single bowling pin knock.mp3 », Rvgerxini, https://freesound.org/s/499788/
+tic1 à 4         « bowling pins stereo.aif », Bruce Burbank, https://freesound.org/s/151204/
+roule            « bowling_roll-nofadeout », qubodup, https://freesound.org/s/125744/
+machine          « Bowling room machine with pins falling, bowling ball and machine », felix.blume, https://freesound.org/s/684422/
+
+Freesound n'étant pas joignable depuis l'atelier, les fichiers viennent de copies publiques, et la licence CC0 a été
+lue dans les crédits de ces projets, qui donnent chacun le lien vers la page d'origine :
+  https://github.com/shing1Sks/mimic (games/bowling/CREDITS.md) : 514385, 870830, 499788, 125744, 684422
+  https://github.com/k1muza/motion-games (docs/audio/ASSET_REGISTER.md) : 870830, 441856, 766871, 151204, 499788, 684422
+  https://github.com/fschmidmichels/HSBI-xReality-Technologien-Unity (Assets/Bowling/QUELLEN.md) : 766871, 151204
+  https://github.com/SR7D3V/StrikeHouseVR (CREDITS.md) : 514385, 870830, 441856, 766871, 499788, 151204 (licence seule)

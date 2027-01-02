@@ -287,7 +287,7 @@ const REGLES = {
 };
 const BUTS = {
   flechettes: 'Trois fléchettes par tour, et il faut arriver pile à zéro. Si tu dépasses, ton tour ne compte pas. Prends la fléchette et lance-la d’un geste vers l’avant : la direction du doigt la place, sa vitesse donne la hauteur.',
-  bowling: 'Deux lancers par tour pour faire tomber dix quilles. Fais glisser la boule de côté pour la placer, puis lance-la d’un geste vif vers l’avant. Le curseur « Effet » la fait tourner en fin de piste.',
+  bowling: 'Deux lancers par tour pour faire tomber dix quilles. Lance la boule du doigt : elle part d’où tu la pousses, dans la direction et à la vitesse de ton geste. Courbe le geste pour lui donner de l’effet.',
   billard: 'Rentre tes sept boules, pleines ou rayées, puis la noire. Attention : la noire rentrée trop tôt fait perdre. Après une faute, l’autre place la blanche à son gré. Glisse le doigt sur la table pour viser, puis tire la jauge et lâche.',
   mancala: 'Tes trous sont à droite, ton grenier en bas. Sème tes billes une par une, en descendant. La dernière tombe dedans ? Tu rejoues. Le grenier le plus rempli gagne.',
   domino: 'Le premier qui a posé tous ses dominos marque les points restés dans la main de l’autre. Si tout est bloqué, c’est celui qui en a le moins en main. On redonne jusqu’au but.',
