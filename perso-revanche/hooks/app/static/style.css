@@ -51,7 +51,7 @@ body.sombre dialog{--doux:#2c2f38;--champ:#2c2f38;--sub:#c3c6d0}
 /* Un jeu ouvert, avant le défi */
 .ouvert>.plan{min-height:100dvh;display:flex;flex-direction:column;justify-content:flex-end}.ouvert>.plan img{height:67dvh;bottom:auto}.ouvert>.plan::before{content:"";position:absolute;z-index:1;left:0;right:0;top:42dvh;height:calc(25dvh + 1px);background:linear-gradient(transparent,var(--scene))}
 .ouvert .bouton-rond{position:absolute;z-index:2;left:14px;top:calc(14px + var(--haut));width:48px;height:48px;background:#000000a6}
-.titre{position:relative;z-index:1;padding:0 20px calc(18px + var(--bas))}.titre h1{font-size:clamp(40px,12.8vw,50px);line-height:1;font-weight:900;letter-spacing:-.03em}.titre>p:not(.note){display:flex;justify-content:space-between;gap:12px;margin-top:12px;font-size:17px;font-weight:500}.titre>p b{font-weight:800;white-space:nowrap}
+.titre{position:relative;z-index:1;padding:0 20px calc(18px + var(--bas))}.titre h1{font-size:clamp(40px,12.8vw,50px);line-height:1;font-weight:900;letter-spacing:-.03em}.titre>p:not(.note){display:flex;justify-content:space-between;gap:12px;margin-top:12px;font-size:17px;font-weight:500}.titre>p b{flex:none;font-weight:800;white-space:nowrap}
 .titre>.gros{margin-top:22px;min-height:60px;border-radius:30px;font-size:19px;font-weight:800}.titre .choix+.gros{margin-top:12px}.titre .texte{margin-top:8px}
 .regles{padding:8px 16px calc(20px + var(--bas))}.regles h2{margin:20px 0 12px}
 }
