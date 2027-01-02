@@ -1,0 +1,11 @@
+Bruitages de Pions cachés (pions-*.mp3)
+
+Enregistrements d'origine : Kenney (Kenney Vleugels, www.kenney.nl), paquet « Impact Sounds », https://kenney.nl/assets/impact-sounds,
+licence Creative Commons Zero (CC0 1.0), http://creativecommons.org/publicdomain/zero/1.0/
+(copie utilisée : https://github.com/Boyquotes/kenney-impact-sounds-for-godot, fichier LICENSE relu : CC0 1.0 Universal)
+- pions-herbe-1 à 4 : un pas dans l'herbe (footstep_grass_000 à 003)
+- pions-choc-1 à 3 : deux pièces de bois se cognent (impact_wood_heavy_000, 001, 003, graves renforcés)
+- pions-chute-1 et 2 : une pièce tombe (impact_punch_heavy_000 et 002)
+Montage pour Revanche : silence du début coupé, mono, volume égalisé, fin adoucie.
+
+Il reprend aussi, à d'autres hauteurs, flechettes-bois (CREDITS-flechettes.txt), dom-clac et dom-melange (CREDITS-dominos-mancala.txt) et mer-explosion (CREDITS-bataille.txt).
