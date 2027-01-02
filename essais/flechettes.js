@@ -59,7 +59,7 @@ const post = async (k, u, o) => { const r = await fetch(U + '/api/' + u, { metho
   // --- Ce qui est dessiné : on plante chaque fléchette, et on regarde la couleur et la case à l'endroit exact où sa pointe entre dans la cible ---
   const voir = p => p.evaluate(pts => {
     const J = JEUX.flechettes, sc = J.scene(), q0 = S.parties.flechettes, mal = [], R = sc.rendu.domElement.clientWidth, V = sc.oeil.position.constructor;
-    const face = sc.scene.children.find(o => o.geometry?.type === 'CircleGeometry'), g = face.material.map.image.getContext('2d'), n = g.canvas.width, B = face.geometry.parameters.radius;
+    const face = sc.cible.children.find(o => o.geometry?.type === 'CircleGeometry'), g = face.material.map.image.getContext('2d'), n = g.canvas.width, B = face.geometry.parameters.radius;
     const px = g.getImageData(0, 0, n, n).data, teinte = (x, y) => { let t = [0, 0, 0]; for (let i = -1; i < 2; i++) for (let k = -1; k < 2; k++) { const o = (Math.round(n / 2 + y / B * n / 2 + i) * n + Math.round(n / 2 + x / B * n / 2 + k)) * 4; t = t.map((v, c) => v + px[o + c] / 9); } const [a, b, c] = t; return c > a + 50 ? 'bleu' : a > 170 && b < 130 ? 'orange' : a > 170 ? 'clair' : 'sombre'; };
     sc.mo.metal.computeBoundingBox(); if (Math.abs(sc.mo.metal.boundingBox.min.z) > 1e-6) mal.push('la pointe n’est pas à l’origine du modèle');
     sc.oeil.updateMatrixWorld(); let pire = 0;

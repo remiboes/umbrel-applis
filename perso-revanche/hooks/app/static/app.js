@@ -301,7 +301,7 @@ const REGLES = {
 };
 const BUTS = {
   bataille: 'Cache tes cinq bateaux, puis tirez chacun votre tour. Touche une case pour la viser, et confirme avec le bouton. Le premier qui coule toute la flotte d’en face gagne.',
-  flechettes: 'Trois fléchettes par tour, et il faut arriver pile à zéro. Si tu dépasses, ton tour ne compte pas. Prends la fléchette et lance-la d’un geste vers l’avant : la direction du doigt la place, sa vitesse donne la hauteur.',
+  flechettes: 'Trois fléchettes par tour, et il faut arriver pile à zéro. Si tu dépasses, ton tour ne compte pas. Fais glisser la fléchette : sa pointe montre où tu vises. Puis lance-la d’un geste vif vers l’avant, bien droit et toujours à la même vitesse. Pour ne pas lancer, lève simplement le doigt.',
   bowling: 'Deux lancers par tour pour faire tomber dix quilles. Lance la boule du doigt : elle part d’où tu la pousses, dans la direction et à la vitesse de ton geste. Courbe le geste pour lui donner de l’effet.',
   billard: 'Rentre tes sept boules, pleines ou rayées, puis la noire. Attention : la noire rentrée trop tôt fait perdre. Après une faute, l’autre place la blanche à son gré. Glisse le doigt sur la table pour viser, puis tire la jauge et lâche.',
   mancala: 'Tes trous sont à droite, ton grenier en haut. Sème tes billes une par une, en montant. La dernière tombe dedans ? Tu rejoues. Le grenier le plus rempli gagne.',
