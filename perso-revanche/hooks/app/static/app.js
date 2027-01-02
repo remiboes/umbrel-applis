@@ -28,11 +28,11 @@ function choisir(id) { AMI = id; garder.ecrire('revanche-ami', { id }); viser(S)
 const MOI = Math.random().toString(36).slice(2, 10);
 let compteur = 0;
 
-async function api(route, corps) {
+async function api(route, corps, keepalive = false) {
   let r;
   try {
     r = await fetch('/api/' + route, corps === undefined ? { signal: AbortSignal.timeout(8000) }
-      : { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(corps), signal: AbortSignal.timeout(8000) });
+      : { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(corps), keepalive, signal: AbortSignal.timeout(8000) });
   } catch { throw Object.assign(new Error('Pas de connexion. Réessaie dans un instant.'), { reseau: true }); }
   const d = await r.json().catch(() => null);
   if (r.ok && d) return d;
@@ -91,6 +91,7 @@ let sommeil;
 document.addEventListener('visibilitychange', () => {
   clearTimeout(sommeil);
   if (!S?.connecte) return;
+  api('ici', { cache: document.hidden }, true).catch(() => {}); // appli cachée : une invitation passe tout de suite par une notification
   if (document.hidden) sommeil = setTimeout(() => { flux?.close(); flux = null; }, 8000);
   else { if (!flux || Date.now() - dernier > 16000) ecouter(); else relire(); veiller(); }
 });
@@ -227,6 +228,9 @@ function bandeAmis() {
 }
 const demandes = () => S.demandes.map(d => `<div class="bloc demande"><p><b>${esc(d.nom)}</b> veut jouer avec toi.</p><div class="ligne"><button class="plein" data-demande="${d.id}" data-oui>Accepter</button><button class="texte" data-demande="${d.id}">Refuser</button></div></div>`).join('');
 
+const proposerNotifs = () => aboVu && !abonne && S.autre && pushPossible() && !garder.lire('revanche-notifs', {}).tard
+  ? '<div class="bloc demande"><p><b>Une notification quand on t’invite</b><br>Même si l’appli n’est pas ouverte.</p><div class="ligne"><button class="plein" data-notif>Activer</button><button class="texte" data-notif-tard>Plus tard</button></div></div>' : '';
+
 function accueil() {
   const [a, b] = total(), encours = Object.values(S.parties).filter(p => !p.fini)[0];
   let action;
@@ -236,7 +240,7 @@ function accueil() {
   else action = `<a class="gros" href="#pre/zou">Lancer un Zou</a>`;
   return `<section class="face"><h1>Revanche</h1><div class="duo"><div>${rond(S.moi, 'moi')}Toi</div>${S.autre ? `<div>${esc(S.autre)}${rond(S.autre, 'autre', S.present)}</div>` : ''}</div>
 <div class="total" aria-label="${a} victoires à ${b}"><span>${a}</span><span>${b}</span></div>${action}</section>
-<section class="contenu">${demandes()}${bandeAmis()}<div class="titre"><h2>${S.autre ? `Défier ${esc(S.autre)}` : 'Vos jeux'}</h2>${S.autre ? `<span>${S.present ? 'En ligne' : 'Hors ligne'}</span>` : ''}</div>
+<section class="contenu">${demandes()}${proposerNotifs()}${bandeAmis()}<div class="titre"><h2>${S.autre ? `Défier ${esc(S.autre)}` : 'Vos jeux'}</h2>${S.autre ? `<span>${S.present ? 'En ligne' : 'Hors ligne'}</span>` : ''}</div>
 <div class="tuiles">${Object.entries(TUILES).map(([k, t]) => {
     const pret = !!NOMS[k], v = S.victoires[k], p = S.parties[k];
     return `<${pret ? `a href="#${p && !p.fini ? 'jeu' : 'pre'}/${k}"` : 'div'} class="tuile${pret ? '' : ' bientot'}" style="grid-column:span ${t.large};--f:${t.fond};--e:${t.encre}"><svg aria-hidden="true" viewBox="0 0 ${t.large === 3 ? 174 : 112} 128" preserveAspectRatio="xMidYMid slice">${t.art}</svg><b>${t.nom}</b><span>${pret ? (v ? v.join(' à ') : 'Nouveau') : 'Bientôt'}</span></${pret ? 'a' : 'div'}>`;
@@ -257,11 +261,11 @@ const champMail = v => champ('email', 'Adresse e-mail', 'type="email" inputmode=
 const champMdp = (neuf, nom = 'mdp', t = 'Mot de passe') => champ(nom, t, `type="password" maxlength="200" required ${neuf ? 'minlength="8" autocomplete="new-password" placeholder="8 caractères au moins"' : 'autocomplete="current-password"'}`);
 
 function reglages() {
-  const c = S.compte, push = 'serviceWorker' in navigator && 'PushManager' in window && Notification.permission !== 'denied';
+  const c = S.compte, push = pushPossible();
   return `<section class="contenu page"><h1>Réglages</h1>
 <form id="nom" class="bloc">${champNom(S.moi)}<button class="plein">Enregistrer</button></form>
 <div class="bloc"><b>Ton compte</b><p class="mail">${esc(c.email)}</p><details><summary>Changer de mot de passe</summary><form id="mdp">${champMdp(false, 'ancien', 'Mot de passe actuel')}${champMdp(true, 'mdp', 'Nouveau mot de passe')}<button class="plein">Changer</button></form></details></div>
-<div class="bloc"><b>Notifications</b><p>${push ? `Reçois un message quand un ami te défie et que l’appli est fermée.` : 'Ce téléphone les bloque. Autorise-les dans les réglages du site, dans Chrome.'}</p>${push ? `<button class="plein" data-notif>${abonne ? 'Désactiver sur ce téléphone' : 'Activer sur ce téléphone'}</button>` : ''}</div>
+<div class="bloc"><b>Notifications</b><p>${push ? `Reçois un message quand un ami t’invite à jouer et que l’appli n’est pas ouverte.` : 'Ce téléphone les bloque. Autorise-les dans les réglages du site, dans Chrome.'}</p>${push ? `<button class="plein" data-notif>${abonne ? 'Désactiver sur ce téléphone' : 'Activer sur ce téléphone'}</button>` : ''}</div>
 <div class="bloc"><b>Tes amis</b>${S.amis.map(x => `<div class="ligne ami"><span>${esc(x.nom)}</span><button class="texte" data-oter="${x.id}">Retirer</button></div>`).join('') || '<p>Invite quelqu’un pour commencer à jouer.</p>'}<button class="plein" data-inviter>Inviter un ami</button></div>
 <button class="regle bloc" role="switch" aria-checked="${!Sons.muet}" data-son><span><b>Sons</b><small>Cartes, tirs, victoires. Le volume est celui des médias.</small></span><i></i></button>
 <button class="regle bloc" role="switch" aria-checked="${Musique.allumee}" data-musique><span><b>Musique</b><small>Un air différent pour chaque jeu.</small></span><i></i></button>
@@ -390,23 +394,39 @@ $('#feuille').addEventListener('close', () => { delete $('#feuille').dataset.id;
 $('#feuille').addEventListener('cancel', e => { if ($('#feuille').dataset.quoi === 'defi') e.preventDefault(); });
 
 // --- Notifications ----------------------------------------------------------
-let abonne = false;
+let abonne = false, aboVu = false;
 const enregistrement = 'serviceWorker' in navigator ? navigator.serviceWorker.register('/sw.js').catch(() => null) : Promise.resolve(null);
-async function verifierAbo() { try { abonne = !!(await (await enregistrement)?.pushManager?.getSubscription()) && S.notif; peindre(); } catch {} }
+const pushPossible = () => 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window && Notification.permission !== 'denied';
+async function inscrire(essai) {
+  const r = await navigator.serviceWorker.ready, { cle } = await api('cle', {});
+  const a = await r.pushManager.getSubscription() || await r.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: cle });
+  recevoir(await api('abonner', { url: a.endpoint, oui: true, essai })); abonne = true; garder.ecrire('revanche-notifs', { oui: true });
+}
+/** Au démarrage : Chrome change parfois l'adresse du téléphone, on la redonne donc au serveur à chaque ouverture. */
+async function verifierAbo() {
+  try {
+    abonne = !!(await (await enregistrement)?.pushManager?.getSubscription());
+    if (pushPossible() && Notification.permission === 'granted' && (abonne || garder.lire('revanche-notifs', {}).oui)) await inscrire(false);
+  } catch {}
+  aboVu = true; peindre();
+}
 async function notifications() {
   try {
     const r = await navigator.serviceWorker.ready;
-    let a = await r.pushManager.getSubscription();
-    if (abonne) { recevoir(await api('abonner', { url: a.endpoint, oui: false })); await a.unsubscribe(); abonne = false; }
+    const a = await r.pushManager.getSubscription();
+    if (abonne) { recevoir(await api('abonner', { url: a.endpoint, oui: false })); await a.unsubscribe(); abonne = false; garder.ecrire('revanche-notifs', { tard: true }); }
     else {
       if (await Notification.requestPermission() !== 'granted') return dire('Les notifications sont refusées sur ce téléphone.');
-      const { cle } = await api('cle', {});
-      a ??= await r.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: cle });
-      recevoir(await api('abonner', { url: a.endpoint, oui: true })); abonne = true; dire('Notifications activées.');
+      await inscrire(true); dire('Notifications activées, un essai arrive.');
     }
     peindre();
   } catch (err) { dire(err.code ? err.message : 'Ce navigateur n’a pas pu activer les notifications.'); }
 }
+
+// --- Appui long : ni menu du navigateur, ni infos du site, ni image ou lien à glisser ---
+const texteLibre = c => c.closest?.('input, textarea');
+document.addEventListener('contextmenu', e => { if (matchMedia('(pointer: coarse)').matches && !texteLibre(e.target)) e.preventDefault(); });
+document.addEventListener('dragstart', e => e.preventDefault());
 
 // --- Gestes -----------------------------------------------------------------
 const envoyer = async (route, corps) => { try { recevoir(await api(route, corps)); return true; } catch (err) { dire(err.message); if (err.code === 409) relire(); return false; } };
@@ -441,7 +461,8 @@ document.addEventListener('click', async e => {
   else if (d.option) { opts[d.option] = +d.val; garder.ecrire('revanche-options', opts); peindre(); }
   else if (d.regle) { opts[d.regle] = !opts[d.regle]; garder.ecrire('revanche-options', opts); peindre(); }
   else if ('notif' in d) notifications();
-  else if ('sortir' in d) { if (abonne) await notifications(); flux?.close(); flux = null; await envoyer('deconnexion', {}); }
+  else if ('notifTard' in d) { garder.ecrire('revanche-notifs', { tard: true }); peindre(); }
+  else if ('sortir' in d) { if (abonne) await notifications(); localStorage.removeItem('revanche-notifs'); flux?.close(); flux = null; await envoyer('deconnexion', {}); }
 });
 document.addEventListener('submit', async e => {
   e.preventDefault();
@@ -485,4 +506,4 @@ async function demarrer() {
     } catch (err) { coupure(true); await pause(Math.min(1000 * 2 ** n, 8000)); }
   }
 }
-demarrer();
+addEventListener('DOMContentLoaded', demarrer); // une fois tous les jeux chargés : sinon une partie reprise très vite restait vide

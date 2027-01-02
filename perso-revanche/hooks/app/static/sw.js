@@ -27,13 +27,14 @@ self.addEventListener('fetch', e => {
 self.addEventListener('push', e => e.waitUntil((async () => {
   let n = { titre: 'Revanche', texte: 'Un défi t’attend.' };
   try { const r = await fetch('/api/notif', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' }); if (r.ok) n = await r.json(); } catch {}
-  await self.registration.showNotification(n.titre, { body: n.texte, tag: 'defi', renotify: true, icon: '/icon-192.png', badge: '/badge.png', lang: 'fr', vibrate: [80, 60, 80] });
+  await self.registration.showNotification(n.titre, { body: n.texte, tag: 'defi', renotify: true, icon: '/icon-192.png', badge: '/badge.png', lang: 'fr', vibrate: [80, 60, 80], data: n.lien || '/' });
 })()));
 self.addEventListener('notificationclick', e => {
   e.notification.close();
   e.waitUntil((async () => {
     const [f] = await self.clients.matchAll({ type: 'window' });
-    if (f) try { await f.focus(); return; } catch {}
-    await self.clients.openWindow('/');
+    const lien = e.notification.data || '/';
+    if (f) try { await f.focus(); if (lien !== '/') await f.navigate(lien); return; } catch {}
+    await self.clients.openWindow(lien);
   })());
 });

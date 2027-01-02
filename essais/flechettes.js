@@ -87,8 +87,11 @@ const post = async (k, u, o) => { const r = await fetch(U + '/api/' + u, { metho
   for (const v of volees) {
     const p = [r, c][qui], o = [c, r][qui];
     for (const d of v) {
-      await p.waitForFunction(() => !attente && S.parties.flechettes.tour); const [x, y] = pos(d); await p.evaluate(xy => jouer('flechettes', xy), { x, y }); n++; somme[qui] -= vaut(d);
-      const t = await (await p.waitForFunction(() => document.querySelector('.pts')?.textContent, null, { timeout: 9000 })).jsonValue(); if (d[0] !== 'S') ok(t.includes(String(vaut(d))) && t.includes({ T: 'Triple', D: 'Double', C: 'Centre', B: 'Bulle' }[d[0]]), `affiché : ${t}`);
+      await p.waitForFunction(() => !attente && S.parties.flechettes.tour); const [x, y] = pos(d); await p.evaluate(xy => { // l'étiquette passe vite : on la note dès qu'elle apparaît
+        window.vuPts = ''; window.guet?.disconnect(); window.guet = new MutationObserver(() => { const t = document.querySelector('.pts')?.textContent; if (t) window.vuPts = t; }); window.guet.observe(document.querySelector('#jeu'), { childList: true, subtree: true, characterData: true });
+        return jouer('flechettes', xy);
+      }, { x, y }); n++; somme[qui] -= vaut(d);
+      const t = await (await p.waitForFunction(() => window.vuPts, null, { timeout: 9000 })).jsonValue(); if (d[0] !== 'S') ok(t.includes(String(vaut(d))) && t.includes({ T: 'Triple', D: 'Double', C: 'Centre', B: 'Bulle' }[d[0]]), `affiché : ${t}`);
       if (IMG) await p.screenshot({ path: `${IMG}/${n}.png` });
       await p.waitForFunction(k => JEUX.flechettes.scene().plantees.length === k && !document.querySelector('.pts'), v.indexOf(d) + 1, { timeout: 9000 }); await dodo(300);
     }

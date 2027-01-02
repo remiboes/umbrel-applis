@@ -75,7 +75,7 @@ def envoyer(cle, url, contact):
     lien = http.client.HTTPConnection(TEST, timeout=10) if TEST else http.client.HTTPSConnection(u.hostname, timeout=10, context=ssl.create_default_context())
     try:
         lien.request("POST", u.path + ("?" + u.query if u.query else ""), b"", {
-            "Authorization": f"vapid t={jeton}, k={cle_publique(cle)}", "TTL": "86400", "Urgency": "normal", "Content-Length": "0"})
+            "Authorization": f"vapid t={jeton}, k={cle_publique(cle)}", "TTL": "86400", "Urgency": "high", "Content-Length": "0"})
         return lien.getresponse().status
     except (OSError, http.client.HTTPException):
         return 0

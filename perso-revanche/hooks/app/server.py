@@ -172,7 +172,7 @@ def entre(req):
 
 # --- Présence : un téléphone est là si son flux est ouvert et s'il donne des nouvelles ---
 def ici_de(c):
-    return direct["ici"].setdefault(c, {"flux": 0, "vu": 0, "ferme": 0, "la": False, "recu": ""})
+    return direct["ici"].setdefault(c, {"flux": 0, "vu": 0, "ferme": 0, "la": False, "recu": "", "cache": False, "essai": 0})
 
 
 def presences():
@@ -248,8 +248,7 @@ def defier(req):
             raise Erreur(f"{qui(a)['nom']} vient de te lancer un défi.", 409)
         p["defi"] = {"id": secrets.token_hex(6), "de": j, "jeu": jeu, "options": opt, "t": int(time.time())}
         prevenir(p["a"], p["b"])
-        if not ici_de(a)["la"]:
-            threading.Thread(target=notifier, args=(a,), daemon=True).start()
+        inviter_absent(a, lambda d=p["defi"]: p["defi"] is d)
     return vue(req.j)
 
 
@@ -295,7 +294,9 @@ def revanche(req):
         p, j = entre(req)
         q = p["parties"].get(jeu)
         if q and q["id"] == req.data.get("id") and q["etat"]["fini"] is not None:
-            q["pret"][j] = True
+            deja, q["pret"][j] = q["pret"][j], True
+            if not all(q["pret"]) and not deja:
+                inviter_absent(autre_de(p, req.j), lambda n=q["id"]: q["id"] == n and p["parties"].get(jeu) is q)
             if all(q["pret"]):
                 f = q["etat"]["fini"]
                 commencer(q, secrets.randbelow(2) if f == NUL else 1 - f)  # le perdant commence
@@ -314,6 +315,20 @@ def dire(req):
 
 
 # --- Notifications ----------------------------------------------------------
+def inviter_absent(c, valable):
+    """Prévient c s'il n'a pas l'appli sous les yeux, ou s'il la quitte dans la minute sans avoir répondu."""
+    def suivre():
+        for _ in range(60):
+            with verrou:
+                if not valable():
+                    return
+                absent = not ici_de(c)["la"] or ici_de(c)["cache"]
+            if absent:
+                return notifier(c)
+            time.sleep(1)
+    threading.Thread(target=suivre, daemon=True).start()
+
+
 def notifier(c):
     with verrou:
         abos, cle = list(qui(c)["abos"]), int(etat["vapid"], 16)
@@ -335,6 +350,9 @@ def abonner(req):
             x["abos"] = [u for u in x["abos"] if u != url]
         if req.data.get("oui") is True:
             qui(req.j)["abos"] = (qui(req.j)["abos"] + [url])[-5:]
+            if req.data.get("essai") is True:
+                ici_de(req.j)["essai"] = time.time()
+                threading.Thread(target=notifier, args=(req.j,), daemon=True).start()
         prevenir(req.j, *(autre_de(p, req.j) for p in paires(req.j)))
     return vue(req.j)
 
@@ -344,10 +362,18 @@ NOMS = {"zou": "à Zou", "bataille": "à la bataille navale", "domino": "aux dom
 
 def lire_notif(req):
     with verrou:
+        if time.time() - ici_de(req.j)["essai"] < 60:
+            ici_de(req.j)["essai"] = 0
+            return {"titre": "C'est prêt !", "texte": "Les invitations à jouer arriveront ici."}
         recus = [(p["defi"]["t"], autre_de(p, req.j), p["defi"]["jeu"]) for p in paires(req.j) if p["defi"] and p["defi"]["de"] != (0 if p["a"] == req.j else 1)]
         if recus:
             _, x, jeu = max(recus)
             return {"titre": f"{qui(x)['nom']} te défie !", "texte": f"Une partie, {NOMS[jeu]} ?"}
+        for p in paires(req.j):
+            j = 0 if p["a"] == req.j else 1
+            for jeu, q in p["parties"].items():
+                if q["pret"][1 - j] and not q["pret"][j] and q["etat"]["fini"] is not None:
+                    return {"titre": f"{qui(autre_de(p, req.j))['nom']} veut rejouer", "texte": f"Une revanche, {NOMS[jeu]} ?", "lien": f"/#jeu/{jeu}"}
         d = next((d for d in reversed(etat["demandes"]) if d["a"] == req.j), None)
         if d:
             return {"titre": "Demande d'ami", "texte": f"{qui(d['de'])['nom']} veut jouer avec toi."}
@@ -738,6 +764,8 @@ def deconnexion(req):
 
 
 def ici(req):
+    with verrou:
+        ici_de(req.j)["cache"] = req.data.get("cache") is True
     return {}
 
 
@@ -838,6 +866,7 @@ class Requete(BaseHTTPRequestHandler):
         self.close_connection = True
         with verrou:
             ici_de(j)["flux"] += 1
+            ici_de(j)["cache"] = False
         try:
             self.send_response(200)
             for k, x in {"Content-Type": "text/event-stream; charset=utf-8", "Cache-Control": "no-cache, no-transform", "X-Accel-Buffering": "no", "Connection": "close"}.items():
