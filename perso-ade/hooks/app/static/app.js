@@ -233,6 +233,9 @@ document.addEventListener('click', ev => {
   else if (b.dataset.jour) { const j = b.dataset.jour; ancre = j === aParis(new Date()).jour ? null : j; dessiner(); vue.querySelector(`[data-jour="${j}"]`)?.focus({ preventScroll: true }); }
   else { oubli = 'oubli' in b.dataset; dessiner(); }
 });
+// Pas de menu du navigateur à l'appui long ni de lien qu'on fait glisser. Les champs le gardent, pour coller.
+document.addEventListener('contextmenu', ev => { if (!ev.target.closest('input')) ev.preventDefault(); });
+document.addEventListener('dragstart', ev => ev.preventDefault());
 let depart = null;
 vue.addEventListener('touchstart', ev => { const s = ev.target.closest('.sem,.mois'); depart = s && ev.touches.length === 1 ? [ev.touches[0].clientX, ev.touches[0].clientY] : null; }, { passive: true });
 vue.addEventListener('touchend', ev => {
