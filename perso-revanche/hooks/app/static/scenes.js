@@ -12,4 +12,7 @@ const SCENES = {
   aligne: { fond: '#122a86', court: 'Aligne 4', sous: 'Quatre jetons à la suite', haute: '/images/aligne-p-cab543fb.webp', large: '/images/aligne-l-23cf49f5.webp' },
   mots: { fond: '#35215f', court: 'Mots', sous: 'Le même mot caché pour vous deux', haute: '/images/mots-p-32f6ab00.webp', large: '/images/mots-l-aca63281.webp', vers: '0 0' },
   murs: { fond: '#54401f', court: 'Murs', sous: 'Traverse la cour avant l’autre', haute: '/images/murs-p-17cfba59.webp', large: '/images/murs-l-c009fa60.webp', vers: '50% 60%' },
+  pions: { fond: '#24481a', court: 'Pions', sous: 'Trouve le drapeau d’en face', haute: '/images/pions-p-c533d5d5.webp', large: '/images/pions-l-ea14b4d6.webp' },
+  des: { fond: '#0a3b42', court: 'Dés', sous: 'Annonce, bluffe, ou dis « menteur »', haute: '/images/des-p-e8d634a3.webp', large: '/images/des-l-2d7943b6.webp' },
+  reflexes: { fond: '#5f3800', court: 'Réflexes', sous: 'Le premier qui tape gagne', haute: '/images/reflexes-p-9aa62005.webp', large: '/images/reflexes-l-673cfe18.webp', vers: '50% 60%' },
 };

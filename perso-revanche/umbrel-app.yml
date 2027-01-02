@@ -5,7 +5,7 @@ storage:
 category: social
 name: Revanche
 icon: https://raw.githubusercontent.com/remiboes/umbrel-applis/main/perso-revanche/hooks/app/static/icon-512.png
-version: "0.11.0"
+version: "0.12.0"
 tagline: Vos mini-jeux à deux, en direct
 description: >-
   Des mini-jeux pour deux joueurs, chacun sur son téléphone : Zou (un jeu de cartes, avec un mode zinzin), la bataille navale, le mancala, les dominos, les fléchettes, le bowling, le billard, Aligne 4, Murs et un duel de mots. Les parties se jouent en direct, reprennent après une coupure, et l'appli garde le score de vos duels.
@@ -13,7 +13,7 @@ description: >-
 
   Le mot de passe affiché par Umbrel est le code d'installation : il sert à la première ouverture, puis si quelqu'un perd l'accès à son compte.
 releaseNotes: >-
-  Aux dominos et au Zou, la pioche se fait toute seule quand tu ne peux rien jouer. Fléchettes : plus de zoom, et un lancer plus précis, en bas de la cible comme en haut. Duel de mots : un mode à essais illimités, et en classique les lettres trouvées rapportent des points qui départagent quand personne ne trouve. Nouveau décor pour Murs, et une bataille navale plus belle.
+  Les pages Jouer et Duels changent de visage. Le jeu choisi s’affiche en grand, avec son vrai décor, et tous les autres sont juste dessous : touche une image pour changer de jeu. Avant un défi, le jeu s’ouvre en plein écran, avec les règles à portée de doigt. Dans Duels, touche un jeu pour voir votre score à ce jeu et ses dernières manches.
 developer: Perso
 website: https://github.com/remiboes/umbrel-applis
 dependencies: []
