@@ -286,6 +286,7 @@ const REGLES = {
   bowling: [['courte', 'Partie courte', '5 tours chacun au lieu de 10.', '5 tours', '10 tours']],
 };
 const BUTS = {
+  bataille: 'Cache tes cinq bateaux, puis tirez chacun votre tour. Touche une case pour la viser, et confirme avec le bouton. Le premier qui coule toute la flotte d’en face gagne.',
   flechettes: 'Trois fléchettes par tour, et il faut arriver pile à zéro. Si tu dépasses, ton tour ne compte pas. Prends la fléchette et lance-la d’un geste vers l’avant : la direction du doigt la place, sa vitesse donne la hauteur.',
   bowling: 'Deux lancers par tour pour faire tomber dix quilles. Fais glisser la boule de côté pour la placer, puis lance-la d’un geste vif vers l’avant. Le curseur « Effet » la fait tourner en fin de piste.',
   billard: 'Rentre tes sept boules, pleines ou rayées, puis la noire. Attention : la noire rentrée trop tôt fait perdre. Après une faute, l’autre place la blanche à son gré. Glisse le doigt sur la table pour viser, puis tire la jauge et lâche.',

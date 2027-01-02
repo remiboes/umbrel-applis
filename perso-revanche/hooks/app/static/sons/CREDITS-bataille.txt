@@ -1,0 +1,18 @@
+Bruitages de la bataille navale (mer-*.m4a)
+Tous sont tirés d’enregistrements sous licence CC0 1.0 (domaine public), sans obligation de crédit :
+https://creativecommons.org/publicdomain/zero/1.0/
+Ils ont été recoupés, ralentis, mélangés et convertis en AAC mono pour Revanche.
+
+mer-canon-1, mer-canon-2
+  cannon_01.ogg et cannon_02.ogg, paquet « 25 CC0 bang sfx »
+mer-gerbe-1, -2, -3, mer-bulles, mer-clapot
+  splash_01, 02, 04, 05, 07, 08, 11, 15 et loop_bubbles_02, paquet « 40 CC0 water splash slime sfx »
+mer-explosion-1, -2, -3
+  bang_01, bang_04, bang_06 (« 25 CC0 bang sfx »)
+  rocket_strong_explosion.ogg et gren_strong_explosion1.ogg, paquet « warfork-cc0 » de Team Forbidden (Warfork)
+  tnt_explode.ogg (Minetest Game, mod tnt), par TumeniNodes, d’après « Explosion2.wav » de steveygos93,
+  https://freesound.org/s/80401/ , CC0 1.0 d’après le README du mod (paquet Ubuntu minetest-data)
+
+Les paquets « 25 CC0 bang sfx », « 40 CC0 water splash slime sfx » et « warfork-cc0 » viennent de la collection
+https://github.com/lavenderdotpet/CC0-Public-Domain-Sounds (LICENSE : CC0 1.0 Universal),
+copiés depuis https://github.com/Robj1925/free-sfx-library (dossier sounds/lavender-cc0-sounds, licences dans licenses/).
