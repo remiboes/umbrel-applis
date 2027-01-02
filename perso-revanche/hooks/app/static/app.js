@@ -292,7 +292,7 @@ let carteVue = 'E';
 const REGLES = {
   bataille: [['rejoue', 'Touché, on rejoue', 'Tu tires encore tant que tu touches.', 'touché, on rejoue', 'un tir chacun']],
   mancala: [['prise', 'Prendre en face', 'Ta dernière bille dans un de tes trous vides prend celles d’en face.', 'avec prises', 'sans prise']],
-  domino: [['points', 'Partie en', { 20: '20 points', 50: '50 points', 100: '100 points', 0: 'Une donne' }], ['jusqua', 'Piocher jusqu’à pouvoir jouer', 'Sinon, un seul domino, puis c’est à l’autre.', 'on pioche jusqu’à pouvoir jouer', 'on pioche un seul domino']],
+  domino: [['points', 'Partie en', { 20: '20 points', 50: '50 points', 100: '100 points', 0: 'Une donne' }], ['jusqua', 'Piocher jusqu’à pouvoir jouer', 'La pioche se fait toute seule. Si tu coupes, un seul domino, puis c’est à l’autre.', 'on pioche jusqu’à pouvoir jouer', 'on pioche un seul domino']],
   flechettes: [['long', 'Partie longue', 'On part de 501 au lieu de 301.', 'en 501', 'en 301'], ['double', 'Finir par un double', 'La dernière fléchette doit tomber dans l’anneau extérieur ou en plein centre. Après 20 tours chacun, le plus petit reste gagne.', 'on finit par un double', 'on finit comme on veut']],
   aligne: [['manches', 'Manche en', { 1: '1 victoire', 2: '2 victoires', 3: '3 victoires' }], ['ejecter', 'Éjecter un jeton', 'À ton tour, tu peux aussi faire sortir un de tes jetons par le bas : la colonne descend d’un cran. Si les deux couleurs s’alignent d’un coup, c’est celui qui a joué qui gagne.', 'on peut éjecter un jeton', 'sans éjection']],
   bowling: [['piste', 'Piste', { 1: 'Classique', 2: 'Obstacles' }, 'Obstacles : un parcours différent à chaque tour, à contourner en courbant ton geste.'], ['courte', 'Partie courte', '5 tours chacun au lieu de 10.', '5 tours', '10 tours']],
@@ -308,7 +308,7 @@ const BUTS = {
   aligne: 'Chacun son tour, glisse le doigt sur la grille pour choisir une colonne, puis lâche ton jeton. Le premier qui en aligne quatre gagne, en ligne, en colonne ou en diagonale.',
   mots: 'Un mot est caché, le même pour vous deux, et vous le cherchez en même temps. Tu as six essais. Vert : la lettre est à sa place. Jaune : elle est ailleurs dans le mot. Les accents ne comptent pas : É s’écrit E. Le plus rapide marque le point.',
   murs: 'Amène ton pion de l’autre côté du plateau avant l’autre. À ton tour, avance d’une case ou pose un mur pour rallonger son chemin. Il doit toujours rester un passage.',
-  domino: 'Le premier qui a posé tous ses dominos marque les points restés dans la main de l’autre. Si tout est bloqué, c’est celui qui en a le moins en main. On redonne jusqu’au but.',
+  domino: 'Le premier qui a posé tous ses dominos marque les points restés dans la main de l’autre. Rien à poser ? La pioche se fait toute seule. Si tout est bloqué, c’est celui qui en a le moins en main. On redonne jusqu’au but.',
 };
 const EFFETS = {
   E: 'Vous échangez toutes vos cartes. Parfait quand l’autre crie Zou.', V: 'Dévoile une carte de l’autre jusqu’à ce qu’elle soit jouée, puis tu rejoues.', T: 'Vos deux mains sont mélangées, puis repartagées à égalité.',

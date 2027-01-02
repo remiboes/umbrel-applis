@@ -5,16 +5,16 @@ JEUX.domino = (() => {
   const CLACS = ['dom-clac-1-f755e976.mp3', 'dom-clac-2-d1f2b1c2.mp3', 'dom-clac-3-bb4b70fd.mp3', 'dom-clac-4-64f1f0b4.mp3'], MELANGE = 'dom-melange-da4d3d90.mp3';
   const { borne, doux } = Plateau, rad = d => d * Math.PI / 180;
   let RANG = 5.5; // demi-largeur d'un rang, en largeurs de domino : plus l'écran est court, plus les rangs sont longs
-  let el, zone, p, manche, vu, pieces = [], choix = null, sc = null, taille = '', jeton = 0, tire = null, glisse = false, dispo = null, derniere = 0;
+  let el, zone, p, manche, vu, pieces = [], choix = null, sc = null, taille = '', jeton = 0, tire = null, glisse = false, dispo = null, derniere = 0, suite = Promise.resolve(), passage = 0, cadence = 130;
   const nomDom = d => `${d[0]} et ${d[1]}`, cle = d => d.join('-'), tri = d => d[0] > d[1] ? [d[1], d[0]] : d;
   const precharger = () => { Plateau.charger().catch(() => {}); Sons.preparer([...CLACS, MELANGE]); };
   const clac = (vol, vitesse = 1, x = 0) => Plateau.bruit(CLACS, vol, vitesse, sc ? (x - sc.W / 2) / sc.W : 0);
 
   function monter(e, partie) {
-    el = e; el.classList.add('plat'); manche = null; p = null; choix = null; tire = null; taille = ''; pieces = [];
+    el = e; el.classList.add('plat'); manche = null; p = null; choix = null; tire = null; taille = ''; pieces = []; suite = Promise.resolve(); passage++;
     const j = ++jeton;
     vu = partie.evts.at(-1)?.n ?? 0;
-    el.innerHTML = `${entete()}<div class="marque"><div class="moi"><span>Toi</span><b></b></div><small></small><div class="autre"><b></b><span>${esc(S.autre)}</span></div></div><div class="zone"><p class="attend">On sort les dominos…</p></div><div class="etat"><div aria-live="polite"><b></b><small></small></div><button class="action"></button></div><p class="bulle autre"></p><p class="bulle moi"></p><p class="banniere"></p>${reactions()}${fin()}`;
+    el.innerHTML = `${entete()}<div class="marque"><div class="moi"><span>Toi</span><b></b></div><small></small><div class="autre"><b></b><span>${esc(S.autre)}</span></div></div><div class="zone"><p class="attend">On sort les dominos…</p><span class="tas" role="img" hidden></span></div><div class="etat"><div aria-live="polite"><b></b><small></small></div></div><p class="bulle autre"></p><p class="bulle moi"></p><p class="banniere"></p>${reactions()}${fin()}`;
     zone = el.querySelector('.zone');
     el.onclick = clic; zone.onpointerdown = appui; zone.onpointermove = bouge; zone.onpointerup = lache; zone.onpointercancel = () => reposer(); addEventListener('resize', redim); precharger();
     Plateau.charger().then(() => {
@@ -23,7 +23,7 @@ JEUX.domino = (() => {
     }).catch(err => { if (j !== jeton) return; console.error(err); const t = zone.querySelector('.attend'); if (t) t.textContent = navigator.onLine ? 'Ce téléphone n’arrive pas à afficher la table.' : 'Pas de connexion. Reviens dans un instant.'; });
   }
   const redim = () => { if (p) ranger(p); };
-  function demonter() { jeton++; clearTimeout(relance); pause = 0; removeEventListener('resize', redim); el.onclick = null; p = null; tire = null; if (sc) { sc.fermer(); sc = null; } }
+  function demonter() { jeton++; passage++; clearTimeout(relance); pause = 0; removeEventListener('resize', redim); el.onclick = null; p = null; tire = null; if (sc) { sc.fermer(); sc = null; } }
 
   // --- Les pièces : une face d'ivoire aux points creusés, un rivet de laiton, un dos d'ébène ---
   const DOMINO_V = 'attribute vec4 aDom;varying vec4 vDom;varying vec3 vPl,vNl;varying vec3 b0,b1,b2;';
@@ -141,10 +141,12 @@ void facer(inout vec3 col){
       const e = prendre(c.d, ['pioche']); e.c = c; e.ou = [x, y, L * m.sm, m.hm]; places.push([e, 'main', vise(x, y, 26 + (leve ? 9 : 0) + (choix === cle(c.d) ? 8 : 0), L * m.sm * .955, tourner(0, PENTE)), leve || !q.tour ? 0 : 1]);
     });
     // la main de l'autre : des dos, puis ses dominos à la fin de la donne
-    const sien = Array.isArray(q.autre) ? q.autre : Array(q.autre).fill(null), tas = q.pioche ? Math.ceil(q.pioche / 4) : 0, large = m.W - 24 - (tas ? 8 + tas * 24 : 0), pa = Math.min(31, large / Math.max(1, sien.length));
+    const sien = Array.isArray(q.autre) ? q.autre : Array(q.autre).fill(null), tas = q.pioche ? Math.ceil(q.pioche / 4) : 0, large = m.W - 24 - (tas ? 38 + tas * 24 : 0), pa = Math.min(31, large / Math.max(1, sien.length));
     for (const [n, d] of sien.entries()) { const e = prendre(d, ['autre', 'pioche']); places.push([e, 'autre', vise(12 + large / 2 + (n - (sien.length - 1) / 2) * pa, m.oy + 24, 16, 21.5, tourner(0, d ? .2 : .42, !d)), 0]); }
     // la pioche, en petits tas
     [...libre].forEach((e, n) => { e.d = null; const k = Math.floor(n / 4); places.push([e, 'pioche', { ...vise(m.W - 22 - k * 24, m.oy + 31, 0, 21.5, tourner((n * 37 % 7) - 3, 0, true)), y: (n % 4 + .5) * 21.5 * E }, 0]); });
+
+    compter(q.pioche, m.W - 14 - tas * 24);
 
     const avant = sc.vue, vue = { u: m.u, x: m.cx, y: m.cy }, now = performance.now(), bascule = avant && !direct && (Math.abs(avant.u - vue.u) > .1 || Math.abs(avant.x - vue.x) > .5 || Math.abs(avant.y - vue.y) > .5);
     if (neuf || direct || !avant) cadrer(vue); else if (bascule) sc.va = { de: { ...avant }, a: vue, t0: now, ms: 420 };
@@ -159,7 +161,7 @@ void facer(inout vec3 col){
       const v = { t0: now, ms: 400, de: { x: e.x, y: e.y, z: e.z, s: e.s, q: e.q.clone() }, arc: 0 };
       if (neuf) { v.t0 = derniere + (lieu === 'pioche' ? 0 : 60 + don++ * 62); v.ms = 380; v.arc = lieu === 'pioche' ? 10 : 60; v.son = lieu === 'pioche' ? 0 : .22; }
       else if (lieu === 'chaine' && de !== 'chaine') { v.ms = de === 'main' ? 430 : 620; v.arc = de === 'main' ? 34 : 80; v.bord = bord; v.pose = true; }
-      else if (lieu === 'main' && de === 'pioche' || lieu === 'autre' && de === 'pioche') { v.t0 += don++ * 130; v.ms = 460; v.arc = 70; v.son = .3; }
+      else if (lieu === 'main' && de === 'pioche' || lieu === 'autre' && de === 'pioche') { v.t0 += don++ * cadence; v.ms = 460; v.arc = 70; v.son = .3; }
       else if (de !== lieu) v.arc = 40;
       e.va = v;
     }
@@ -180,13 +182,15 @@ void facer(inout vec3 col){
       const bas = sc.pose(new T.RoundedBoxGeometry(m.W - 10, 17, 9, 4, 4), sc.mat('#fff', .32, 0, mt)); bas.position.set(x, 8, z + m.hm * .5 + 2); sc.chevalet.push(dos, bas);
     }
   }
+  /** Le nombre de dominos qui restent, à côté de la pioche. */
+  function compter(n, x) { const t = zone.querySelector('.tas'); t.hidden = !n; poserTexte(t, String(n)); t.setAttribute('aria-label', `${n} à piocher`); t.style.right = `${zone.clientWidth - x}px`; }
   /** Des boutons transparents, posés exactement sur les dominos de ma main. */
   function boutons(q, m) {
-    const vus = new Set();
+    const vus = new Set(), d = q.evts.at(-1), neuve = q.tour && d?.t === 'pioche' && d.j && d.va ? cle(d.ds.at(-1)) : '';
     for (const e of pieces) if (e.lieu === 'main') {
       const k = cle(e.d); vus.add(k); let b = zone.querySelector(`.dom[data-d="${k}"]`);
       if (!b) { b = document.createElement('button'); b.dataset.d = k; b.setAttribute('aria-label', nomDom(e.d)); zone.append(b); }
-      const [x, y, l, h] = e.ou, leve = e.c.c && q.tour; b.className = `dom main${leve ? ' jouable' : ''}`; b.style.cssText = `left:${x - l / 2 - 3}px;top:${y - m.oy - h / 2 - 4}px;width:${l + 6}px;height:${h + 8}px`;
+      const [x, y, l, h] = e.ou, leve = e.c.c && q.tour; b.className = `dom main${leve ? ' jouable' : ''}${leve && k === neuve ? ' neuve' : ''}`; b.style.cssText = `left:${x - l / 2 - 3}px;top:${y - m.oy - h / 2 - 4}px;width:${l + 6}px;height:${h + 8}px`;
     }
     zone.querySelectorAll('.dom').forEach(b => { if (!vus.has(b.dataset.d)) b.remove(); });
   }
@@ -262,39 +266,71 @@ void facer(inout vec3 col){
 
   const pts = n => `${n} point${n > 1 ? 's' : ''}`;
   function conseil(q) {
-    const d = q.evts.at(-1), ok = q.main.some(m => m.c), nom = S.autre;
+    const d = q.evts.at(-1), nom = S.autre;
     if (q.fini) return q.restes ? `${pts(q.restes[0])} en main contre ${q.restes[1]}` : '';
     if (q.pause) return q.pause.g === 'nul' ? `Égalité, ${pts(q.restes[0])} partout. La suite arrive…` : `${q.pause.g === 'moi' ? 'Tu marques' : `${nom} marque`} ${pts(q.pause.pts)}. La suite arrive…`;
-    if (!q.tour) return !S.present ? 'Hors ligne, la partie attend' : d?.t === 'pioche' && d.j ? 'Tu as pioché' : 'Joue en ce moment';
+    if (!q.tour) return !S.present ? 'Hors ligne, la partie attend' : d?.t === 'pioche' && !d.j && d.va ? `A pioché ${nb(d.nb)}` : 'Joue en ce moment';
     if (choix) return q.main.find(m => cle(m.d) === choix)?.c.length > 1 ? 'Choisis un des deux bouts' : q.chaine.length ? 'Pose-le au bout de la chaîne' : 'Pose-le sur la table';
-    if (!ok) return 'Rien ne va, pioche';
-    if (d?.t === 'passe' && !d.j) return `${S.autre} ne peut pas jouer, à toi encore`;
-    if (d?.t === 'pioche' && !d.j) return `${S.autre} a pioché ${d.nb > 1 ? d.nb + ' dominos' : ''}`;
+    if (d?.t === 'pioche' && d.j && d.va) return 'Pose ton nouveau domino';
+    if (d?.t === 'passe' && !d.j || d?.t === 'pioche' && !d.j) return `${nom} passe, à toi`;
     return q.chaine.length ? 'Pose un domino levé' : 'Pose le premier domino';
   }
 
+  const nb = n => `${n} domino${n > 1 ? 's' : ''}`;
   const conseiller = () => poserTexte(el.querySelector('.etat small'), conseil(p));
+  /** Les coups s'enchaînent dans l'ordre : le domino posé, puis ce que chacun pioche tout seul, et seulement alors la main à celui qui peut jouer. */
   function maj(q) {
     if (!q || !el) return;
-    const tourne = p && !p.tour && q.tour, neuve = p && p.id !== q.id;
-    if (neuve) vu = 0;
+    const n = q.evts.at(-1)?.n ?? 0;
+    if (!p || p.id !== q.id) { passage++; suite = Promise.resolve(); vu = n; return montrer(q); }
+    const j = passage, neufs = q.evts.filter(e => e.n > vu), trou = neufs.length && neufs[0].n > vu + 1;
+    vu = Math.max(vu, n);
+    suite = suite.then(async () => { if (j !== passage) return; if (neufs.length && !trou && !document.hidden) await derouler(q, neufs, j); if (j === passage) montrer(q); }).catch(e => { console.error(e); if (j === passage) montrer(q); });
+  }
+  const attendre = ms => new Promise(f => setTimeout(f, ms));
+  /** Retrouve la table après chaque évènement, en remontant le temps depuis l'état reçu. */
+  function etapes(q, evts) {
+    const neuve = evts.some(e => e.t === 'donne'), l = [];
+    let t = { ...q, main: q.main.map(m => ({ ...m, c: '' })), autre: Array.isArray(q.autre) ? q.autre.length : q.autre, tour: false, pause: null, fini: null, restes: null, points: neuve ? q.points : p.points, score: p.score };
+    for (const e of [...evts].reverse()) {
+      l.unshift([e, { ...t, evts: [e] }]);
+      if (e.t === 'donne') break; // avant, c'était une autre donne
+      if (e.t === 'pioche') { if (e.j && !e.ds) return null; t = { ...t, pioche: t.pioche + e.nb, ...(e.j ? { main: t.main.filter(m => !e.ds.some(d => cle(d) === cle(m.d))) } : { autre: t.autre - e.nb }) }; }
+      if (e.t === 'pose') { if (!e.c) return null; const g = e.c === 'g' && t.chaine.length > 1; t = { ...t, chaine: g ? t.chaine.slice(1) : t.chaine.slice(0, -1), debut: t.debut - (g ? 1 : 0), ...(e.j ? { main: [...t.main, { d: e.d, c: '' }] } : { autre: t.autre + 1 }) }; }
+    }
+    return l;
+  }
+  async function derouler(q, evts, j) {
+    const l = etapes(q, evts); if (!l) return;
+    const vite = l.length > 4 ? .6 : 1, titre = (e, t) => { poserTexte(el.querySelector('.etat b'), e.j ? 'À toi' : S.autre); poserTexte(el.querySelector('.etat small'), t); };
+    for (const [e, t] of l) {
+      const deja = p.chaine.length === t.chaine.length;
+      if (e.t === 'pioche') { // un temps pour comprendre, puis les dominos viennent un par un
+        titre(e, e.j ? 'Rien à poser, tu pioches' : 'Rien à poser, pioche'); if (e.j) banniere('Rien à poser, tu pioches');
+        await attendre((e.j ? 750 : 500) * vite); if (j !== passage) return;
+        cadence = Math.min(150, 1000 / e.nb); choix = null; tire = null; p = t; ranger(t); tete(t); if (e.j) vibrer(10);
+        await attendre((calme.matches ? 250 : e.nb * cadence + 420) + (e.j ? 200 : 0)); cadence = 130; if (j !== passage) return;
+        if (!e.va) { titre(e, e.j ? 'Toujours rien, tu passes' : 'Toujours rien, passe'); await attendre(800 * vite); if (j !== passage) return; }
+        continue;
+      }
+      choix = null; tire = null; p = t; ranger(t); tete(t);
+      if (e.t === 'pose') await attendre(deja || calme.matches ? 420 : 680);
+      if (e.t === 'donne') banniere(`Donne ${q.donne}`);
+      if (e.t === 'passe') { titre(e, e.j ? 'Rien à poser, pioche vide' : 'Ne peut pas jouer'); banniere(e.j ? 'Tu passes' : `${S.autre} passe`); Sons.jouer('passe'); await attendre(1000 * vite); }
+      if (e.t === 'bloque') { banniere('Jeu bloqué'); Sons.jouer('passe'); await attendre(1000); }
+      if (j !== passage) return;
+    }
+  }
+  const tete = q => majEntete(el, q, nb(Array.isArray(q.autre) ? q.autre.length : q.autre));
+  function montrer(q) {
+    const tourne = p && !p.tour && q.tour;
     if (!q.tour || choix && !q.main.some(m => cle(m.d) === choix)) choix = null;
     if (tire && !q.tour) tire = null;
     el.querySelector('.marque').hidden = !q.options.points; // avant de mesurer la table
-    p = q; ranger(q);
-    for (const e of q.evts) if (e.n > vu) {
-      if (e.t === 'passe') { banniere(e.j ? 'Tu passes' : `${S.autre} passe`); Sons.jouer('passe'); }
-      if (e.t === 'donne') banniere(`Donne ${q.donne}`);
-      if (e.t === 'bloque') { banniere('Jeu bloqué'); Sons.jouer('passe'); }
-    }
-    vu = Math.max(vu, q.evts.at(-1)?.n ?? 0);
-    const n = Array.isArray(q.autre) ? q.autre.length : q.autre;
-    majEntete(el, q, `${n} domino${n > 1 ? 's' : ''}`);
-    const t = el.querySelector('.etat'), b = t.querySelector('.action');
+    p = q; ranger(q); tete(q);
+    const t = el.querySelector('.etat');
     poserTexte(t.querySelector('b'), q.fini ? 'Partie finie' : q.pause ? (q.pause.g === 'moi' ? 'Gagné !' : q.pause.g === 'nul' ? 'Donne nulle' : 'Perdu…') : q.tour ? 'À toi' : S.autre);
     poserTexte(t.querySelector('small'), conseil(q));
-    b.hidden = !!q.fini || !!q.pause; b.disabled = (!q.tour || !q.pioche || q.main.some(m => m.c));
-    poserTexte(b, q.pioche ? `Piocher (${q.pioche})` : 'Pioche vide');
     if (tourne && !document.hidden) { vibrer(20); Sons.jouer('tour'); }
     const s = el.querySelector('.marque'), but = q.options.points || 0;
     if (but) { [s.querySelector('.moi b'), s.querySelector('.autre b')].forEach((x, k) => { if (x.textContent && x.textContent !== String(q.points[k])) x.animate([{ scale: 1.5 }, { scale: 1 }], 450); poserTexte(x, String(q.points[k])); }); poserTexte(s.querySelector('small'), `en ${but} points`); }
@@ -325,13 +361,12 @@ void facer(inout vec3 col){
   function clic(ev) {
     const b = ev.target.closest('button'); if (!b || !p || attente || glisse) return;
     if (!p.tour) return;
-    if (b.classList.contains('action')) { vibrer(8); return jouer('domino', { t: 'pioche' }); }
     if (b.dataset.cote) { const m = p.main.find(x => cle(x.d) === choix); return m && poser(m, b.dataset.cote); }
     if (!b.classList.contains('main')) return;
     const m = p.main.find(x => cle(x.d) === b.dataset.d); if (!m) return;
     if (!m.c) { vibrer(10); Sons.jouer('refus'); return; }
     if (m.c.length === 1) return poser(m, m.c);
-    choix = choix === cle(m.d) ? null : cle(m.d); maj(p);
+    choix = choix === cle(m.d) ? null : cle(m.d); ranger(p); conseiller();
   }
   return { monter, maj, demonter, precharger, couleur: () => '#f5b53d', serpent };
 })();
