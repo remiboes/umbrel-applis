@@ -188,7 +188,7 @@ const route = () => decodeURIComponent(location.hash.slice(1));
 const nomMode = (jeu, o) => o.mode === 'zinzin' ? 'Zou zinzin' : o.mode === 'obstacles' ? 'Bowling à obstacles' : NOMS[jeu];
 let peint = '', monte = '';
 
-function afficher(html) { if (html !== peint) { const y = scrollY; $('#vue').innerHTML = peint = html; scrollTo(0, y); } }
+function afficher(html) { if (html !== peint) { const y = scrollY, z = $('.jouer')?.scrollTop; $('#vue').innerHTML = peint = html; scrollTo(0, y); if (z && $('.jouer')) $('.jouer').scrollTop = z; } }
 
 function peindre() {
   if (!S) return;
@@ -266,10 +266,11 @@ function accueil() {
   const [a, b] = total(), k = jeuScene(), p = enCours(k), v = S.victoires[k], envoye = S.defi?.de && S.defi.jeu === k, n = Object.keys(NOMS).length % 4;
   const action = !S.autre ? '<button class="gros" data-inviter>Inviter un ami</button>' : envoye ? '<button class="gros" data-retirer>Annuler</button>' : p ? `<a class="gros" href="#jeu/${k}">Reprendre</a>` : `<a class="gros" href="#pre/${k}">Jouer</a>`;
   const ligne = !S.autre ? 'Il te faut un adversaire' : envoye ? `On attend ${esc(S.autre)}…` : p ? `${p.tour ? 'À toi de jouer' : `Au tour de ${esc(S.autre)}`}${v ? `, ${v.join(' à ')}` : ''}` : v ? v.join(' à ') : 'Nouveau';
-  return `<section class="scene"><div class="plan">${S.autre ? `<a href="#pre/${k}" aria-label="${NOMS[k]}, règles et défi">${grande(k)}</a>` : grande(k)}
+  const blocs = demandes() + proposerNotifs();
+  return `<section class="scene jouer${blocs ? ' avec' : ''}" style="--rangs:${Math.floor(Object.keys(NOMS).length / 4) + 1}"><div class="plan">${S.autre ? `<a href="#pre/${k}" aria-label="${NOMS[k]}, règles et défi">${grande(k)}</a>` : grande(k)}
 <div class="tete">${pastille()}${S.autre ? `<a class="points" href="#duels" aria-label="Duels : ${a} à ${b}"><span>${a}</span><span>${b}</span></a>` : ''}</div>
 <div class="legende"><div><h1>${NOMS[k]}</h1><p>${ligne}</p></div>${action}</div></div>
-${demandes()}${proposerNotifs()}<div class="grille">${Object.keys(NOMS).map(j => {
+${blocs}<div class="grille">${Object.keys(NOMS).map(j => {
     const moi = S.autre && enCours(j)?.tour;
     return `<button data-scene="${j}" aria-pressed="${j === k}" aria-label="${NOMS[j]}${moi ? ', à toi de jouer' : ''}">${vignette(j)}<b>${SCENES[j].court}</b>${moi ? '<i class="point"></i>' : ''}</button>`;
   }).join('')}<button class="hasard" data-hasard style="grid-column:span ${4 - n}">${n === 3 ? 'Au hasard' : 'Un jeu au hasard'}</button></div></section>`;
@@ -529,7 +530,7 @@ document.addEventListener('click', async e => {
   else if ('amis' in d) feuilleAmis();
   else if (d.ami) { $('#feuille').close(); choisir(+d.ami); peindre(); }
   else if (d.scene) { const change = d.scene !== jeuScene(); mettreEnScene(d.scene); if (change) changerScene(); } // le jeu s'ouvre par son image ou son bouton, jamais par sa vignette
-  else if ('hasard' in d) { const l = Object.keys(NOMS).filter(k => k !== jeuScene()); mettreEnScene(l[Math.floor(Math.random() * l.length)]); scrollTo(0, 0); changerScene(); }
+  else if ('hasard' in d) { const l = Object.keys(NOMS).filter(k => k !== jeuScene()); mettreEnScene(l[Math.floor(Math.random() * l.length)]); $('.jouer').scrollTop = 0; changerScene(); }
   else if ('filtre' in d) { filtre = d.filtre; changerScene(); }
   else if ('regles' in d) $('.regles').scrollIntoView({ behavior: calme.matches ? 'auto' : 'smooth' });
   else if (d.demande) { b.disabled = true; if (await envoyer('demande', { ami: +d.demande, oui: 'oui' in d }) && 'oui' in d) { choisir(+d.demande); peindre(); } }
