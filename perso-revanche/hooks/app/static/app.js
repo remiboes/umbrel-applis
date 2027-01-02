@@ -256,7 +256,7 @@ const grande = k => `<img src="${SCENES[k].haute}" alt="" decoding="sync">`;
 const vignette = k => `<img src="${SCENES[k].large}" alt="" decoding="sync"${SCENES[k].vers ? ` style="object-position:${SCENES[k].vers}"` : ''}>`;
 const numero = n => n > 99 ? ' class="long"' : '';
 /** Un fondu quand on change de jeu, jamais quand l'état du serveur change. */
-function changerScene() { peindre(); if (!calme.matches) $('#vue .plan img')?.animate([{ opacity: .25, transform: 'scale(1.03)' }, { opacity: 1, transform: 'none' }], { duration: 260, easing: 'ease-out' }); }
+function changerScene() { peindre(); if (!calme.matches) $('#vue .plan img')?.animate([{ opacity: .25 }, { opacity: 1 }], { duration: 260, easing: 'ease-out' }); }
 let images = null;
 /** Toutes les images d'avance, pour que chaque jeu s'affiche dès qu'on le touche. */
 function chargerImages() { images ??= Object.keys(NOMS).flatMap(k => [SCENES[k].large, SCENES[k].haute]).map(u => Object.assign(new Image(), { src: u })); }
@@ -528,7 +528,7 @@ document.addEventListener('click', async e => {
   else if (d.refuser) { await envoyer('defi', { ami: +d.de, id: d.refuser, oui: false }); }
   else if ('amis' in d) feuilleAmis();
   else if (d.ami) { $('#feuille').close(); choisir(+d.ami); peindre(); }
-  else if (d.scene) { if (d.scene === jeuScene() && S.autre) location.hash = 'pre/' + d.scene; else { mettreEnScene(d.scene); changerScene(); } }
+  else if (d.scene) { const change = d.scene !== jeuScene(); mettreEnScene(d.scene); if (change) changerScene(); } // le jeu s'ouvre par son image ou son bouton, jamais par sa vignette
   else if ('hasard' in d) { const l = Object.keys(NOMS).filter(k => k !== jeuScene()); mettreEnScene(l[Math.floor(Math.random() * l.length)]); scrollTo(0, 0); changerScene(); }
   else if ('filtre' in d) { filtre = d.filtre; changerScene(); }
   else if ('regles' in d) $('.regles').scrollIntoView({ behavior: calme.matches ? 'auto' : 'smooth' });
