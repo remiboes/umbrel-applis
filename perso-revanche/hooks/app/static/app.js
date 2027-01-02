@@ -137,20 +137,52 @@ function majEntete(el, p, sous) {
   poserTexte(el.querySelector('.score'), `${p.score[0]} à ${p.score[1]}`);
 }
 const poserTexte = (e, t) => { if (e.textContent !== t) e.textContent = t; };
-const fin = () => '<div class="fin" hidden><p class="f1"></p><p class="f2"></p><p class="f3"></p><button data-revanche></button><a href="#">Retour à l’accueil</a></div>';
+// --- La fin : une carte monte du bas, le plateau reste visible au-dessus ---
+const fin = () => `<div class="fin" hidden><section aria-live="polite"><h2></h2><p class="detail"></p><div class="volets">${['moi', 'autre'].map(q => `<div class="${q}"><span class="volet"><i></i><i></i><i></i><i></i></span><span class="nom">${q === 'moi' ? rond(S.moi, 'moi') : rond(S.autre, 'autre')}<span>${q === 'moi' ? 'Toi' : esc(S.autre)}</span></span></div>`).join('')}</div>
+<div class="histoire"><b></b><span></span></div><div class="suite-fin"><a href="#">Les jeux</a><button data-revanche></button></div></section></div>`;
+/** Ce qui a fait la différence, en une ligne. */
+function detailFin(p) {
+  const moi = p.fini === 'moi', nul = p.fini === 'nul', lui = S.autre, g = moi ? 0 : 1, pl = (n, m) => `${n} ${m}${n > 1 ? 's' : ''}`, face = (l, m) => `${pl(l[0], m)} à ${l[1]}`, e = p.evts?.at(-1);
+  switch (p.jeu) {
+    case 'zou': { const n = (moi ? p.autre : p.main).length; return n ? moi ? `Il restait ${pl(n, 'carte')} à ${lui}` : `Il te restait ${pl(n, 'carte')}` : ''; }
+    case 'bataille': return `${moi ? 'Toute sa flotte est coulée' : 'Toute ta flotte est coulée'}, en ${pl((moi ? p.tirs : p.recus).length, 'tir')}`;
+    case 'domino': return p.points.some(Boolean) ? face(p.points, 'point') : p.restes ? `${pl(p.restes[0], 'point')} en main contre ${p.restes[1]}` : '';
+    case 'mancala': return face([p.trous[6], p.trous[13]], 'bille');
+    case 'flechettes': return nul || p.restes[g] ? `Il te reste ${p.restes[0]}, et ${p.restes[1]} à ${lui}` : moi ? `Pile à zéro, il restait ${p.restes[1]} à ${lui}` : `Il te restait ${p.restes[0]}`;
+    case 'bowling': return face(p.cumuls.map(c => c.at(-1) || 0), 'point');
+    case 'billard': return 'Tout s’est joué sur la noire';
+    case 'aligne': return p.pts[0] + p.pts[1] > 1 ? face(p.pts, 'victoire') : nul ? 'Personne n’en aligne quatre' : 'Quatre jetons à la suite';
+    case 'mots': return face(p.points, 'mot');
+    case 'murs': return p.reste > 0 ? moi ? 'Tu as traversé la cour' : `${lui} a traversé la cour` : nul ? '200 coups, et deux chemins égaux' : '200 coups, le plus court chemin gagne';
+    case 'pions': return e?.fin === 'drapeau' ? moi ? 'Tu as pris son drapeau' : 'Ton drapeau est pris' : e?.fin === 'bloque' ? nul ? 'Plus personne ne peut bouger' : moi ? `${lui} ne peut plus bouger` : 'Tu ne peux plus bouger' : nul ? '50 coups sans combat, autant de pièces' : '50 coups sans combat, on compte les pièces';
+    case 'des': return moi ? `Il te restait ${pl(p.nb[0], 'dé')}` : `Il restait ${pl(p.nb[1], 'dé')} à ${lui}`;
+    case 'reflexes': return face(p.points, 'point');
+  }
+  return '';
+}
+function ecrireFin(f, p) {
+  f.classList.toggle('gagne', p.fini === 'moi'); f.classList.toggle('nul', p.fini === 'nul');
+  poserTexte(f.querySelector('h2'), p.fini === 'nul' ? 'Égalité !' : p.fini === 'moi' ? 'Bien joué !' : `${S.autre} gagne`);
+  poserTexte(f.querySelector('.detail'), detailFin(p));
+  f.querySelectorAll('.volet').forEach((v, k) => { // en haut et en bas le nouveau score, et par-dessus l'ancien qui bascule
+    const n = p.score[k], tourne = p.fini === (k ? 'autre' : 'moi'), vieux = tourne ? n - 1 : n;
+    v.classList.toggle('tourne', tourne); v.classList.toggle('long', n > 9); v.setAttribute('role', 'img'); v.setAttribute('aria-label', n);
+    [n, vieux, vieux, n].forEach((x, i) => { v.children[i].dataset.n = x; });
+  });
+  const v = S.victoires[p.jeu], l = S.duels.filter(d => d.jeu === p.jeu).slice(0, 7).reverse();
+  poserTexte(f.querySelector('.histoire b'), v ? `${NOMS[p.jeu]}, ${v.join(' à ')}` : '');
+  f.querySelector('.histoire span').innerHTML = l.map(d => `<i class="${d.g ? 'moi' : 'autre'}"></i>`).join('');
+}
 function majFin(el, p) {
   const f = el.querySelector('.fin'), x = el.querySelector('[data-stop]');
   if (x) x.hidden = !!p.fini;
-  if (!p.fini) { f.hidden = true; clearTimeout(f.t); f.t = 0; return; }
-  f.classList.toggle('gagne', p.fini === 'moi');
-  f.children[0].textContent = p.fini === 'nul' ? 'Personne ne lâche' : p.fini === 'moi' ? 'Bien joué !' : 'Aïe…';
-  f.children[1].textContent = p.fini === 'nul' ? 'Égalité !' : p.fini === 'moi' ? 'Tu gagnes la manche' : `${S.autre} gagne la manche`;
-  f.children[2].textContent = `${p.score[0]} à ${p.score[1]}`;
-  const b = f.children[3];
+  if (!p.fini) { f.hidden = true; el.classList.remove('termine'); clearTimeout(f.t); f.t = 0; return; }
+  ecrireFin(f, p);
+  const b = f.querySelector('[data-revanche]');
   b.dataset.revanche = p.jeu;
   b.disabled = p.pret[0];
   b.textContent = p.pret[0] ? `On attend ${S.autre}…` : p.pret[1] ? 'Accepter la revanche' : 'Revanche';
-  if (f.hidden && !f.t) f.t = setTimeout(() => { f.hidden = false; Sons.jouer(p.fini === 'nul' ? 'depart' : p.fini === 'moi' ? 'victoire' : 'defaite'); }, 1300);
+  if (f.hidden && !f.t) f.t = setTimeout(() => { f.hidden = false; el.classList.add('termine'); Sons.jouer(p.fini === 'nul' ? 'depart' : p.fini === 'moi' ? 'victoire' : 'defaite'); }, 1300);
 }
 
 // --- Ce qui change entre deux états -----------------------------------------
