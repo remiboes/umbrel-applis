@@ -1,0 +1,4 @@
+Bruitages de Murs : aucun fichier à lui. Il reprend, à d'autres hauteurs, ceux de plusieurs autres jeux, tous de Kenney sous licence CC0 1.0 (sources et licences dans les fichiers indiqués) :
+- bille-bois-1 à 3 et dom-clac-1 à 3 : CREDITS-dominos-mancala.txt
+- aligne-table-1 à 3 : CREDITS-aligne.txt
+- flechettes-bois1 et 2 : CREDITS-flechettes.txt

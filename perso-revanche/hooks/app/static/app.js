@@ -279,7 +279,7 @@ function reglageMail({ mail, reglages: m, envois }) {
 }
 
 // Choix avant un défi : gardés sur ce téléphone.
-const opts = garder.lire('revanche-options', { mode: 'classique', cartes: 'EVTKBC', cumul: true, oubli: true, rejoue: false, prise: true, jusqua: true, long: false, double: false, courte: false, piste: 1, points: 20, manches: 1, ejecter: false, lettres: 5, mots: 2, premiere: true });
+const opts = garder.lire('revanche-options', { mode: 'classique', cartes: 'EVTKBC', cumul: true, oubli: true, rejoue: false, prise: true, jusqua: true, long: false, double: false, courte: false, piste: 1, points: 20, manches: 1, ejecter: false, lettres: 5, mots: 2, premiere: true, plateau: 9, distances: true });
 let carteVue = 'E';
 // Règles au choix : [réglage, titre, explication, résumé si activé, résumé si coupé]
 const REGLES = {
@@ -289,6 +289,7 @@ const REGLES = {
   flechettes: [['long', 'Partie longue', 'On part de 501 au lieu de 301.', 'en 501', 'en 301'], ['double', 'Finir par un double', 'La dernière fléchette doit tomber dans l’anneau extérieur ou en plein centre. Après 20 tours chacun, le plus petit reste gagne.', 'on finit par un double', 'on finit comme on veut']],
   aligne: [['manches', 'Manche en', { 1: '1 victoire', 2: '2 victoires', 3: '3 victoires' }], ['ejecter', 'Éjecter un jeton', 'À ton tour, tu peux aussi faire sortir un de tes jetons par le bas : la colonne descend d’un cran. Si les deux couleurs s’alignent d’un coup, c’est celui qui a joué qui gagne.', 'on peut éjecter un jeton', 'sans éjection']],
   bowling: [['piste', 'Piste', { 1: 'Classique', 2: 'Obstacles' }, 'Obstacles : un parcours différent à chaque tour, à contourner en courbant ton geste.'], ['courte', 'Partie courte', '5 tours chacun au lieu de 10.', '5 tours', '10 tours']],
+  murs: [['plateau', 'Plateau', { 7: 'Rapide', 9: 'Classique' }, 'Rapide : 7 cases sur 7 et 6 murs chacun. Classique : 9 sur 9 et 10 murs.', { 7: 'plateau rapide, 6 murs chacun', 9: 'plateau classique, 10 murs chacun' }], ['distances', 'Montrer les distances', 'Le nombre de cases qu’il reste à chacun par le plus court chemin.', 'distances affichées', 'distances cachées']],
   mots: [['lettres', 'Longueur des mots', { 5: '5 lettres', 6: '6 lettres', 7: '7 lettres' }], ['mots', 'Premier à', { 2: '2 mots', 3: '3 mots' }], ['premiere', 'Première lettre donnée', 'Elle est déjà posée au début de chaque essai.', 'avec la première lettre', 'sans la première lettre']],
 };
 const BUTS = {
@@ -391,7 +392,7 @@ function feuilleDefi() {
   const f = $('#feuille'), x = S.connecte && S.compte.complet && S.amis.find(x => x.defi && !x.defi.de && !occupe(x.id)), d = x?.defi;
   if (!d) { if (f.open && f.dataset.quoi === 'defi') f.close(); return; }
   if (f.open && f.dataset.id === d.id) return;
-  const o = d.options, t = TUILES[d.jeu], r = d.jeu === 'zou' ? [o.cumul && 'les +2 se cumulent', !o.oubli && 'oublier Zou ne coûte rien'].filter(Boolean).join(', ') : (REGLES[d.jeu] || []).filter(g => g[0] !== 'piste').map(g => typeof g[2] === 'object' ? (o[g[0]] ? 'en ' : '') + g[2][o[g[0]]].toLowerCase() : o[g[0]] ? g[3] : g[4]).join(', ');
+  const o = d.options, t = TUILES[d.jeu], r = d.jeu === 'zou' ? [o.cumul && 'les +2 se cumulent', !o.oubli && 'oublier Zou ne coûte rien'].filter(Boolean).join(', ') : (REGLES[d.jeu] || []).filter(g => g[0] !== 'piste').map(g => g[4]?.[o[g[0]]] && typeof g[4] === 'object' ? g[4][o[g[0]]] : typeof g[2] === 'object' ? (o[g[0]] ? 'en ' : '') + g[2][o[g[0]]].toLowerCase() : o[g[0]] ? g[3] : g[4]).join(', ');
   f.innerHTML = `<div class="affiche" style="background:${t.fond}"><svg aria-hidden="true" ${cadrage(d.jeu)}>${t.art}</svg></div><h2 id="feuille-titre">${esc(x.nom)} te défie !</h2><p><b>${nomMode(d.jeu, o)}</b>${r ? ` : ${r}.` : '.'}</p><button class="gros sombre" data-accepter="${d.id}" data-de="${x.id}" data-jeu="${d.jeu}">Jouer</button><button class="texte" data-refuser="${d.id}" data-de="${x.id}">Pas maintenant</button>`;
   f.dataset.quoi = 'defi'; f.dataset.id = d.id; if (!f.open) f.showModal();
 }
