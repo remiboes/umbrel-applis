@@ -286,7 +286,7 @@ function reglageMail({ mail, reglages: m, envois }) {
 }
 
 // Choix avant un défi : gardés sur ce téléphone.
-const opts = garder.lire('revanche-options', { mode: 'classique', cartes: 'EVTKBC', cumul: true, oubli: true, rejoue: false, prise: true, jusqua: true, long: false, double: false, courte: false, piste: 1, points: 20, manches: 1, ejecter: false, limite: 1, lettres: 5, mots: 2, premiere: true, plateau: 9, distances: true });
+const opts = garder.lire('revanche-options', { mode: 'classique', cartes: 'EVTKBC', cumul: true, oubli: true, rejoue: false, prise: true, jusqua: true, long: false, double: false, courte: false, piste: 1, points: 20, manches: 1, ejecter: false, limite: 1, lettres: 5, mots: 2, premiere: true, plateau: 9, distances: true, des: 5, jokers: true });
 let carteVue = 'E';
 // Règles au choix : [réglage, titre, explication, résumé si activé, résumé si coupé]
 const REGLES = {
@@ -297,6 +297,7 @@ const REGLES = {
   aligne: [['manches', 'Manche en', { 1: '1 victoire', 2: '2 victoires', 3: '3 victoires' }], ['ejecter', 'Éjecter un jeton', 'À ton tour, tu peux aussi faire sortir un de tes jetons par le bas : la colonne descend d’un cran. Si les deux couleurs s’alignent d’un coup, c’est celui qui a joué qui gagne.', 'on peut éjecter un jeton', 'sans éjection']],
   bowling: [['piste', 'Piste', { 1: 'Classique', 2: 'Obstacles' }, 'Obstacles : un parcours différent à chaque tour, à contourner en courbant ton geste.'], ['courte', 'Partie courte', '5 tours chacun au lieu de 10.', '5 tours', '10 tours']],
   murs: [['plateau', 'Plateau', { 7: 'Rapide', 9: 'Classique' }, 'Rapide : 7 cases sur 7 et 6 murs chacun. Classique : 9 sur 9 et 10 murs.', { 7: 'plateau rapide, 6 murs chacun', 9: 'plateau classique, 10 murs chacun' }], ['distances', 'Montrer les distances', 'Le nombre de cases qu’il reste à chacun par le plus court chemin.', 'distances affichées', 'distances cachées']],
+  des: [['des', 'Dés chacun', { 3: '3 dés', 5: '5 dés' }, '', { 3: '3 dés chacun', 5: '5 dés chacun' }], ['jokers', 'Les 1 sont des jokers', 'Un 1 compte pour n’importe quelle face : on n’annonce donc jamais de 1.', 'les 1 sont des jokers', 'sans joker']],
   mots: [['limite', 'Mode', { 1: 'Classique', 2: 'Essais illimités' }, 'Classique : six essais, et si personne ne trouve, le mot va à celui qui a le plus de points (2 par lettre bien placée, 1 par lettre découverte). Essais illimités : on cherche jusqu’à trouver, en cinq minutes au plus.', { 1: 'classique, six essais', 2: 'essais illimités' }], ['lettres', 'Longueur des mots', { 5: '5 lettres', 6: '6 lettres', 7: '7 lettres' }], ['mots', 'Premier à', { 2: '2 mots', 3: '3 mots' }], ['premiere', 'Première lettre donnée', 'Elle est déjà posée au début de chaque essai.', 'avec la première lettre', 'sans la première lettre']],
 };
 const BUTS = {
@@ -309,7 +310,7 @@ const BUTS = {
   mots: 'Un mot est caché, le même pour vous deux, et vous le cherchez en même temps. Le premier qui le trouve le gagne. Vert : la lettre est à sa place. Jaune : elle est ailleurs dans le mot. Les accents ne comptent pas : É s’écrit E.',
   murs: 'Amène ton pion de l’autre côté du plateau avant l’autre. À ton tour, avance d’une case ou pose un mur pour rallonger son chemin. Il doit toujours rester un passage.',
   pions: 'Avance tes pièces sans que l’autre sache lesquelles sont fortes, et prends son drapeau.',
-  des: 'Chacun cache ses dés et annonce un total. À toi de sentir quand l’autre bluffe.',
+  des: 'Tu vois tes dés, pas ceux de l’autre. Chacun son tour, annonce combien de dés d’une face il y a en tout, toujours plus haut. Si tu n’y crois plus, crie « Menteur ! » et on compte : celui qui se trompe perd un dé. Plus de dés, c’est perdu.',
   reflexes: 'Une série de petites épreuves de quelques secondes. Le plus rapide marque le point.',
   domino: 'Le premier qui a posé tous ses dominos marque les points restés dans la main de l’autre. Rien à poser ? La pioche se fait toute seule. Si tout est bloqué, c’est celui qui en a le moins en main. On redonne jusqu’au but.',
 };
