@@ -1,0 +1,40 @@
+Bruitages de Réflexes (refl-*.mp3)
+Licence de tous les enregistrements : CC0 1.0, domaine public (https://creativecommons.org/publicdomain/zero/1.0/), sans obligation de crédit.
+Copie utilisée : paquet npm game-sound-effects 0.2.6, dossier public/sounds, dont le README et la LICENSE confirment « CC0 1.0 »
+(https://registry.npmjs.org/game-sound-effects/-/game-sound-effects-0.2.6.tgz) ; l'origine de chaque fichier est relevée dans
+https://github.com/ChrisWu132/game-sfx/blob/main/more-sounds.json
+Modifications : début et fin coupés, fondu, volume égalisé, mono.
+
+refl-tambour-1  OpenGameArt, « basic-sound-effects/tom1_0.mp3 »
+refl-tambour-2  OpenGameArt, « basic-sound-effects/tom3_0.mp3 »
+refl-tambour-3  OpenGameArt, « basic-sound-effects/tom6_0.mp3 »
+refl-rideau-1   OpenGameArt, « 100-cc0-sfx-2/sfx_100_v2/sfx100v2_air_02.ogg »
+refl-rideau-2   Kenney, « RPG Audio », https://kenney.nl/assets/rpg-audio, cloth1
+refl-pop-1      OpenGameArt, « 3-pop-sounds/3pops/3pops/pop3.ogg »
+refl-pop-2      OpenGameArt, « 3-pop-sounds/3pops/3pops/pop1.ogg »
+refl-pop-3      OpenGameArt, « pop-sounds-0/pop6.wav »
+refl-eclate     OpenGameArt, « pop-sounds-0/pop5.wav »
+refl-pouet      OpenGameArt, « bicycle-sounds/bicycle_sounds/bicycle_horn-1.wav »
+refl-maillet-1  OpenGameArt, « 100-cc0-metal-and-wood-sfx/100-CC0-wood-metal-SFX/wood_hammer_02.ogg »
+refl-maillet-2  OpenGameArt, « 75-cc0-breaking-falling-hit-sfx/sfx_breaking_and_falling/bfh1_wood_hit_01.ogg »
+refl-couic-1    OpenGameArt, « squish-sounds-effects/squish_01_0.mp3 »
+refl-couic-2    OpenGameArt, « squish-sounds-effects/squish_03.mp3 »
+refl-ressort    OpenGameArt, « 100-cc0-sfx/100-CC0-SFX_0/spring_04.ogg »
+refl-mouton-1   OpenGameArt, « baby-animals-sounds-pack/baby-animals_0/Baa.ogg »
+refl-mouton-2   OpenGameArt, « sheep-baa/sheep_baa_0.ogg »
+refl-canard     https://freesound.org/s/418509/, par DrMaysta (Freesound)
+refl-chat       OpenGameArt, « baby-animals-sounds-pack/baby-animals_0/Meow.ogg »
+refl-lame       OpenGameArt, « 100-cc0-metal-and-wood-sfx/100-CC0-wood-metal-SFX/wood_hit_04.ogg »
+refl-tranche    Kenney, « RPG Audio », https://kenney.nl/assets/rpg-audio, knifeSlice2
+refl-pompe-1    OpenGameArt, « 80-cc0-creture-sfx-2/80-CC0-creature-sfx-2/breath_02.ogg »
+refl-pompe-2    OpenGameArt, « 80-cc0-creature-sfx/80-CC0-creature-SFX_0/breath.ogg »
+refl-tic-1      OpenGameArt, « ticking-clock/ticks/ticking clock - tick4.wav »
+refl-tic-2      OpenGameArt, « ticking-clock/ticks/ticking clock - tick1.wav »
+refl-ding       OpenGameArt, « bell-dingschimes/bell_ding2.wav »
+refl-sonnette   OpenGameArt, « bicycle-sounds/bicycle_sounds/rotating_bicycle_bell-1.wav »
+refl-klaxon     OpenGameArt, « car-sound-effects-pack-low-quality/car_sound_effects_pack/Car_Horn.ogg »
+refl-bravo      OpenGameArt, « applause-in-a-large-hall-or-church/applause-clapping-church-crowd-immersive.wav »
+refl-frotte-1   Kenney, « Interface Sounds », https://kenney.nl/assets/interface-sounds, scratch_001
+refl-frotte-2   Kenney, « Interface Sounds », https://kenney.nl/assets/interface-sounds, scratch_003
+
+Réflexes reprend aussi bille-bois-1 à 3 et dom-clac-1 à 3 : voir CREDITS-dominos-mancala.txt.
