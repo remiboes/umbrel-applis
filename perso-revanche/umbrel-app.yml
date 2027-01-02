@@ -5,15 +5,15 @@ storage:
 category: social
 name: Revanche
 icon: https://raw.githubusercontent.com/remiboes/umbrel-applis/main/perso-revanche/hooks/app/static/icon-512.png
-version: "0.1.0"
+version: "0.2.0"
 tagline: Vos mini-jeux à deux, en direct
 description: >-
   Des mini-jeux pour deux joueurs, chacun sur son téléphone : Zou (un jeu de cartes, avec un mode zinzin) et la bataille navale. Les parties se jouent en direct, reprennent après une coupure, et l'appli garde le score de vos duels.
 
 
-  Le mot de passe affiché par Umbrel est le code d'installation : il sert à la première ouverture, puis si vous perdez l'accès à un profil.
+  Le mot de passe affiché par Umbrel est le code d'installation : il sert à la première ouverture, puis si l'un de vous perd l'accès à son compte.
 releaseNotes: >-
-  Première version, avec Zou et la bataille navale.
+  Des comptes avec e-mail et mot de passe, comme dans Étagère : invitation et confirmation par e-mail, mot de passe oublié. Les profils et les scores déjà créés sont gardés. Corrige aussi un blocage possible du serveur à la connexion.
 developer: Perso
 website: https://github.com/remiboes/umbrel-applis
 dependencies: []

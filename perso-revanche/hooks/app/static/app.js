@@ -162,13 +162,13 @@ function afficher(html) { if (html !== peint) { const y = scrollY; $('#vue').inn
 
 function peindre() {
   if (!S) return;
-  const r = S.connecte ? route() : '', [quoi, lequel] = r.split('/');
+  const pret = S.connecte && S.compte.complet, r = pret ? route() : '', [quoi, lequel] = r.split('/');
   const p = quoi === 'jeu' && S.parties?.[lequel];
   if (quoi === 'jeu' && !p) { location.replace('#'); return; }
   const cle = p ? lequel : '';
   document.body.classList.toggle('enjeu', !!p);
   $('#jeu').hidden = !p; $('#vue').hidden = !!p;
-  const onglet = S.connecte && ['', 'duels', 'reglages'].includes(r);
+  const onglet = pret && ['', 'duels', 'reglages'].includes(r);
   $('#nav').hidden = !onglet;
   if (monte !== cle) {
     if (monte) JEUX[monte].demonter?.();
@@ -176,9 +176,9 @@ function peindre() {
     if (cle) { $('#jeu').className = cle; JEUX[cle].monter($('#jeu'), p); }
     veiller();
   }
-  $('meta[name=theme-color]').content = p ? JEUX[cle].couleur(p) : S.connecte && !r ? '#f5512b' : matchMedia('(prefers-color-scheme: dark)').matches ? '#121317' : '#ffffff';
+  $('meta[name=theme-color]').content = p ? JEUX[cle].couleur(p) : !r ? '#f5512b' : matchMedia('(prefers-color-scheme: dark)').matches ? '#121317' : '#ffffff';
   if (p) JEUX[cle].maj(p);
-  else if (!S.connecte) porte();
+  else if (!S.connecte || !S.compte.complet) porte();
   else {
     if (S.version !== document.documentElement.dataset.v && sessionStorage.v !== S.version) { sessionStorage.v = S.version; location.reload(); return; }
     afficher(quoi === 'duels' ? duels() : quoi === 'reglages' ? reglages() : quoi === 'pre' && JEUX[lequel] && S.autre ? avant(lequel) : accueil());
@@ -189,7 +189,7 @@ function peindre() {
   }
   feuilleDefi();
 }
-addEventListener('hashchange', () => { scrollTo(0, 0); peindre(); });
+addEventListener('hashchange', () => { if (/^#[ivm]=/.test(location.hash)) return location.reload(); scrollTo(0, 0); peindre(); });
 
 function total() { return Object.values(S.victoires).reduce((t, v) => [t[0] + v[0], t[1] + v[1]], [0, 0]); }
 
@@ -217,14 +217,25 @@ ${Object.entries(S.victoires).map(([k, [a, b]]) => `<div class="barre"><div><b>$
 <h2>Dernières manches</h2><ul class="liste">${S.duels.map(d => `<li><span class="pion ${d.g ? 'moi' : 'autre'}"></span><span>${d.g ? 'Toi' : esc(S.autre)}</span><span>${d.jeu === 'zou' ? nomMode(d) : NOMS[d.jeu]}</span><time>${quand(d.t)}</time></li>`).join('')}</ul></section>`;
 }
 
+const champ = (nom, titre, attrs, v = '') => `<label for="c-${nom}">${titre}</label><input id="c-${nom}" name="${nom}" ${attrs} value="${esc(v)}">`;
+const champNom = v => champ('nom', 'Prénom', 'maxlength="14" autocomplete="given-name" required', v);
+const champMail = v => champ('email', 'Adresse e-mail', 'type="email" inputmode="email" autocomplete="email" maxlength="254" required', v);
+const champMdp = (neuf, nom = 'mdp', t = 'Mot de passe') => champ(nom, t, `type="password" maxlength="200" required ${neuf ? 'minlength="8" autocomplete="new-password" placeholder="8 caractères au moins"' : 'autocomplete="current-password"'}`);
+
 function reglages() {
-  const push = 'serviceWorker' in navigator && 'PushManager' in window && Notification.permission !== 'denied';
+  const c = S.compte, push = 'serviceWorker' in navigator && 'PushManager' in window && Notification.permission !== 'denied';
   return `<section class="contenu page"><h1>Réglages</h1>
-<form id="nom" class="bloc"><label for="champ-nom">Ton prénom</label><div class="ligne"><input id="champ-nom" name="nom" maxlength="14" autocomplete="given-name" value="${esc(S.moi)}" required><button class="plein">Enregistrer</button></div></form>
+<form id="nom" class="bloc">${champNom(S.moi)}<button class="plein">Enregistrer</button></form>
+<div class="bloc"><b>Ton compte</b><p class="mail">${esc(c.email)}</p><details><summary>Changer de mot de passe</summary><form id="mdp">${champMdp(false, 'ancien', 'Mot de passe actuel')}${champMdp(true, 'mdp', 'Nouveau mot de passe')}<button class="plein">Changer</button></form></details></div>
 <div class="bloc"><b>Notifications</b><p>${push ? `Reçois un message quand ${esc(S.autre || 'l’autre')} te défie et que l’appli est fermée.` : 'Ce téléphone les bloque. Autorise-les dans les réglages du site, dans Chrome.'}</p>${push ? `<button class="plein" data-notif>${abonne ? 'Désactiver sur ce téléphone' : 'Activer sur ce téléphone'}</button>` : ''}</div>
-<div class="bloc"><b>${S.autre ? `Accès pour ${esc(S.autre)}` : 'Inviter quelqu’un'}</b><p>Crée un lien à envoyer. Il ne sert qu’une fois, pendant 7 jours.</p><button class="plein" data-inviter>Créer le lien</button></div>
-<div class="bloc"><b>Un autre téléphone à toi</b><p>Ouvre ce lien sur l’autre appareil pour y retrouver ton profil.</p><button class="plein" data-inviter="moi">Créer le lien</button></div>
-<button class="texte" data-sortir>Se déconnecter de ce téléphone</button></section>`;
+${S.autre ? '' : '<div class="bloc"><b>Inviter quelqu’un</b><p>Revanche se joue à deux : il reste une place.</p><button class="plein" data-inviter>Inviter</button></div>'}
+${c.gere ? reglageMail(c) : ''}
+<button class="texte" data-sortir>Se déconnecter</button></section>`;
+}
+function reglageMail({ mail, reglages: m, envois }) {
+  const d = envois[0];
+  return `<div class="bloc"><b>Envoi d’e-mails</b><p>${d?.erreur ? `Dernier envoi refusé : ${esc(d.erreur)}` : mail ? 'Activé, pour les invitations et les mots de passe oubliés.' : 'Pour confirmer les adresses, inviter par e-mail et retrouver un mot de passe. Recopie ce que tu as mis dans Étagère.'}</p>
+<details><summary>${mail ? 'Modifier' : 'Régler'}</summary><form id="mail">${champ('adresse', 'Adresse de l’appli', 'type="url" maxlength="200" required', m.adresse || location.origin)}${champ('smtp_hote', 'Serveur SMTP', 'maxlength="254" autocapitalize="off" autocomplete="off" required', m.smtp_hote)}${champ('smtp_port', 'Port', 'type="number" min="1" max="65535" required', m.smtp_port)}${champ('smtp_compte', 'Identifiant', 'maxlength="254" autocapitalize="off" autocomplete="off"', m.smtp_compte)}${champ('smtp_mdp', 'Mot de passe ou clé SMTP', `type="password" maxlength="600" autocomplete="new-password"${mail ? ' placeholder="Inchangé si vide"' : ''}`)}${champ('smtp_de', 'Adresse d’expédition', 'type="email" maxlength="254" autocomplete="off" required', m.smtp_de)}<button class="plein">Enregistrer</button></form></details>${mail ? '<button class="plein" data-test>M’envoyer un e-mail de test</button>' : ''}</div>`;
 }
 
 // Choix avant un défi : gardés sur ce téléphone.
@@ -249,32 +260,60 @@ ${z ? `<h2>Vos cartes en plus</h2><div class="paquet">${Object.keys(ZINZIN).map(
 }
 
 // --- Entrée dans l'appli ----------------------------------------------------
-let jeton = '', invit = null, profils = null, code = '';
+let ecran = 'connexion', jeton = '', invit = null, profils = null, code = '', envoye = '', saisie = {};
+const LOGO = '<svg aria-hidden="true" viewBox="0 0 120 70"><circle cx="46" cy="35" r="30" fill="#2e0800"/><circle cx="74" cy="35" r="30" fill="#fff6ec"/><path d="M60 8.500a30 30 0 0 1 0 53 30 30 0 0 1 0-53z" fill="#f5b53d"/></svg>';
 function porte(erreur = '') {
-  const e = erreur ? `<p class="erreur" role="alert">${esc(erreur)}</p>` : '';
-  const cadre = (t, d, f) => `<section class="porte"><svg aria-hidden="true" viewBox="0 0 120 70"><circle cx="46" cy="35" r="30" fill="#2e0800"/><circle cx="74" cy="35" r="30" fill="#fff6ec"/><path d="M60 8.500a30 30 0 0 1 0 53 30 30 0 0 1 0-53z" fill="#f5b53d"/></svg><h1>${t}</h1><p>${d}</p>${f}</section>`;
-  const prenom = '<label for="p-nom">Ton prénom</label><input id="p-nom" name="nom" maxlength="14" autocomplete="given-name" required>';
-  let h;
-  if (invit) h = invit.nom ? cadre(`Te revoilà, ${esc(invit.nom)}`, 'Ce lien ouvre ton profil sur ce téléphone.', `<form id="rejoindre">${e}<button class="gros sombre">Ouvrir mon profil</button></form>`)
-    : cadre(`${esc(invit.de)} veut sa revanche`, 'Choisis ton prénom et vous pourrez jouer ensemble.', `<form id="rejoindre">${prenom}${e}<button class="gros sombre">Jouer</button></form>`);
-  else if (profils) h = cadre('Qui es-tu ?', 'Choisis ton profil pour l’ouvrir sur ce téléphone.', `${e}${profils.map((n, j) => `<button class="gros sombre" data-profil="${j}">${esc(n)}</button>`).join('')}`);
-  else h = cadre(S.installe ? 'Revanche' : 'Bienvenue', S.installe ? 'Ouvre le lien d’invitation reçu. Accès perdu ? Entre le code affiché par Umbrel.' : 'Colle le code affiché par Umbrel (appui long sur l’icône, puis « Identifiants par défaut »).',
-    `<form id="installer"><label for="p-code">Code d’installation</label><input id="p-code" name="code" autocomplete="off" required value="${esc(code)}">${S.installe ? '' : prenom}${e}<button class="gros sombre">Continuer</button></form>`);
-  afficher(h);
+  const v = saisie, aller = (e, t) => `<button type="button" class="texte" data-ecran="${e}">${t}</button>`;
+  const page = (id, titre, texte, champs, bouton, bas = '') => `<section class="porte">${LOGO}<h1>${titre}</h1><p>${texte}</p><form id="${id}">${champs}${erreur ? `<p class="erreur" role="alert">${esc(erreur)}</p>` : ''}${bouton ? `<button class="gros sombre">${bouton}</button>` : ''}</form>${bas}</section>`;
+  const champCode = champ('code', 'Code d’installation', 'autocomplete="off" autocapitalize="off" required', code);
+  afficher({
+    completer: () => page('completer', `Encore une étape, ${esc(S.moi)}`, 'Ajoute ton adresse et un mot de passe. Tes parties et tes scores restent là.', champMail(v.email) + champMdp(true), 'Continuer'),
+    installer: () => page('installer', 'Bienvenue', 'Colle le code affiché par Umbrel (appui long sur l’icône, puis « Identifiants par défaut »), et crée ton compte.', champCode + champNom(v.nom) + champMail(v.email) + champMdp(true), 'Créer mon compte'),
+    connexion: () => page('connexion', 'Revanche', 'Vos mini-jeux à deux, en direct.', champMail(v.email) + champMdp(false), 'Me connecter', aller(S.mail ? 'oubli' : 'secours', 'Mot de passe oublié ?')),
+    invitation: () => page('rejoindre', `${esc(invit?.de)} veut sa revanche`, 'Crée ton compte et vous pourrez jouer ensemble.', champNom(v.nom) + champMail(v.email ?? invit?.email) + champMdp(true), 'Créer mon compte', aller('connexion', 'J’ai déjà un compte')),
+    attente: () => page('renvoyer', 'Va voir ta boîte mail', `Un lien de confirmation est parti vers <b>${esc(envoye)}</b>. Il est valable 24 heures. Pense aux indésirables.`, '', 'Je n’ai rien reçu, renvoyer', aller('invitation', 'Changer d’adresse')),
+    oubli: () => page('oubli', 'Mot de passe oublié', 'Tu recevras un lien pour en choisir un nouveau.', champMail(v.email), 'Recevoir le lien', aller('connexion', 'Retour') + aller('secours', 'Utiliser le code d’Umbrel')),
+    parti: () => page('rien', 'Va voir ta boîte mail', `Si un compte existe pour <b>${esc(envoye)}</b>, un lien vient de partir. Il est valable une heure.`, '', '', aller('connexion', 'Retour à la connexion')),
+    choisir: () => page('choisir', 'Nouveau mot de passe', 'Tes autres téléphones seront déconnectés.', champMdp(true), 'Enregistrer'),
+    secours: () => page('secours', 'Accès perdu', 'Entre le code affiché par Umbrel (appui long sur l’icône, puis « Identifiants par défaut »).', champCode, 'Continuer', aller('connexion', 'Retour')),
+    profils: () => page('profil', 'Qui es-tu ?', 'Choisis ton profil et un nouveau mot de passe.', `<div class="profils">${(profils || []).map((p, j) => `<label><input type="radio" name="j" value="${j}" required>${esc(p.nom)}</label>`).join('')}</div>${champ('mdp', 'Nouveau mot de passe', 'type="password" maxlength="200" minlength="8" autocomplete="new-password" placeholder="8 caractères au moins"')}`, 'Ouvrir', aller('connexion', 'Retour')),
+  }[S.connecte ? 'completer' : !S.installe ? 'installer' : ecran]());
 }
-function entrer(v) { jeton = ''; invit = profils = null; history.replaceState(null, '', '/'); S = null; recevoir(v); ecouter(); verifierAbo(); }
+function entrer(v) { jeton = code = ''; invit = profils = null; saisie = {}; ecran = 'connexion'; history.replaceState(null, '', '/'); S = null; recevoir(v); ecouter(); verifierAbo(); }
+const FORMULAIRES = {
+  installer: async d => entrer(await api('installer', d)),
+  connexion: async d => entrer(await api('connexion', d)),
+  completer: async d => { recevoir(await api('completer', d)); dire('Ton compte est prêt.'); },
+  rejoindre: async d => {
+    const r = await api('rejoindre', { jeton, oui: true, ...d });
+    if (r.connecte) entrer(r); else { invit.envoi = d; envoye = r.confirmer; ecran = 'attente'; porte(); }
+  },
+  renvoyer: async () => { await api('rejoindre', { jeton, oui: true, ...invit.envoi }); dire('E-mail renvoyé.'); },
+  oubli: async d => { await api('oubli', d); envoye = d.email; ecran = 'parti'; porte(); },
+  choisir: async d => entrer(await api('choisir-mdp', { jeton, ...d })),
+  secours: async d => { code = d.code; profils = (await api('installer', d)).profils; ecran = 'profils'; porte(); },
+  profil: async d => entrer(await api('installer', { code, j: +d.j, mdp: d.mdp })),
+  nom: async d => { recevoir(await api('renommer', d)); dire('C’est enregistré.'); },
+  mdp: async (d, f) => { recevoir(await api('mdp', d)); f.reset(); f.parentNode.open = false; dire('Mot de passe changé.'); ecouter(); },
+  mail: async d => { recevoir(await api('mail', d)); dire('C’est enregistré. Envoie-toi un e-mail de test.'); },
+  'inviter-mail': async d => { const r = await api('inviter', d); $('#feuille').close(); dire(`Invitation envoyée à ${r.a}.`); },
+};
 
-async function inviter(moi) {
+function feuilleInviter() {
+  const f = $('#feuille');
+  f.innerHTML = `<h2 id="feuille-titre">Inviter quelqu’un</h2>${S.compte.mail ? `<p>L’invitation part par e-mail, avec un lien pour créer son compte.</p><form id="inviter-mail">${champMail()}<p class="erreur" role="alert" hidden></p><button class="gros sombre">Envoyer l’invitation</button></form><button class="texte" data-lien>Partager plutôt un lien</button>` : '<p>Envoie-lui un lien pour créer son compte. Il est valable 14 jours.</p><button class="gros sombre" data-lien>Créer le lien</button>'}<button class="texte" data-fermer>Fermer</button>`;
+  f.dataset.quoi = 'lien'; if (!f.open) f.showModal();
+}
+async function lienInvitation() {
   try {
-    const { jeton } = await api('inviter', { moi }), url = `${location.origin}/#i=${jeton}`;
-    const f = $('#feuille');
-    f.innerHTML = `<h2 id="feuille-titre">${moi ? 'Ton lien' : 'Lien d’invitation'}</h2><p>${moi ? 'Ouvre-le dans Chrome sur ton autre téléphone.' : 'Envoie-le à la personne avec qui tu joues. Il ne sert qu’une fois.'}</p><input readonly aria-label="Lien" value="${esc(url)}"><button class="gros sombre" data-partager>${navigator.share ? 'Envoyer le lien' : 'Copier le lien'}</button><button class="texte" data-fermer>Fermer</button>`;
+    const { jeton } = await api('inviter', {}), url = `${location.origin}/#i=${jeton}`, f = $('#feuille');
+    f.innerHTML = `<h2 id="feuille-titre">Lien d’invitation</h2><p>Envoie-le à la personne avec qui tu joues. Il est valable 14 jours et remplace le lien précédent.</p><input readonly aria-label="Lien" value="${esc(url)}"><button class="gros sombre" data-partager>${navigator.share ? 'Envoyer le lien' : 'Copier le lien'}</button><button class="texte" data-fermer>Fermer</button>`;
     f.dataset.quoi = 'lien'; f.dataset.url = url; if (!f.open) f.showModal();
   } catch (err) { dire(err.message); }
 }
 
 function feuilleDefi() {
-  const f = $('#feuille'), d = S.connecte && S.defi && !S.defi.de ? S.defi : null;
+  const f = $('#feuille'), d = S.connecte && S.compte.complet && S.defi && !S.defi.de ? S.defi : null;
   if (!d) { if (f.open && f.dataset.quoi === 'defi') f.close(); return; }
   if (f.open && f.dataset.id === d.id) return;
   const o = d.options, t = TUILES[d.jeu], r = d.jeu === 'zou' ? [o.cumul && 'les +2 se cumulent', o.jusqua && 'on pioche jusqu’à pouvoir jouer', !o.oubli && 'oublier Zou ne coûte rien'].filter(Boolean).join(', ') : o.rejoue ? 'touché, on rejoue' : 'un tir chacun';
@@ -310,7 +349,10 @@ document.addEventListener('click', async e => {
   const d = b.dataset;
   if (d.dire) { bulle(true, d.dire); api('dire', { texte: d.dire }).catch(() => {}); }
   else if (d.revanche) { b.disabled = true; b.textContent = `On attend ${S.autre}…`; if (!await envoyer('revanche', { jeu: d.revanche, id: S.parties[d.revanche].id })) b.disabled = false; }
-  else if ('inviter' in d) inviter(d.inviter === 'moi');
+  else if ('inviter' in d) feuilleInviter();
+  else if ('lien' in d) lienInvitation();
+  else if (d.ecran) { const f = document.querySelector('.porte form'); if (f?.elements.email) saisie.email = f.elements.email.value; ecran = d.ecran; porte(); scrollTo(0, 0); }
+  else if ('test' in d) { b.disabled = true; dire('Envoi en cours…'); try { dire(`E-mail envoyé à ${(await api('test-mail', {})).a}.`); } catch (err) { dire(err.message); } b.disabled = false; }
   else if ('retirer' in d) { retire = true; if (S.defi) await envoyer('defi', { id: S.defi.id, oui: false }); }
   else if (d.defier) { b.disabled = true; if (!await envoyer('defier', { jeu: d.defier, options: opts })) b.disabled = false; }
   else if (d.accepter) { b.disabled = true; if (await envoyer('defi', { id: d.accepter, oui: true })) { $('#feuille').close(); if (location.hash) location.replace('#jeu/' + d.jeu); else location.hash = 'jeu/' + d.jeu; } }
@@ -326,29 +368,37 @@ document.addEventListener('click', async e => {
   else if (d.regle) { opts[d.regle] = !opts[d.regle]; garder.ecrire('revanche-options', opts); peindre(); }
   else if ('notif' in d) notifications();
   else if ('sortir' in d) { if (abonne) await notifications(); flux?.close(); flux = null; await envoyer('deconnexion', {}); }
-  else if (d.profil) { try { entrer(await api('installer', { code, j: +d.profil })); } catch (err) { porte(err.message); } }
 });
 document.addEventListener('submit', async e => {
   e.preventDefault();
-  const v = Object.fromEntries(new FormData(e.target)), b = e.target.querySelector('button');
-  b.disabled = true;
-  try {
-    if (e.target.id === 'nom') { recevoir(await api('renommer', v)); dire('C’est enregistré.'); }
-    else if (e.target.id === 'rejoindre') entrer(await api('rejoindre', { jeton, oui: true, ...v }));
-    else { code = v.code; const r = await api('installer', v); if (r.profils) { profils = r.profils; porte(); } else entrer(r); }
-  } catch (err) { if (e.target.id === 'nom') dire(err.message); else porte(err.message); }
-  b.disabled = false;
+  const f = e.target, d = Object.fromEntries(new FormData(f)), b = f.querySelector('.gros, .plein');
+  if (!FORMULAIRES[f.id] || b?.disabled) return;
+  if (b) b.disabled = true;
+  try { await FORMULAIRES[f.id](d, f); }
+  catch (err) {
+    const p = f.querySelector('.erreur');
+    if (f.closest('.porte') && !(S?.connecte && S.compte.complet)) { const { mdp, ...reste } = d; saisie = reste; if (d.code) code = d.code; porte(err.message); const m = $('#c-mdp'); if (m && mdp) m.value = mdp; }
+    else if (p) { p.textContent = err.message; p.hidden = false; }
+    else dire(err.message);
+  }
+  if (b) b.disabled = false;
 });
 
 async function demarrer() {
-  const m = location.hash.match(/^#i=([\w-]+)$/);
+  const [, quoi, cle] = location.hash.match(/^#([ivm])=([\w-]+)$/) || [];
   for (let n = 0; ; n++) {
     try {
       const v = await api('etat');
-      if (m) history.replaceState(null, '', '/');
-      if (v.connecte) { recevoir(v); ecouter(); verifierAbo(); if (m) dire('Ce lien est à ouvrir sur l’autre téléphone.'); return; }
-      S = v;
-      if (m) { jeton = m[1]; try { invit = await api('rejoindre', { jeton }); } catch (err) { return porte(err.message); } }
+      coupure(false);
+      if (quoi) history.replaceState(null, '', '/');
+      if (v.connecte && quoi !== 'm') { recevoir(v); ecouter(); verifierAbo(); if (quoi) dire(quoi === 'v' ? 'Ton adresse est déjà confirmée.' : 'Cette invitation est pour l’autre personne.'); return; }
+      S = v.connecte ? { connecte: false, installe: true, mail: true } : v;
+      jeton = cle || '';
+      try {
+        if (quoi === 'i') { invit = await api('rejoindre', { jeton }); ecran = 'invitation'; }
+        else if (quoi === 'v') return entrer(await api('confirmer', { jeton }));
+        else if (quoi === 'm') ecran = 'choisir';
+      } catch (err) { if (err.reseau) throw err; peindre(); return porte(err.message); }
       return peindre();
     } catch (err) { coupure(true); await pause(Math.min(1000 * 2 ** n, 8000)); }
   }
