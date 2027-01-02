@@ -125,7 +125,7 @@ JEUX.bowling = (() => {
       rond(s * 1.95, BAS + .02, .62, BLEU, Math.PI, 0); silhouette(g, X(s * 1.95), Y(BAS + .27), 2.2, s * .3, CREME, ORANGE); silhouette(g, X(s * 1.72), Y(BAS + .23), 1.9, -s * .35, CREME, ORANGE);
       rond(s * 2.95, BAS, .46, JAUNE, Math.PI, 0); rond(s * 2.95, BAS, .3, ORANGE, Math.PI, 0); rond(s * 2.95, BAS, .16, CREME, Math.PI, 0);
     }
-    g.fillStyle = BRUN; g.beginPath(); g.roundRect(X(-.36), Y(BAS + .47), .72 * m, .42 * m, .1 * m); g.fill();
+    g.fillStyle = BRUN; g.beginPath(); g.roundRect(X(-.29), Y(BAS + .36), .58 * m, .32 * m, .08 * m); g.fill();
   });
 
   function batir(toile) {
@@ -169,8 +169,8 @@ JEUX.bowling = (() => {
     const art = g(fresque()), pan = poser(new T.PlaneGeometry(7.2, 3.6), plat({ map: art }), 0, BAS + 1.8, FACE), flou = g(peindreToile(256, 512, (c, w, h) => { const d = c.createLinearGradient(0, 0, 0, h); [[0, '#5a2a14'], [.05, '#a8501f'], [.09, '#f08a4a'], [.2, '#ef7a48'], [1, '#e8824c']].forEach(o => d.addColorStop(...o)); c.fillStyle = d; c.fillRect(0, 0, w, h); for (const s of [-1, 1]) { const e = c.createRadialGradient(w / 2 + s * 70, h * .1, 2, w / 2 + s * 70, h * .1, 40); e.addColorStop(0, '#ffd27acc'); e.addColorStop(1, '#ffd27a00'); c.fillStyle = e; c.fillRect(0, 0, w, h); } }));
     poser(new T.PlaneGeometry(4, 12), plat({ map: flou }), 0, -BAS + .25 - 6, FACE);
     poser(new T.PlaneGeometry(7.2, 6), plat({ color: ORANGE }), 0, BAS + 6.59, FACE);
-    poser(new T.BoxGeometry(7.2, .035, .05), plat({ color: '#fff3d8' }), 0, BAS, FACE + .01); poser(new T.PlaneGeometry(2 * MUR, BAS), plat({ color: '#5a2a14' }), 0, -BAS / 2, -QUAI - .02);
-    const lampes = QUILLES.map(([x, z]) => { const o = poser(new T.CircleGeometry(.034, 20), plat({ color: JAUNE }), x * .62, BAS + .12 + (-LOIN - z) * .36, FACE + .012); return o; });
+    poser(new T.BoxGeometry(7.2, .035, .05), plat({ color: '#fff3d8' }), 0, BAS, FACE + .01); poser(new T.PlaneGeometry(4, BAS), plat({ color: '#5a2a14' }), 0, -BAS / 2, -QUAI - .02);
+    const lampes = QUILLES.map(([x, z]) => { const o = poser(new T.CircleGeometry(.027, 20), plat({ color: JAUNE }), x * .48, BAS + .09 + (-LOIN - z) * .27, FACE + .012); return o; });
 
     // Quilles : profil officiel tourné, deux anneaux rouges au cou
     const courbe = new T.SplineCurve([...PROFIL.slice(1).map(([h, r]) => new T.Vector2(r, h)), new T.Vector2(.0318, .356), new T.Vector2(.0262, .3672), new T.Vector2(.0155, .3772), new T.Vector2(0, .381)]), pts = courbe.getSpacedPoints(46); pts.unshift(new T.Vector2(0, 0), new T.Vector2(.0258, 0));
@@ -256,10 +256,11 @@ JEUX.bowling = (() => {
     for (const i of images) if (i[2] < z && l.length < 14) { const u = l.length / 14; l.push([i[0], i[2], (prise ? .024 : .019) * (1 - u * .55)]); z -= .55 + u * .25; }
     sc.pointer(l);
   }
+  /** La boule du prochain lancer, derrière la ligne. */
+  function presenter(q) { sc.montrerBoule(!q.fini); if (q.fini) return; sc.boule.quaternion.set(-.4, .12, .05, .9).normalize(); sc.poserBoule(q.tour ? place : 0, RB, ATTENTE, q.tour ? 0 : 1); }
   function repos(q) {
     if (!sc) return;
-    sc.rateau.visible = false; ranger(q.debout, q.places || []); cadrer(poseA); sc.montrerBoule(!q.fini);
-    if (!prise) { sc.boule.quaternion.set(-.4, .12, .05, .9).normalize(); sc.poserBoule(q.tour ? place : 0, RB, ATTENTE, q.tour ? 0 : 1); }
+    sc.rateau.visible = false; ranger(q.debout, q.places || []); cadrer(poseA); if (!prise) presenter(q);
     viser(); redessiner();
   }
 
@@ -287,7 +288,7 @@ JEUX.bowling = (() => {
         if (A.length > 6 && B.length > 6) avant.forEach((q, n) => { const o = 6 + n * 7, s = A[o + 3] * B[o + 3] + A[o + 4] * B[o + 4] + A[o + 5] * B[o + 5] + A[o + 6] * B[o + 6] < 0 ? -1 : 1, v = m => melange(A[o + m], (m > 2 ? s : 1) * B[o + m], u); let [a, b, d, w] = [v(3), v(4), v(5), v(6)]; const l = Math.hypot(a, b, d, w) || 1; sc.quille(q, v(0), v(1), v(2), a / l, b / l, d / l, w / l); });
         if (r.rigole && !tombe && T0 > r.rigole) { tombe = true; Sons.jouer('rigole'); vibrer(15); }
         while (c && choc < c.chocs.length && n0 + c.chocs[choc][0] <= k) { const [, f, m] = c.chocs[choc++]; if (!m) Sons.jouer('fond'); else { Sons.jouer('quilles', [Math.min(1, f / 7), m]); if (f > 4) vibrer(18); } }
-        const w = borner(T0 / (duree * (r.rigole ? .95 : .97)), 0, 1), v = w * .78 + doux(w) * .22, m = entre(Z0, poseB, v), bosse = Math.sin(Math.PI * v); m[1] -= bosse * Math.max(0, m[1] - 1.05) * .55; m[0] += A[0] * .35 * bosse; m[3] += A[0] * .5 * bosse; cadrer(m);
+        const w = borner(T0 / (duree * (r.rigole ? .95 : .97)), 0, 1), v = w * .78 + doux(w) * .22, m = entre(Z0, poseB, v), bosse = Math.sin(Math.PI * v); m[1] -= bosse * Math.max(0, m[1] - 1.05) * .3; m[2] += bosse * 1.7; m[0] += A[0] * .35 * bosse; m[3] += A[0] * .5 * bosse; cadrer(m);
         if (k >= max && (!c || c.fini)) { ok(); return true; }
       });
       redessiner();
@@ -414,7 +415,7 @@ JEUX.bowling = (() => {
     verdict(e); sc.allumer(avant.filter(k => !e.tombees.includes(k))); await animer(e.quoi === 'strike' ? 900 : 480, () => {}, jeton); if (jeton !== passage) return;
     const s = p.evts.find(x => x.n === e.n + 1), debout = s ? s.avant : p.debout, places = (s ? s.places : p.places) || [];
     await ramasser(r.images, avant, e.tombees, { debout, places, neuf: debout.length > avant.length - e.tombees.length }, jeton); if (jeton !== passage) return;
-    if (e === p.evts.at(-1)) feuille(p); el.classList.remove('file'); await revenir(jeton); hate = 1;
+    if (e === p.evts.at(-1)) feuille(p); el.classList.remove('file'); presenter(p); await revenir(jeton); hate = 1;
   }
   const compter = n => !n ? 'Aucune quille' : n === 1 ? 'Une quille' : `${n} quilles`;
   function verdict(e) {
