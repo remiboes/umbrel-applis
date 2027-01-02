@@ -456,13 +456,14 @@ float boite(vec2 q,vec2 c,vec2 d,float r){vec2 a=abs(q-c)-d+r;return length(max(
   function conseil(q) {
     const e = q.evts.at(-1);
     if (q.fini) return e?.fin === 'drapeau' ? q.fini === 'moi' ? 'Tu as pris son drapeau' : 'Ton drapeau est pris' : e?.fin === 'bloque' ? q.fini === 'nul' ? 'Plus personne ne peut bouger' : q.fini === 'moi' ? `${S.autre} n’a plus de pièce à bouger` : 'Tu n’as plus de pièce à bouger' : q.fini === 'nul' ? '50 coups sans combat, autant de pièces' : `50 coups sans combat : ${q.fini === 'moi' ? 'tu as' : `${S.autre} a`} le plus de pièces`;
+    if (duelEnCours) return 'Qui se cache là ?';
     if (info) return info;
     if (q.place) return `On attend que ${S.autre} place son armée`;
     if (q.calme <= 14) return `Encore ${q.calme} coup${q.calme > 1 ? 's' : ''} sans combat, puis on compte les pièces`;
     return q.tour ? 'Touche une de tes pièces' : S.present ? 'Réfléchit à son coup' : 'Hors ligne, la partie attend';
   }
   function direTexte(q) {
-    const moi = q.place && !q.prets[0]; el.querySelector('.pi-barre').hidden = !moi; el.querySelector('.pi-texte').hidden = moi; poserTexte(el.querySelector('.etat b'), q.fini ? 'Manche finie' : q.place ? 'C’est prêt' : q.tour ? 'À toi' : S.autre); poserTexte(el.querySelector('.etat small'), conseil(q));
+    const moi = q.place && !q.prets[0]; el.querySelector('.pi-barre').hidden = !moi; el.querySelector('.pi-texte').hidden = moi; poserTexte(el.querySelector('.etat b'), duelEnCours ? 'Combat !' : q.fini ? 'Manche finie' : q.place ? 'C’est prêt' : q.tour ? 'À toi' : S.autre); poserTexte(el.querySelector('.etat small'), conseil(q));
     const e = el.querySelector('.etat'); e.classList.toggle('tien', !!q.tour && !q.place); e.classList.toggle('sien', !q.tour && !q.fini && !q.place);
   }
   function informer(texte, ms = 3200) { clearTimeout(tInfo); info = texte; if (pret) direTexte(pret); if (ms && texte) tInfo = setTimeout(() => { info = ''; if (pret && el) direTexte(pret); }, ms); }
