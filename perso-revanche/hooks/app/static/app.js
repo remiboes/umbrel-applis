@@ -286,7 +286,7 @@ function reglageMail({ mail, reglages: m, envois }) {
 }
 
 // Choix avant un défi : gardés sur ce téléphone.
-const opts = garder.lire('revanche-options', { mode: 'classique', cartes: 'EVTKBC', cumul: true, oubli: true, rejoue: false, prise: true, jusqua: true, long: false, double: false, courte: false, piste: 1, points: 20, manches: 1, ejecter: false, limite: 1, lettres: 5, mots: 2, premiere: true, plateau: 9, distances: true });
+const opts = garder.lire('revanche-options', { mode: 'classique', cartes: 'EVTKBC', cumul: true, oubli: true, rejoue: false, prise: true, jusqua: true, long: false, double: false, courte: false, piste: 1, points: 20, manches: 1, ejecter: false, limite: 1, lettres: 5, mots: 2, premiere: true, plateau: 9, distances: true, buts: 5 });
 let carteVue = 'E';
 // Règles au choix : [réglage, titre, explication, résumé si activé, résumé si coupé]
 const REGLES = {
@@ -298,6 +298,7 @@ const REGLES = {
   bowling: [['piste', 'Piste', { 1: 'Classique', 2: 'Obstacles' }, 'Obstacles : un parcours différent à chaque tour, à contourner en courbant ton geste.'], ['courte', 'Partie courte', '5 tours chacun au lieu de 10.', '5 tours', '10 tours']],
   murs: [['plateau', 'Plateau', { 7: 'Rapide', 9: 'Classique' }, 'Rapide : 7 cases sur 7 et 6 murs chacun. Classique : 9 sur 9 et 10 murs.', { 7: 'plateau rapide, 6 murs chacun', 9: 'plateau classique, 10 murs chacun' }], ['distances', 'Montrer les distances', 'Le nombre de cases qu’il reste à chacun par le plus court chemin.', 'distances affichées', 'distances cachées']],
   mots: [['limite', 'Mode', { 1: 'Classique', 2: 'Essais illimités' }, 'Classique : six essais, et si personne ne trouve, le mot va à celui qui a le plus de points (2 par lettre bien placée, 1 par lettre découverte). Essais illimités : on cherche jusqu’à trouver, en cinq minutes au plus.', { 1: 'classique, six essais', 2: 'essais illimités' }], ['lettres', 'Longueur des mots', { 5: '5 lettres', 6: '6 lettres', 7: '7 lettres' }], ['mots', 'Premier à', { 2: '2 mots', 3: '3 mots' }], ['premiere', 'Première lettre donnée', 'Elle est déjà posée au début de chaque essai.', 'avec la première lettre', 'sans la première lettre']],
+  reflexes: [['buts', 'Premier à', { 3: '3 points', 5: '5 points', 7: '7 points' }]],
 };
 const BUTS = {
   bataille: 'Cache tes cinq bateaux, puis tirez chacun votre tour. Touche une case pour la viser, et confirme avec le bouton. Le premier qui coule toute la flotte d’en face gagne.',
@@ -310,7 +311,7 @@ const BUTS = {
   murs: 'Amène ton pion de l’autre côté du plateau avant l’autre. À ton tour, avance d’une case ou pose un mur pour rallonger son chemin. Il doit toujours rester un passage.',
   pions: 'Avance tes pièces sans que l’autre sache lesquelles sont fortes, et prends son drapeau.',
   des: 'Chacun cache ses dés et annonce un total. À toi de sentir quand l’autre bluffe.',
-  reflexes: 'Une série de petites épreuves de quelques secondes. Le plus rapide marque le point.',
+  reflexes: 'Le rideau se lève sur une petite épreuve, la même pour vous deux au même moment. Le plus rapide, ou le plus précis, marque le point. Une erreur coûte une seconde. Et l’épreuve suivante arrive toute seule.',
   domino: 'Le premier qui a posé tous ses dominos marque les points restés dans la main de l’autre. Rien à poser ? La pioche se fait toute seule. Si tout est bloqué, c’est celui qui en a le moins en main. On redonne jusqu’au but.',
 };
 const EFFETS = {
