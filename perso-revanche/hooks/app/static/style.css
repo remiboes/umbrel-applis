@@ -91,7 +91,7 @@ body:has(#jeu.zou:not([hidden])){background:#3b1638}body:has(#jeu.zou.zinzin:not
 .zou .entete{pointer-events:none}.zou .entete a{pointer-events:auto}
 .zou .table,.zou .c{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);pointer-events:none}
 .pioche{position:absolute;border-radius:20px;touch-action:none}
-.suite{position:absolute;z-index:70;width:30px;height:44px;border-radius:15px;display:flex;align-items:center;justify-content:center;background:#17181ccc;color:#fff;font-weight:800;font-size:24px;line-height:1;padding-bottom:4px;pointer-events:none;translate:0 -50%}.suite.g{left:4px}.suite.d{right:4px}.suite.bon{background:#f5b53d;color:#3d2600}
+.zou .suite{position:absolute;z-index:70;width:30px;height:44px;border-radius:15px;display:flex;align-items:center;justify-content:center;background:#17181ccc;color:#fff;font-weight:800;font-size:24px;line-height:1;padding-bottom:4px;pointer-events:none;translate:0 -50%}.zou .suite.g{left:4px}.zou .suite.d{right:4px}.zou .suite.bon{background:#f5b53d;color:#3d2600}
 .etiq{position:absolute;pointer-events:none;text-shadow:0 1px 3px #0008;transform:translateX(-50%);display:flex;align-items:center;gap:7px;font-weight:700;white-space:nowrap}.etiq svg{width:20px;height:20px}
 .zou .etat{position:absolute;right:0;z-index:80;pointer-events:none}.zou .etat button{pointer-events:auto}.actions{display:flex;gap:8px;flex:none}.actions button{height:52px;padding:0 20px;border-radius:26px;background:var(--t3);font-weight:900;font-size:18px}.actions .zou-b:not(.pret){color:#ffffffb3}.actions .pret{background:#f5b53d;color:#3d2600;animation:bat 1s ease-in-out infinite}.actions .contre{background:#f5512b;color:#2e0800;animation:bat .6s ease-in-out infinite}
 @keyframes bat{50%{scale:1.07}}
@@ -120,13 +120,13 @@ body:has(#jeu.zou:not([hidden])){background:#3b1638}body:has(#jeu.zou.zinzin:not
 /* Mancala */
 body:has(#jeu.mancala:not([hidden])){background:#dce6cf}#jeu.mancala{--t3:#c3d3b1;background:#dce6cf;color:#1d3a22;color-scheme:light}
 .trou{position:absolute}.trou.libre:active{background:#ffc14d33}
-.compte{position:absolute;transform:translate(-50%,-50%);color:#fff8ea;font-weight:800;font-size:20px;font-variant-numeric:tabular-nums;pointer-events:none;text-shadow:0 1px 0 #2b0f02,0 2px 4px #2b0f02cc}.compte.gr{font-size:36px;font-weight:900}
+.compte{position:absolute;transform:translate(-50%,-50%);color:#fff8ea;font-weight:800;font-size:20px;font-variant-numeric:tabular-nums;pointer-events:none;text-shadow:0 1px 0 #2b0f02,0 2px 4px #2b0f02cc}.compte.gr{font-size:36px;font-weight:900}.compte.gr::after{content:attr(data-nom);display:block;max-width:66px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;text-align:center;font-size:13px;font-weight:700;line-height:1.1}.compte.gr{line-height:1;text-align:center}
 
 /* Dominos */
 body:has(#jeu.domino:not([hidden])){background:#f5b53d}#jeu.domino{--t3:#dd9a26;background:#f5b53d;color:#2b1a00;color-scheme:light}
 .dom{position:absolute;border-radius:10px}#jeu.domino .zone{touch-action:none}
 .bout{position:absolute;border-radius:10px;border:3px solid #2b1a00;box-shadow:0 0 0 2px #fff8eacc;animation:bat 1s ease-in-out infinite}.bout::after{content:"";position:absolute;inset:-14px}.bout.vise{background:#f5512b55;border-color:#f5512b;animation:none;scale:1.1}
-.domino .action{background:#2b1a00;color:#fff}.domino .action:disabled{background:var(--t3);color:#2b1a00;opacity:.75}.domino .action.suite{background:#f5512b;color:#2e0800;animation:bat 1.100s ease-in-out infinite}
+.domino .action{background:#2b1a00;color:#fff}.domino .action:disabled{background:var(--t3);color:#2b1a00;opacity:.75}
 .marque{display:flex;align-items:center;gap:10px;margin:8px 16px 0;flex:none}.marque>div{flex:1;display:flex;align-items:center;justify-content:space-between;gap:8px;height:42px;padding:0 14px;border-radius:16px;background:#2b1a00;color:#fff8ea}.marque>.autre{background:#dd9a26;color:#2b1a00}.marque b{font-size:26px;font-weight:900;line-height:1}.marque span{font-size:15px;font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.marque small{font-size:14px;font-weight:700}
 /* Fléchettes */
 body:has(#jeu.flechettes:not([hidden])){background:#4a0a22}#jeu.flechettes{--t3:#fff3ee;background:#2a0413;color:#4a0a22;color-scheme:light}

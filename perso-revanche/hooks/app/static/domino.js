@@ -23,7 +23,7 @@ JEUX.domino = (() => {
     }).catch(err => { if (j !== jeton) return; console.error(err); const t = zone.querySelector('.attend'); if (t) t.textContent = navigator.onLine ? 'Ce téléphone n’arrive pas à afficher la table.' : 'Pas de connexion. Reviens dans un instant.'; });
   }
   const redim = () => { if (p) ranger(p); };
-  function demonter() { jeton++; removeEventListener('resize', redim); el.onclick = null; p = null; tire = null; if (sc) { sc.fermer(); sc = null; } }
+  function demonter() { jeton++; clearTimeout(relance); pause = 0; removeEventListener('resize', redim); el.onclick = null; p = null; tire = null; if (sc) { sc.fermer(); sc = null; } }
 
   // --- Les pièces : une face d'ivoire aux points creusés, un rivet de laiton, un dos d'ébène ---
   const DOMINO_V = 'attribute vec4 aDom;varying vec4 vDom;varying vec3 vPl,vNl;varying vec3 b0,b1,b2;';
@@ -242,7 +242,8 @@ void facer(inout vec3 col){
   // --- Prendre un domino et le glisser jusqu'à la chaîne ---
   const ici = e => { const r = el.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; };
   function appui(ev) {
-    glisse = false; const b = ev.target.closest('.dom.jouable'); if (!b || !p?.tour || attente || tire || ev.button || !sc) return;
+    glisse = false; if (tire && tire.id !== ev.pointerId) reposer(); // un doigt levé hors de l'écran
+    const b = ev.target.closest('.dom.jouable'); if (!b || !p?.tour || attente || tire || ev.button || !sc) return;
     const e = pieces.find(x => x.lieu === 'main' && cle(x.d) === b.dataset.d); if (!e?.c?.c) return;
     const [x, y] = ici(ev); tire = { id: ev.pointerId, prise: e, x0: x, y0: y, x, y, b };
   }
@@ -263,7 +264,7 @@ void facer(inout vec3 col){
   function conseil(q) {
     const d = q.evts.at(-1), ok = q.main.some(m => m.c), nom = S.autre;
     if (q.fini) return q.restes ? `${pts(q.restes[0])} en main contre ${q.restes[1]}` : '';
-    if (q.pause) return q.pause.g === 'nul' ? `Égalité, ${pts(q.restes[0])} partout` : `${q.pause.g === 'moi' ? 'Tu marques' : `${nom} marque`} ${pts(q.pause.pts)}`;
+    if (q.pause) return q.pause.g === 'nul' ? `Égalité, ${pts(q.restes[0])} partout. La suite arrive…` : `${q.pause.g === 'moi' ? 'Tu marques' : `${nom} marque`} ${pts(q.pause.pts)}. La suite arrive…`;
     if (!q.tour) return !S.present ? 'Hors ligne, la partie attend' : d?.t === 'pioche' && d.j ? 'Tu as pioché' : 'Joue en ce moment';
     if (choix) return q.main.find(m => cle(m.d) === choix)?.c.length > 1 ? 'Choisis un des deux bouts' : q.chaine.length ? 'Pose-le au bout de la chaîne' : 'Pose-le sur la table';
     if (!ok) return 'Rien ne va, pioche';
@@ -292,17 +293,26 @@ void facer(inout vec3 col){
     const t = el.querySelector('.etat'), b = t.querySelector('.action');
     poserTexte(t.querySelector('b'), q.fini ? 'Partie finie' : q.pause ? (q.pause.g === 'moi' ? 'Gagné !' : q.pause.g === 'nul' ? 'Donne nulle' : 'Perdu…') : q.tour ? 'À toi' : S.autre);
     poserTexte(t.querySelector('small'), conseil(q));
-    b.hidden = !!q.fini; b.classList.toggle('suite', !!q.pause); b.disabled = !q.pause && (!q.tour || !q.pioche || q.main.some(m => m.c));
-    poserTexte(b, q.pause ? 'Donne suivante' : q.pioche ? `Piocher (${q.pioche})` : 'Pioche vide');
+    b.hidden = !!q.fini || !!q.pause; b.disabled = (!q.tour || !q.pioche || q.main.some(m => m.c));
+    poserTexte(b, q.pioche ? `Piocher (${q.pioche})` : 'Pioche vide');
     if (tourne && !document.hidden) { vibrer(20); Sons.jouer('tour'); }
     const s = el.querySelector('.marque'), but = q.options.points || 0;
     if (but) { [s.querySelector('.moi b'), s.querySelector('.autre b')].forEach((x, k) => { if (x.textContent && x.textContent !== String(q.points[k])) x.animate([{ scale: 1.5 }, { scale: 1 }], 450); poserTexte(x, String(q.points[k])); }); poserTexte(s.querySelector('small'), `en ${but} points`); }
-    if (q.pause && pause !== q.donne) { pause = q.donne; Sons.jouer(q.pause.g === 'moi' ? 'rejoue' : 'passe'); vibrer(30); }
-    if (!q.pause) pause = 0;
+    if (q.pause && pause !== q.donne) { pause = q.donne; enchainer(q); Sons.jouer(q.pause.g === 'moi' ? 'rejoue' : 'passe'); vibrer(30); }
+    if (!q.pause) { pause = 0; clearTimeout(relance); }
     majFin(el, q);
   }
 
-  let pause = 0;
+  let pause = 0, relance = 0;
+  /** La donne suivante part toute seule, le temps de regarder la table. Le premier téléphone qui la demande suffit. */
+  function enchainer(q, ms = 4000) {
+    clearTimeout(relance);
+    relance = setTimeout(() => {
+      if (!p?.pause || p.id !== q.id || p.donne !== q.donne) return;
+      if (attente) return enchainer(q, 500);
+      jouer('domino', { t: 'donne', k: q.donne }); enchainer(q, 3000);
+    }, ms);
+  }
   function poser(m, c) {
     choix = null;
     jouer('domino', { t: 'pose', d: m.d, c }, q => {
@@ -314,7 +324,6 @@ void facer(inout vec3 col){
   }
   function clic(ev) {
     const b = ev.target.closest('button'); if (!b || !p || attente || glisse) return;
-    if (p.pause && b.classList.contains('suite')) { b.disabled = true; return jouer('domino', { t: 'donne', k: p.donne }); }
     if (!p.tour) return;
     if (b.classList.contains('action')) { vibrer(8); return jouer('domino', { t: 'pioche' }); }
     if (b.dataset.cote) { const m = p.main.find(x => cle(x.d) === choix); return m && poser(m, b.dataset.cote); }

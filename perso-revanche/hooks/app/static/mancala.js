@@ -23,12 +23,12 @@ JEUX.mancala = (() => {
   const redim = () => { if (p && `${el.clientWidth}x${el.clientHeight}` !== taille) { passage++; suite = Promise.resolve(); poserTout(p); finir(p); } };
   function demonter() { passage++; removeEventListener('resize', redim); el.onclick = null; p = null; if (sc) { sc.fermer(); sc = null; } }
 
-  // --- La planche. Mes trous descendent à droite vers mon grenier, en bas. Ceux de l'autre remontent à gauche vers le sien. ---
+  // --- La planche. On tourne dans le sens antihoraire : mes trous montent à droite vers mon grenier, en haut. Ceux de l'autre descendent à gauche vers le sien. ---
   function dessiner() {
     const W = zone.clientWidth, H = zone.clientHeight, oy = zone.offsetTop, M = 10, g = Math.min(88, H * .142), c = 64, l = (W - 2 * M - 20 - c) / 2, h = (H - 12 - 2 * g - 22) / 6;
     const gx = M + 12 + (W - 2 * M - 80) / 2;
-    geo = Array.from({ length: 14 }, (_, k) => k === 6 ? { x: gx, z: oy + H - 16 - g / 2, l: W - 2 * M - 80, h: g - 6 } : k === 13 ? { x: gx, z: oy + 8 + g / 2, l: W - 2 * M - 80, h: g - 6 }
-      : k < 6 ? { x: W - M - 10 - l / 2, z: oy + 15 + g + h * (k + .5), l, h: h - 7 } : { x: M + 10 + l / 2, z: oy + 15 + g + h * (12 - k + .5), l, h: h - 7 });
+    geo = Array.from({ length: 14 }, (_, k) => k === 13 ? { x: gx, z: oy + H - 16 - g / 2, l: W - 2 * M - 80, h: g - 6 } : k === 6 ? { x: gx, z: oy + 8 + g / 2, l: W - 2 * M - 80, h: g - 6 }
+      : k < 6 ? { x: W - M - 10 - l / 2, z: oy + 15 + g + h * (5 - k + .5), l, h: h - 7 } : { x: M + 10 + l / 2, z: oy + 15 + g + h * (k - 7 + .5), l, h: h - 7 });
     geo.planche = { x: W / 2, z: oy + H / 2 - 2, l: W - 2 * M, h: H - 6, r: Math.min(44, g * .5 + 8) };
     R = borne(Math.min(geo[0].h * .285, geo[0].l * .1), 9, 19);
     for (const t of geo) { const a = t.h / 2; t.a = a; t.L = t.l / 2 - a; t.P = borne(a * 1.02, R * 1.5, R * 2.15); // P : profondeur
@@ -36,7 +36,7 @@ JEUX.mancala = (() => {
     EP = Math.max(...geo.map(t => t.P)) + 7; // épaisseur de la planche
     zone.querySelectorAll('.trou,.compte').forEach(x => x.remove());
     zone.insertAdjacentHTML('beforeend', geo.map((r, k) => `<${k < 6 ? 'button' : 'div'} class="trou" data-trou="${k}" style="left:${r.x - r.l / 2 - 5}px;top:${r.z - oy - r.h / 2 - 3}px;width:${r.l + 10}px;height:${r.h + 6}px;border-radius:${r.h / 2}px"></${k < 6 ? 'button' : 'div'}>`).join('')
-      + geo.map((r, k) => `<span class="compte${k % 7 === 6 ? ' gr' : ''}" style="left:${k % 7 === 6 ? W - M - 39 : W / 2 + (k < 6 ? 14.5 : -14.5)}px;top:${r.z - oy}px"></span>`).join(''));
+      + geo.map((r, k) => `<span class="compte${k % 7 === 6 ? ' gr' : ''}" style="left:${k % 7 === 6 ? W - M - 39 : W / 2 + (k < 6 ? 14.5 : -14.5)}px;top:${r.z - oy}px"${k % 7 === 6 ? ` data-nom="${k === 6 ? 'Toi' : esc(S.autre)}"` : ''}></span>`).join(''));
   }
   /** Le profil d'un creux, à e du milieu : un fond rond, une paroi, et un bord adouci. */
   function fond(t, e) { const y = -t.P + t.P * (e / t.a) ** 2.7, k = 5, h = Math.max(k - Math.abs(y), 0) / k; return Math.min(0, y) - h * h * k * .25; }

@@ -182,7 +182,7 @@ JEUX.flechettes = (() => {
     const haut = el.querySelector('.tableau').getBoundingClientRect().bottom - zone.getBoundingClientRect().top, place = H - 64 - haut;
     R = Math.min(W * .206, place * .235); cx = W / 2; cy = Math.round(haut + BORD * R + 14 + Math.max(0, place - 400) * .2);
     const plein = 2 * Math.max(cy, H - cy), o = sc.oeil; // l'axe de l'œil passe par la cible, même si elle n'est pas au milieu de l'écran
-    o.fov = 2 * Math.atan(plein / 2 / (R * LOIN)) * 180 / Math.PI; o.aspect = W / plein; o.setViewOffset(W, plein, 0, cy > H - cy ? 0 : plein - H, W, H);
+    o.fov = 2 * Math.atan(plein / 2 / (R * LOIN)) * 180 / Math.PI; o.aspect = W / plein; sc.cadre = { plein, haut: cy > H - cy ? 0 : plein - H };
     sc.rendu.setSize(W, H);
     const bord = H - 112; sc.comptoir.position.y = -(bord - cy) / (R * LOIN / (LOIN - 9.1)) - .25;
     sc.repos.forEach((d, i) => { d.position.set(.3 + i * .16, sc.comptoir.position.y + .27, 9.3 + i * .12); orienter(d, [-.5 - i * .12, 0, -1], i * .5); });
@@ -191,7 +191,11 @@ JEUX.flechettes = (() => {
   const repos = () => [W / 2, H - 138 - R * .45 - borne((H - 640) * .2, 0, 40)];
   const monde = (x, y, z = MAIN) => { const e = R * LOIN / (LOIN - z); return [(x - cx) / e, -(y - cy) / e, z]; };
   const ecran = (x, y) => { const [vx, vy, vz] = sc.vue, e = R * LOIN / vz; return [cx + (x - vx) * e, cy - (-y - vy) * e]; }; // y vers le bas, comme le serveur
-  function viserOeil(x, y, z) { sc.vue = [x, y, z]; sc.oeil.position.set(x, y, z); }
+  /** On se rapproche comme avec un zoom, sans bouger l'œil : sinon la fléchette plantée semblerait changer d'angle. */
+  function viserOeil(x, y, z) {
+    sc.vue = [x, y, z]; const o = sc.oeil, { plein, haut } = sc.cadre ?? {}, s = LOIN / z; o.position.set(0, 0, LOIN);
+    if (plein) o.setViewOffset(W, plein, cx + x * R - cx / s, haut + cy - y * R - cy / s, W / s, H / s);
+  }
   function orienter(d, dir, tour = 0) { const v = new T3.Vector3(...dir).normalize().negate(); d.quaternion.setFromUnitVectors(new T3.Vector3(0, 0, 1), v).multiply(new T3.Quaternion().setFromAxisAngle(new T3.Vector3(0, 0, 1), Math.PI / 4 + tour)); }
 
   // --- Le temps : on ne redessine que si quelque chose bouge ---
@@ -309,9 +313,9 @@ JEUX.flechettes = (() => {
     // elle part à la vitesse du doigt et dans sa direction, cet élan s'éteint vite, puis la pesanteur la fait piquer vers le point d'arrivée
     const e = R * LOIN / (LOIN - A.z), fuite = (A.z - B.z) / (LOIN - A.z), ny = v / Math.hypot(1, g.pente), hx = B.x - A.x, hy = B.y - A.y, arc = .5 + 4 * (ms / 1000) ** 2;
     const ex = borne(ny * g.pente * ms / e + A.x * fuite - hx, -2, 2), ey = borne(ny * ms / e + A.y * fuite - hy - arc, -.4, 4.5), P = k => [A.x + hx * k + ex * k * (1 - k) ** 3, A.y + hy * k + arc * k * (1 - k) + ey * k * (1 - k) ** 3, A.z + (B.z - A.z) * k];
-    if (ok && ms) setTimeout(() => { if (jeton === passage && sc && !tenue) oeilVers(x * .8, -y * .8, LOIN * .5, ms * .62); }, ms * .5);
+    if (ok && ms) setTimeout(() => { if (jeton === passage && sc && !tenue) oeilVers(x * .8, -y * .8, LOIN * .58, ms * .62); }, ms * .5);
     await anime(ms, k => {
-      const l = P(k), t = P(k + .01).map((w, i) => w - l[i]), n = Math.hypot(...t), a = doux(borne(k / .35, 0, 1)), m = doux(borne((k - .6) / .4, 0, 1)); d.position.set(...l);
+      const l = P(k), t = P(k + .01).map((w, i) => w - l[i]), n = Math.hypot(...t), a = doux(borne(k / .35, 0, 1)), m = doux(borne((k - .3) / .5, 0, 1)); d.position.set(...l);
       orienter(d, t.map((w, i) => (dir0[i] * (1 - a) + w / n * a) * (1 - m) + cibleD[i] / c * m), (tour + 2 * Math.PI) * k);
       sc.ombres = true;
     });
@@ -320,7 +324,7 @@ JEUX.flechettes = (() => {
       const [s, m] = valeur(x, y);
       sc.plantees.push(d); if (moi) vibrer(m > 1 ? [18, 40, 18] : 20);
       if (bruit('cible', borne(.55 + .25 * v / V0, .6, 1), { vitesse: .96 + Math.random() * .08 + (m > 1 ? .04 : 0) })) { if (m > 1) bruit('sol', .07, { vitesse: 1.5 }); } else Sons.jouer('plante', m); // près du fil, il tinte un peu
-      if (!calme.matches) anime(380, k => { const a = Math.sin(k * 30) * .11 * (1 - k) ** 2; enfoncer(d, x, y, [cibleD[0] + a * .35, cibleD[1] + a, -1], tour); sc.ombres = true; });
+      if (!calme.matches) anime(380, k => { const a = Math.sin(k * 46) * .022 * (1 - k) ** 2; enfoncer(d, x, y, [cibleD[0] + a * .35, cibleD[1] + a, -1], tour); sc.ombres = true; });
       if (m) eclairer(s, m, x, y);
       points(x, y, !m ? 'À côté' : s === 25 ? (m === 2 ? 'Centre : 50 points' : 'Bulle : 25 points') : m > 1 ? `${m === 3 ? 'Triple' : 'Double'} ${s} : ${s * m} points` : `+${s}`, m > 1 || s === 25 ? 'grand' : '');
       sc.retour = setTimeout(() => { if (jeton === passage && sc && !tenue) oeilVers(0, 0, LOIN, 330); }, calme.matches ? 0 : 540);

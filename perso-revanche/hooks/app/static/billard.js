@@ -324,6 +324,10 @@ JEUX.billard = (() => {
     cx.globalAlpha = discret ? .5 : 1;
     if (c.t > R) trait(bl[0] + dx * R * 1.25, bl[1] + dy * R * 1.25, c.x - dx * (c.k === null && c.trou ? 0 : R), c.y - dy * (c.k === null && c.trou ? 0 : R), 2, coul);
     if (!c.trou) { cx.fillStyle = '#ffffff2e'; cx.beginPath(); cx.arc(X(c.x), Y(c.y), R * u, 0, 7); cx.fill(); rondD(c.x, c.y, R * u - 1, coul, 2); }
+    if (c.k) { // un petit trait, toujours de la même longueur : vers où partira la boule touchée
+      const [x, y] = q.billes[c.k], l = Math.hypot(x - c.x, y - c.y) || 1, a = (x - c.x) / l, b = (y - c.y) / l;
+      trait(x + a * R * 1.2, y + b * R * 1.2, x + a * R * 4.2, y + b * R * 4.2, 2, coul);
+    }
     cx.globalAlpha = 1;
   }
   const effacer = () => cx.clearRect(0, 0, W, H);

@@ -63,6 +63,8 @@ def jouer(s, j, coup, opt):
     t, main = coup.get("t"), s["mains"][j]
     if s["fini"] is not None:
         raise Erreur("La manche est finie.", 409)
+    if t == "donne" and not s["pause"]:
+        return  # la donne suivante s'enchaîne toute seule sur les deux téléphones : le second arrive après
     if s["pause"]:
         if t != "donne" or coup.get("k") != s["donne"]:
             raise Erreur("La donne est finie.", 409)
