@@ -32,14 +32,21 @@ mots        Johann Sebastian Bach (1685-1750), Prélude en do majeur BWV 846, Le
             Partition : Mutopia Project, Tobias Erbsland, CC0 1.0.
 murs        Edvard Grieg (1843-1907), « La Danse d'Anitra », Peer Gynt, 1875. Clavecin au jeu de luth, cordes pincées, basson, clarinette.
             Partition : Mutopia Project, Deborah Lowrey, CC0 1.0.
+pions       Piotr Ilitch Tchaïkovski (1840-1893), « Marche des soldats de bois », Album pour enfants op. 39, 1878. Clarinette, flûte, basson,
+            cordes pincées, contrebasse, glockenspiel. Partition : Mutopia Project (contributeur anonyme), CC0 1.0.
+des         « The Swallowtail Jig », « Morrison's Jig » et « The Connaughtman's Rambles », gigues traditionnelles d'Irlande.
+            Guitare classique, accordéon, guitare folk, contrebasse.
+            Mélodies traditionnelles, comparées aux versions de The Session ; arrangement fait pour Revanche.
+reflexes    Wolfgang Amadeus Mozart (1756-1791), Rondo « alla turca » de la Sonate K. 331, sans la coda. Clarinette, flûte, basson, cordes pincées.
+            Partition : Mutopia Project, Rune Zedeler et Chris Sawer, CC0 1.0.
 
 Partitions : https://github.com/MutopiaProject/MutopiaProject et https://www.mutopiaproject.org
 
 INSTRUMENTS ÉCHANTILLONNÉS
 --------------------------
 Versilian Community Sample Library (Versilian Studios), CC0 1.0 : marimba, vibraphone, xylophone, harpe, harmonica, flûte à bec,
-  piano droit, clavecin, tambour sur cadre. https://github.com/sgossner/VCSL
-VSCO 2 Community Edition (Versilian Studios), CC0 1.0 : cordes pincées, basson, clarinette. https://github.com/sgossner/VSCO-2-CE
+  piano droit, clavecin, glockenspiel, tambour sur cadre. https://github.com/sgossner/VCSL
+VSCO 2 Community Edition (Versilian Studios), CC0 1.0 : cordes pincées, basson, clarinette, flûte. https://github.com/sgossner/VSCO-2-CE
 Contrebasse Otto Rubner de 1958, jouée par D. Smolken, CC0 1.0. https://github.com/sfzinstruments/dsmolken.double-bass
 Guitare classique espagnole, FreePats, CC0 1.0. https://github.com/freepats/spanish-classical-guitar
 Salamander Grand Piano V3, Alexander Holm, Creative Commons Attribution 3.0 (https://creativecommons.org/licenses/by/3.0/) :
