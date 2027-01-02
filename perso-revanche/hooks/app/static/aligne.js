@@ -13,7 +13,7 @@ JEUX.aligne = (() => {
     el = e; el.classList.add('plat'); manche = null; p = null; suite = Promise.resolve(); cols = vides(); perdus = []; main = tenu = null; repos = 3; mienne = prevue = 0; sonnera = false; passage++;
     const jeton = ++montage; vu = partie.evts.at(-1)?.n ?? 0;
     const but = partie.options.manches || 1, pts = k => `<span class="${k}" role="img">${'<i></i>'.repeat(but)}</span>`;
-    el.innerHTML = `${entete()}<div class="zone"><p class="attend">On installe la grille…</p><div class="sorties" hidden>${Array.from({ length: 7 }, (_, c) => `<button data-sort="${c}" aria-label="Éjecter ton jeton du bas, colonne ${c + 1}"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M12 5v13M6 12.500l6 6 6-6"/></svg></button>`).join('')}</div></div><div class="etat"><div aria-live="polite"><b></b><small></small></div>${but > 1 ? `<div class="pts">${pts('moi')}${pts('autre')}</div>` : ''}</div><p class="bulle autre"></p><p class="bulle moi"></p><p class="banniere"></p>${reactions()}${fin()}`;
+    el.innerHTML = `${entete()}<div class="zone"><p class="attend">On installe la grille…</p><div class="al-sorties" hidden>${Array.from({ length: 7 }, (_, c) => `<button data-sort="${c}" aria-label="Éjecter ton jeton du bas, colonne ${c + 1}"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M12 5v13M6 12.500l6 6 6-6"/></svg></button>`).join('')}</div></div><div class="etat"><div aria-live="polite"><b></b><small></small></div>${but > 1 ? `<div class="al-pts">${pts('moi')}${pts('autre')}</div>` : ''}</div><p class="bulle autre"></p><p class="bulle moi"></p><p class="banniere"></p>${reactions()}${fin()}`;
     zone = el.querySelector('.zone');
     zone.addEventListener('pointerdown', appui); zone.addEventListener('pointermove', bouge); zone.addEventListener('pointerup', leve); zone.addEventListener('pointercancel', lacheTout); zone.addEventListener('lostpointercapture', lacheTout);
     addEventListener('resize', cadrer); document.addEventListener('visibilitychange', retour); precharger();
@@ -35,11 +35,11 @@ JEUX.aligne = (() => {
     toile.className = 'toile'; toile.setAttribute('aria-hidden', 'true');
     toile.addEventListener('webglcontextlost', e => e.preventDefault()); toile.addEventListener('webglcontextrestored', () => { if (sc === s) ouvrir().then(() => { if (sc && p) { placer(); dessinerMarques(p); } }); });
     const scene = s.scene = new T.Scene(); s.oeil = new T.PerspectiveCamera(30, 1, 12, 100); scene.background = new T.Color(FOND); scene.fog = new T.Fog(FOND, LOIN + 2, LOIN + 17);
-    const pm = new T.PMREMGenerator(rendu), piece = new T.RoomEnvironment(); scene.environment = pm.fromScene(piece, .03).texture; scene.environmentIntensity = .62; pm.dispose(); piece.dispose();
+    const pm = new T.PMREMGenerator(rendu), piece = new T.RoomEnvironment(); scene.environment = pm.fromScene(piece, .03).texture; scene.environmentIntensity = .5; pm.dispose(); piece.dispose();
     // le soleil vient de derrière, en haut à gauche : la grille découpe ses ronds de lumière sur la table, devant nous
-    const soleil = new T.DirectionalLight('#ffe6c4', 2.5), o = soleil.shadow; soleil.position.set(-5.5, 15, -11.5); soleil.target.position.set(.5, 2, 2); soleil.castShadow = true;
-    o.mapSize.set(1536, 1536); o.radius = 7; o.bias = -.0006; o.normalBias = .03; Object.assign(o.camera, { left: -7.5, right: 7.5, top: 7.5, bottom: -7.5, near: 4, far: 36 });
-    const face = new T.DirectionalLight('#fff3e2', 1.45); face.position.set(-3.5, 9, 14); const lampe = new T.PointLight('#fff4e0', 42, 0, 1.6); lampe.position.set(-2.6, 9.6, 5.2); scene.add(soleil, soleil.target, face, lampe);
+    const soleil = new T.DirectionalLight('#ffe2ba', 3.6), o = soleil.shadow; soleil.position.set(-5.5, 15, -11.5); soleil.target.position.set(.5, 2, 2); soleil.castShadow = true;
+    o.mapSize.set(1536, 1536); o.radius = 6; o.bias = -.0006; o.normalBias = .03; Object.assign(o.camera, { left: -7.5, right: 7.5, top: 7.5, bottom: -7.5, near: 4, far: 36 });
+    const face = new T.DirectionalLight('#fff3e2', 1.5); face.position.set(-3.5, 9, 14); const lampe = new T.PointLight('#fff4e0', 24, 0, 1.6); lampe.position.set(-2.6, 9.6, 5.2); scene.add(soleil, soleil.target, face, lampe);
     const mat = (color, roughness, x = {}) => new T.MeshStandardMaterial({ color, roughness, ...x }), pose = (g, m, ombre = true) => { const q = new T.Mesh(g, m); q.castShadow = ombre; q.receiveShadow = true; scene.add(q); return q; };
     // la table
     const bois = s.bois = cuireBois(rendu); pose(new T.PlaneGeometry(44, 44).rotateX(-Math.PI / 2), mat('#fff', .5, { map: bois.texture, envMapIntensity: .5 }), false);
@@ -52,7 +52,8 @@ JEUX.aligne = (() => {
     }
     pose(new T.BoxGeometry(7.2, .1, .3), nuit).position.y = BAS - .07; // le fond
     // les jetons, tous dans deux dessins groupés
-    s.jetons = [jeton3D('#f5512b', true), jeton3D('#f5b53d', false)].map(g => { const m = new T.InstancedMesh(g, mat('#fff', .3, { vertexColors: true, envMapIntensity: .95 }), 100); m.castShadow = m.receiveShadow = true; m.frustumCulled = false; m.instanceMatrix.setUsage(T.DynamicDrawUsage); m.setColorAt(0, new T.Color(1, 1, 1)); scene.add(m); return m; });
+    s.jetons = [jeton3D('#f5512b', true), jeton3D('#f5b53d', false)].map(g => { const m = new T.InstancedMesh(g, mat('#fff', .3, { vertexColors: true, envMapIntensity: .95 }), 100); m.receiveShadow = true; m.frustumCulled = false; m.instanceMatrix.setUsage(T.DynamicDrawUsage); m.setColorAt(0, new T.Color(1, 1, 1)); scene.add(m); return m; });
+    const disque = new T.CylinderGeometry(R, R, .2, 24).rotateX(Math.PI / 2); s.ombres = new T.InstancedMesh(disque, new T.MeshBasicMaterial({ colorWrite: false, depthWrite: false }), 200); s.ombres.castShadow = true; s.ombres.frustumCulled = false; s.ombres.count = 1; scene.add(s.ombres); // leurs ombres viennent de disques tout simples, plus légers
     s.fantome = new T.Mesh(s.jetons[0].geometry, mat('#fff', .5, { vertexColors: true, transparent: true, opacity: .42, depthWrite: false })); scene.add(s.fantome);
     const cercle = (r, e, c) => { const m = new T.Mesh(new T.TorusGeometry(r, e, 10, 48), new T.MeshBasicMaterial({ color: c, toneMapped: false })); m.scale.z = .5; scene.add(m); return m; };
     s.der = cercle(.445, .022, '#ffffff'); s.der.position.z = .3;
@@ -77,12 +78,12 @@ JEUX.aligne = (() => {
   }
   /** Une plaque percée de 42 trous ronds, aux bords adoucis. Son dos ne se voit jamais : il n'existe pas. */
   function plaquePercee() {
-    const pos = [], nor = [], idx = [], n = 48, e = .07, r = .42, b = .045, l = 3.62, y0 = BAS - .13, y1 = HAUT + .17, pt = (x, y, z, a, c, d) => pos.push(x, y, z) && nor.push(a, c, d) / 3 - 1;
+    const pos = [], nor = [], idx = [], n = 40, e = .07, r = .42, b = .045, l = 3.62, y0 = BAS - .13, y1 = HAUT + .17, pt = (x, y, z, a, c, d) => pos.push(x, y, z) && nor.push(a, c, d) / 3 - 1;
     for (let c = 0; c < 7; c++) for (let k = 0; k < 6; k++) {
       const X = cx(c), Y = cy(k); let avant;
       for (let i = 0; i <= n; i++) {
         const a = i / n * Math.PI * 2, x = Math.cos(a), y = Math.sin(a), m = .5 / Math.max(Math.abs(x), Math.abs(y)), q = [pt(X + x * m, Y + y * m, e, 0, 0, 1)];
-        for (let u = 0; u <= 4; u++) { const w = u / 4 * Math.PI / 2, s = Math.sin(w), t = Math.cos(w); q.push(pt(X + x * (r + b - s * b), Y + y * (r + b - s * b), e - b + t * b, -x * s, -y * s, t)); }
+        for (let u = 0; u <= 3; u++) { const w = u / 3 * Math.PI / 2, s = Math.sin(w), t = Math.cos(w); q.push(pt(X + x * (r + b - s * b), Y + y * (r + b - s * b), e - b + t * b, -x * s, -y * s, t)); }
         q.push(pt(X + x * r, Y + y * r, -e, -x, -y, 0));
         if (avant) for (let u = 0; u < q.length - 1; u++) idx.push(q[u], avant[u + 1], avant[u], q[u], q[u + 1], avant[u + 1]);
         avant = q;
@@ -91,7 +92,7 @@ JEUX.aligne = (() => {
     const tour = Plateau.arrondi(2 * l, y1 - y0, .3, 10), M = (y0 + y1) / 2; let avant; // le pourtour
     for (let i = 0; i <= tour.length; i++) {
       const [x, y, a, c] = tour[i % tour.length], q = [pt(borne(x, -3.5, 3.5), borne(M - y, BAS, HAUT), e, 0, 0, 1)];
-      for (let u = 0; u <= 4; u++) { const w = u / 4 * Math.PI / 2, s = Math.sin(w), t = Math.cos(w); q.push(pt(x - a * (b - s * b), M - y + c * (b - s * b), e - b + t * b, a * s, -c * s, t)); }
+      for (let u = 0; u <= 3; u++) { const w = u / 3 * Math.PI / 2, s = Math.sin(w), t = Math.cos(w); q.push(pt(x - a * (b - s * b), M - y + c * (b - s * b), e - b + t * b, a * s, -c * s, t)); }
       q.push(pt(x, M - y, -e, a, -c, 0)); if (avant) for (let u = 0; u < q.length - 1; u++) idx.push(q[u], avant[u + 1], avant[u], q[u], q[u + 1], avant[u + 1]); avant = q;
     }
     const g = new T.BufferGeometry(); g.setAttribute('position', new T.Float32BufferAttribute(pos, 3)); g.setAttribute('normal', new T.Float32BufferAttribute(nor, 3)); g.setIndex(idx);
@@ -115,7 +116,7 @@ JEUX.aligne = (() => {
     const z = zone.offsetTop, h = zone.clientHeight, u = Math.min((W - 14) / 8.06, h / 9.35, 66), y = z + h / 2 + (1.15 - .95) / 2 * u, mil = BAS + 3, o = sc.oeil;
     sc.rendu.setPixelRatio(sc.dpr); sc.rendu.setSize(W, H);
     o.position.set(0, mil + Math.sin(PENTE) * LOIN, Math.cos(PENTE) * LOIN); o.lookAt(0, mil, 0); o.fov = 2 * Math.atan(H / 2 / u / LOIN) * 180 / Math.PI; o.aspect = W / H; o.setViewOffset(W, H, 0, H / 2 - y, W, H); o.updateMatrixWorld();
-    const s = zone.querySelector('.sorties'), a = ecran(-3, BAS - .1, .3), b = ecran(3, BAS - .1, .3); sc.bas = a[1]; s.style.cssText = `left:${a[0] - (b[0] - a[0]) / 12}px;width:${(b[0] - a[0]) / 6 * 7}px;top:${a[1] - z}px`;
+    const s = zone.querySelector('.al-sorties'), a = ecran(-3, BAS - .1, .3), b = ecran(3, BAS - .1, .3); el.style.setProperty('--al-ban', `${Math.max(z + 24, ecran(0, SURVOL, 0)[1])}px`); s.style.cssText = `left:${a[0] - (b[0] - a[0]) / 12}px;width:${(b[0] - a[0]) / 6 * 7}px;top:${a[1] - z}px`;
     ombrer();
   }
   function ecran(x, y, z) { const v = sc.v.set(x, y, z).project(sc.oeil); return [(v.x + 1) / 2 * el.clientWidth, (1 - v.y) / 2 * el.clientHeight]; }
@@ -138,11 +139,11 @@ JEUX.aligne = (() => {
   const attendre = ms => anime(ms, () => {});
 
   function placer() {
-    const nb = [0, 0];
+    const nb = [0, 0]; let tous = 0;
     const un = d => { if (d.cache) return; const k = d.m ? 0 : 1, i = nb[k]++, { m, v, u, q, q2 } = sc; if (i >= 100) return;
       if (d.cap !== undefined) q.setFromAxisAngle(sc.Y, d.cap).multiply(q2.setFromAxisAngle(sc.X, d.penche || 0)).multiply(q2.setFromAxisAngle(sc.Z, d.rz)); else q.setFromAxisAngle(sc.Z, d.rz);
-      sc.jetons[k].setMatrixAt(i, m.compose(v.set(d.x, d.y, d.z || 0), q, u.setScalar(d.s ?? 1))); const l = d.lum ?? 1; sc.jetons[k].setColorAt(i, sc.c.setRGB(l, l, l)); };
-    for (const c of cols) c.forEach(un); perdus.forEach(un); if (main) un(main);
+      sc.jetons[k].setMatrixAt(i, m.compose(v.set(d.x, d.y, d.z || 0), q, u.setScalar(d.s ?? 1))); sc.ombres.setMatrixAt(tous++, m); const l = d.lum ?? 1; sc.jetons[k].setColorAt(i, sc.c.setRGB(l, l, l)); };
+    for (const c of cols) c.forEach(un); perdus.forEach(un); if (main) un(main); sc.ombres.count = tous; sc.ombres.instanceMatrix.needsUpdate = true;
     sc.jetons.forEach((m, k) => { m.count = Math.min(nb[k], 100); m.instanceMatrix.needsUpdate = m.instanceColor.needsUpdate = true; });
   }
   const neuf = (m, c, r) => ({ m, x: cx(c), y: cy(r), rz: ((c * 7 + r * 5) % 9 - 4) * .07 });
@@ -214,7 +215,7 @@ JEUX.aligne = (() => {
     for (const [i, k] of e.l.entries()) {
       if (jeton !== passage || !sc) return; const r = sc.ronds[i], d = cols[k / 6 | 0][k % 6]; if (!r || !d) break;
       r.visible = true; r.position.set(cx(k / 6 | 0), cy(k % 6), .3); sonneLigne(i, e.g === 'moi'); vibrer(12);
-      anime(260, t => { const u = Math.min(1, t / 260), f = 1 - (1 - u) ** 3; r.scale.set(1.7 - .7 * f, 1.7 - .7 * f, .5); d.lum = 1 + .55 * Math.sin(Math.PI * Math.min(1, u)) + .12 * u; }); await attendre(150);
+      anime(260, t => { const u = Math.min(1, t / 260), f = 1 - (1 - u) ** 3; r.scale.set(1.35 - .35 * f, 1.35 - .35 * f, .5); d.lum = 1 + .55 * Math.sin(Math.PI * Math.min(1, u)) + .12 * u; }); await attendre(150);
     }
     const pales = cols.flatMap((c, x) => c.filter((_, r) => !e.l.includes(x * 6 + r))); await anime(320, t => { const u = Math.min(1, t / 320); pales.forEach(d => { d.lum = 1 - .58 * u; }); });
   }
@@ -255,8 +256,8 @@ JEUX.aligne = (() => {
     majEntete(el, q, sous(q));
     const t = el.querySelector('.etat'); t.classList.toggle('tien', !!q.tour); t.classList.toggle('sien', !q.tour && !q.fini && !q.pause);
     poserTexte(t.querySelector('b'), q.fini ? 'Manche finie' : q.pause ? (q.pause === 'moi' ? 'Gagné !' : q.pause === 'nul' ? 'Égalité' : 'Perdu…') : q.tour ? 'À toi' : S.autre); poserTexte(t.querySelector('small'), conseil(q));
-    t.querySelectorAll('.pts span').forEach((s, k) => { s.setAttribute('aria-label', `${k ? S.autre : 'Toi'} : ${q.pts[k]}`); [...s.children].forEach((i, n) => { const oui = n < q.pts[k]; if (oui && !i.classList.contains('la') && son && !calme.matches) i.animate([{ scale: 2 }, { scale: 1 }], 450); i.classList.toggle('la', oui); }); });
-    const s = zone.querySelector('.sorties'); s.hidden = !q.options.ejecter; [...s.children].forEach((b, c) => { const oui = !!q.tour && q.g[c][0] === '0'; b.disabled = !oui; });
+    t.querySelectorAll('.al-pts span').forEach((s, k) => { s.setAttribute('aria-label', `${k ? S.autre : 'Toi'} : ${q.pts[k]}`); [...s.children].forEach((i, n) => { const oui = n < q.pts[k]; if (oui && !i.classList.contains('la') && son && !calme.matches) i.animate([{ scale: 2 }, { scale: 1 }], 450); i.classList.toggle('la', oui); }); });
+    const s = zone.querySelector('.al-sorties'); s.hidden = !q.options.ejecter; [...s.children].forEach((b, c) => { const oui = !!q.tour && q.g[c][0] === '0'; b.disabled = !oui; });
     if (q.fini || q.pause) { main = null; tenu = null; } else if (main?.m !== q.tour) prendre(q.tour);
     if (q.tour && tenu?.des === Infinity) tenu.des = performance.now() + 250; // le doigt attendait déjà : pas de lâcher par surprise
     viser(); suivi();
