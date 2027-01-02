@@ -4,7 +4,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import urlsplit
 
-import bataille, courriel, domino, mancala, pousser, zou
+import bataille, billard, bowling, courriel, domino, flechettes, mancala, pousser, zou
 from commun import NUL, Erreur
 
 STATIC = Path(__file__).resolve().parent / "static"
@@ -13,7 +13,7 @@ PORT = int(os.environ.get("PORT", "8080"))
 CODE = os.environ.get("APP_PASSWORD", "")
 JOUR = 86400
 COOKIE, SESSION, INVITATION = "revanche", 400 * JOUR, 14 * JOUR
-JEUX = {"zou": zou, "bataille": bataille, "domino": domino, "mancala": mancala}
+JEUX = {"zou": zou, "bataille": bataille, "domino": domino, "mancala": mancala, "flechettes": flechettes, "bowling": bowling, "billard": billard}
 REACTIONS = ("Bien joué", "Aïe !", "Même pas mal", "Dépêche !", "Pardon…", "Mouahaha")
 TYPES = {".html": "text/html; charset=utf-8", ".css": "text/css; charset=utf-8", ".js": "text/javascript; charset=utf-8",
          ".png": "image/png", ".svg": "image/svg+xml", ".woff2": "font/woff2", ".webmanifest": "application/manifest+json"}
@@ -337,7 +337,7 @@ def abonner(req):
     return vue(req.j)
 
 
-NOMS = {"zou": "à Zou", "bataille": "à la bataille navale", "domino": "aux dominos", "mancala": "au mancala"}
+NOMS = {"zou": "à Zou", "bataille": "à la bataille navale", "domino": "aux dominos", "mancala": "au mancala", "flechettes": "aux fléchettes", "bowling": "au bowling", "billard": "au billard"}
 
 
 def lire_notif(req):

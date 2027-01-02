@@ -6,7 +6,7 @@ const Sons = (() => {
 
   // Un navigateur n'autorise le son qu'après un premier toucher.
   function ouvrir() {
-    if (muet) return;
+    if (muet && !Musique.allumee) return;
     if (!ctx) {
       const A = window.AudioContext; if (!A) return;
       try { ctx = new A({ latencyHint: 'interactive' }); } catch { return; }
@@ -70,6 +70,15 @@ const Sons = (() => {
     prise: () => { for (let i = 0; i < 6; i++) note(480 + i * 90, i * .035, .08, { type: 'sine', vol: .3 }); },
     domino: () => { bruit(2100, .24, .05, { vol: .8, q: 1.2 }); note(310, .24, .07, { type: 'triangle', vol: .5, vers: 170 }); },
     passe: () => suite([300, 240], 0, .12, .14, { type: 'sine', vol: .25 }),
+    lance: () => bruit(1500, 0, .28, { vol: .45, vers: 3800, att: .1 }),
+    plante: () => { bruit(900, 0, .07, { type: 'lowpass', vol: 1 }); note(150, 0, .12, { type: 'sine', vol: .7, vers: 85 }); note(1900, .01, .05, { vol: .12 }); },
+    roule: (d = 1.2) => { bruit(130, 0, d + .1, { type: 'lowpass', vol: .9, q: 1.5, vers: 240, att: d * .5 }); note(95, 0, .12, { type: 'sine', vol: .6, vers: 60 }); },
+    quilles: (f = 1) => { for (let i = 0; i < 1 + f * 4; i++) { const t = Math.random() * .06 * f, h = 700 + Math.random() * 900; note(h, t, .09, { vol: .1 + .22 * f, vers: h * .75 }); bruit(2200 + Math.random() * 1500, t, .06, { vol: .15 + .35 * f, q: 1.5 }); } },
+    rigole: () => { note(180, 0, .2, { type: 'sine', vol: .5, vers: 75 }); bruit(260, .05, .7, { type: 'lowpass', vol: .5 }); },
+    queue: (f = .5) => { note(900, 0, .05, { vol: .25 + .4 * f, vers: 500 }); bruit(2400, 0, .03, { vol: .3 + .5 * f }); },
+    bille: (f = .5) => { note(2300, 0, .045, { type: 'sine', vol: .08 + .5 * f, vers: 1900 }); bruit(4200, 0, .025, { vol: .08 + .5 * f, q: 1.5 }); },
+    bande: (f = .5) => note(170, 0, .1, { type: 'sine', vol: .15 + .45 * f, vers: 90 }),
+    poche: () => { note(210, .02, .16, { type: 'sine', vol: .6, vers: 75 }); for (let i = 0; i < 3; i++) bruit(500, .1 + i * .07, .05, { vol: .35, q: 1.5 }); },
     tir: () => { tir = ctx.currentTime; bruit(900, 0, .2, { type: 'lowpass', vol: 1, vers: 150 }); note(160, 0, .18, { type: 'sine', vol: .6, vers: 60 }); note(1250, .05, .45, { type: 'sine', vol: .16, vers: 420 }); },
     eau: () => { const t = arrivee(); bruit(1100, t, .4, { vol: .45, vers: 380, att: .02 }); suite([420, 620, 360], t + .06, .07, .1, TROMBE); },
     touchee: () => { const t = arrivee(); boum(t); bruit(3200, t, .12, { vol: .4 }); },
@@ -84,6 +93,7 @@ const Sons = (() => {
   const arrivee = () => Math.max(0, tir + .3 - ctx.currentTime); // l'obus met un instant à tomber
 
   return {
+    ouvrir, contexte: () => ctx, sortie: () => sortie, souffle: () => souffle,
     get muet() { return muet; },
     regler(m) { muet = m; try { localStorage.setItem('revanche-muet', m ? '1' : '0'); } catch {} if (!m) { ouvrir(); ctx?.resume().then(sons.zou).catch(() => {}); } },
     jouer(nom, x) { if (!muet && ctx?.state === 'running' && !document.hidden && sons[nom]) try { sons[nom](x); } catch {} },

@@ -6,6 +6,7 @@ const calme = matchMedia('(prefers-reduced-motion: reduce)');
 const vibrer = m => { try { navigator.vibrate?.(m); } catch {} };
 const ICONES = {
   jouer: '<path d="M7 4.500v15l12-7.500z"/>', duels: '<path d="M8 4h8v6a4 4 0 0 1-8 0zM8 6H4c0 4 2 5 4 5M16 6h4c0 4-2 5-4 5M12 14v5M8 20h8"/>',
+  note: '<path d="M9 18V5.500l11-2.500v12.500"/><circle cx="6.500" cy="18" r="2.500"/><circle cx="17.500" cy="15.500" r="2.500"/>', silence: '<path d="M9 18V5.500l11-2.500v12.500M3 4l18 17"/><circle cx="6.500" cy="18" r="2.500"/>',
   son: '<path d="M4 9.500v5h3.500L12 18.500v-13L7.500 9.500zM15.500 9a4 4 0 0 1 0 6M18 6.500a8 8 0 0 1 0 11"/>', muet: '<path d="M4 9.500v5h3.500L12 18.500v-13L7.500 9.500zM16 9.500l5 5M21 9.500l-5 5"/>', plus: '<path d="M12 5v14M5 12h14"/>',
   reglages: '<path d="M4 8h9M17 8h3M4 16h3M11 16h9"/><circle cx="15" cy="8" r="2"/><circle cx="9" cy="16" r="2"/>', retour: '<path d="M15 5l-7 7 7 7"/>', melanger: '<path d="M4 7h4l8 10h4M4 17h4l2.500-3M13.500 10L16 7h4M18 4.500L20.500 7 18 9.500M18 14.500l2.500 2.500-2.500 2.500"/>',
 };
@@ -126,7 +127,8 @@ function banniere(t) {
 }
 const REACTIONS = ['Bien joué', 'Aïe !', 'Même pas mal', 'Dépêche !', 'Pardon…', 'Mouahaha'];
 const boutonSon = () => `<button class="son" data-son aria-pressed="${!Sons.muet}" aria-label="Sons">${ic(Sons.muet ? 'muet' : 'son')}</button>`;
-const reactions = () => `<div class="reactions">${boutonSon()}${REACTIONS.map(t => `<button data-dire="${esc(t)}">${esc(t)}</button>`).join('')}</div>`;
+const boutonMusique = () => `<button class="son" data-musique aria-pressed="${Musique.allumee}" aria-label="Musique">${ic(Musique.allumee ? 'note' : 'silence')}</button>`;
+const reactions = () => `<div class="reactions">${boutonSon()}${boutonMusique()}${REACTIONS.map(t => `<button data-dire="${esc(t)}">${esc(t)}</button>`).join('')}</div>`;
 const entete = () => `<header class="entete"><a class="bouton-rond" href="#" aria-label="Retour à l’accueil">${ic('retour')}</a>${rond(S.autre, 'autre', S.present)}<div class="qui"><b>${esc(S.autre)}</b><span class="sous"></span></div><div class="score" aria-label="Score"></div></header>`;
 function majEntete(el, p, sous) {
   poserTexte(el.querySelector('.sous'), S.present ? sous : 'Hors ligne');
@@ -172,8 +174,8 @@ let retire = '';
 
 // --- Écrans -----------------------------------------------------------------
 const JEUX = {};
-const NOMS = { zou: 'Zou', bataille: 'Bataille navale', domino: 'Dominos', mancala: 'Mancala' };
-const LES = { zou: 'Zou', bataille: 'la bataille navale', domino: 'les dominos', mancala: 'le mancala' };
+const NOMS = { zou: 'Zou', bataille: 'Bataille navale', domino: 'Dominos', mancala: 'Mancala', flechettes: 'Fléchettes', bowling: 'Bowling', billard: 'Billard' };
+const LES = { zou: 'Zou', bataille: 'la bataille navale', domino: 'les dominos', mancala: 'le mancala', flechettes: 'les fléchettes', bowling: 'le bowling', billard: 'le billard' };
 const route = () => decodeURIComponent(location.hash.slice(1));
 const nomMode = (jeu, o) => o.mode === 'zinzin' ? 'Zou zinzin' : NOMS[jeu];
 let peint = '', monte = '';
@@ -191,6 +193,7 @@ function peindre() {
   const onglet = pret && ['', 'duels', 'reglages'].includes(r);
   $('#nav').hidden = !onglet;
   if (monte !== cle) {
+    Musique.pour(!p ? '' : p.options.mode === 'zinzin' ? 'zinzin' : lequel);
     if (monte) JEUX[monte.split('/')[1]].demonter?.();
     $('#jeu').innerHTML = ''; monte = cle;
     if (p) { $('#jeu').className = lequel; JEUX[lequel].monter($('#jeu'), p); }
@@ -260,6 +263,7 @@ function reglages() {
 <div class="bloc"><b>Notifications</b><p>${push ? `Reçois un message quand un ami te défie et que l’appli est fermée.` : 'Ce téléphone les bloque. Autorise-les dans les réglages du site, dans Chrome.'}</p>${push ? `<button class="plein" data-notif>${abonne ? 'Désactiver sur ce téléphone' : 'Activer sur ce téléphone'}</button>` : ''}</div>
 <div class="bloc"><b>Tes amis</b>${S.amis.map(x => `<div class="ligne ami"><span>${esc(x.nom)}</span><button class="texte" data-oter="${x.id}">Retirer</button></div>`).join('') || '<p>Invite quelqu’un pour commencer à jouer.</p>'}<button class="plein" data-inviter>Inviter un ami</button></div>
 <button class="regle bloc" role="switch" aria-checked="${!Sons.muet}" data-son><span><b>Sons</b><small>Cartes, tirs, victoires. Le volume est celui des médias.</small></span><i></i></button>
+<button class="regle bloc" role="switch" aria-checked="${Musique.allumee}" data-musique><span><b>Musique</b><small>Un air différent pour chaque jeu.</small></span><i></i></button>
 ${c.gere ? reglageMail(c) : ''}
 <button class="texte" data-sortir>Se déconnecter</button></section>`;
 }
@@ -270,15 +274,20 @@ function reglageMail({ mail, reglages: m, envois }) {
 }
 
 // Choix avant un défi : gardés sur ce téléphone.
-const opts = garder.lire('revanche-options', { mode: 'classique', cartes: 'EVTKBC', cumul: true, oubli: true, rejoue: false, prise: true, jusqua: true });
+const opts = garder.lire('revanche-options', { mode: 'classique', cartes: 'EVTKBC', cumul: true, oubli: true, rejoue: false, prise: true, jusqua: true, long: false, double: false, courte: false });
 let carteVue = 'E';
 // Règles au choix : [réglage, titre, explication, résumé si activé, résumé si coupé]
 const REGLES = {
   bataille: [['rejoue', 'Touché, on rejoue', 'Tu tires encore tant que tu touches.', 'touché, on rejoue', 'un tir chacun']],
   mancala: [['prise', 'Prendre en face', 'Ta dernière graine dans un de tes trous vides prend celles d’en face.', 'avec prises', 'sans prise']],
   domino: [['jusqua', 'Piocher jusqu’à pouvoir jouer', 'Sinon, un seul domino, puis c’est à l’autre.', 'on pioche jusqu’à pouvoir jouer', 'on pioche un seul domino']],
+  flechettes: [['long', 'Partie longue', 'On part de 501 au lieu de 301.', 'en 501', 'en 301'], ['double', 'Finir par un double', 'La dernière fléchette doit tomber dans l’anneau extérieur.', 'on finit par un double', 'on finit comme on veut']],
+  bowling: [['courte', 'Partie courte', '5 tours chacun au lieu de 10.', '5 tours', '10 tours']],
 };
 const BUTS = {
+  flechettes: 'Trois fléchettes par tour, et il faut arriver pile à zéro. Si tu dépasses, ton tour ne compte pas. Pose le doigt, vise, puis lâche.',
+  bowling: 'Deux lancers par tour pour faire tomber dix quilles. Glisse la boule de côté pour la placer, puis lance d’un geste vers le haut. Un geste courbe donne de l’effet.',
+  billard: 'Rentre tes sept boules, pleines ou rayées, puis la noire. Attention : la noire rentrée trop tôt fait perdre. Après une faute, l’autre place la blanche où il veut.',
   mancala: 'Sème tes graines une par une, en descendant vers ton grenier. La dernière tombe dedans ? Tu rejoues. Le grenier le plus rempli gagne.',
   domino: 'Le premier qui a posé tous ses dominos gagne. Si tout est bloqué, c’est celui qui a le moins de points en main.',
 };
@@ -417,6 +426,7 @@ document.addEventListener('click', async e => {
   else if (d.oterai) { b.disabled = true; await envoyer('retirer', { ami: +d.oterai }); $('#feuille').close(); }
   else if (d.rejoindre) { $('#feuille').close(); await accepterLien(d.rejoindre, +d.de); }
   else if ('son' in d) { Sons.regler(!Sons.muet); if (b.classList.contains('son')) b.outerHTML = boutonSon(); else peindre(); }
+  else if ('musique' in d) { Musique.regler(!Musique.allumee); if (b.classList.contains('son')) b.outerHTML = boutonMusique(); else peindre(); }
   else if ('fermer' in d) $('#feuille').close();
   else if ('partager' in d) {
     const url = $('#feuille').dataset.url;
