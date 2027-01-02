@@ -175,8 +175,8 @@ let retire = '';
 
 // --- Écrans -----------------------------------------------------------------
 const JEUX = {};
-const NOMS = { zou: 'Zou', bataille: 'Bataille navale', domino: 'Dominos', mancala: 'Mancala', flechettes: 'Fléchettes', bowling: 'Bowling', billard: 'Billard' };
-const LES = { zou: 'Zou', bataille: 'la bataille navale', domino: 'les dominos', mancala: 'le mancala', flechettes: 'les fléchettes', bowling: 'le bowling', billard: 'le billard' };
+const NOMS = { zou: 'Zou', bataille: 'Bataille navale', domino: 'Dominos', mancala: 'Mancala', flechettes: 'Fléchettes', bowling: 'Bowling', billard: 'Billard', aligne: 'Aligne 4', mots: 'Duel de mots' };
+const LES = { zou: 'Zou', bataille: 'la bataille navale', domino: 'les dominos', mancala: 'le mancala', flechettes: 'les fléchettes', bowling: 'le bowling', billard: 'le billard', aligne: 'Aligne 4', mots: 'le duel de mots' };
 const route = () => decodeURIComponent(location.hash.slice(1));
 const nomMode = (jeu, o) => o.mode === 'zinzin' ? 'Zou zinzin' : o.mode === 'obstacles' ? 'Bowling à obstacles' : NOMS[jeu];
 let peint = '', monte = '';
@@ -295,6 +295,8 @@ const BUTS = {
   bowling: 'Deux lancers par tour pour faire tomber dix quilles. Lance la boule du doigt : elle part d’où tu la pousses, dans la direction et à la vitesse de ton geste. Courbe le geste pour lui donner de l’effet.',
   billard: 'Rentre tes sept boules, pleines ou rayées, puis la noire. Attention : la noire rentrée trop tôt fait perdre. Après une faute, l’autre place la blanche à son gré. Glisse le doigt sur la table pour viser, puis tire la jauge et lâche.',
   mancala: 'Tes trous sont à droite, ton grenier en haut. Sème tes billes une par une, en montant. La dernière tombe dedans ? Tu rejoues. Le grenier le plus rempli gagne.',
+  aligne: 'Chacun son tour, lâche un jeton dans une colonne. Le premier qui en aligne quatre gagne, en ligne, en colonne ou en diagonale.',
+  mots: 'Un mot est caché, le même pour vous deux, et vous le cherchez en même temps. Après chaque essai, les couleurs te disent quelles lettres sont bonnes. Le plus rapide marque le point.',
   domino: 'Le premier qui a posé tous ses dominos marque les points restés dans la main de l’autre. Si tout est bloqué, c’est celui qui en a le moins en main. On redonne jusqu’au but.',
 };
 const EFFETS = {

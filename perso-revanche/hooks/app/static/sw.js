@@ -1,7 +1,7 @@
 // Réseau d'abord pour l'appli, copie locale si le serveur est injoignable. Les parties ne passent jamais par la copie.
 const V = 'revanche-__V__';
 const FIXES = 'revanche-fixes'; // moteur 3D, musiques et bruitages : gardés d'une version à l'autre, leur nom change avec leur contenu
-const FICHIERS = ['/', '/style.css?v=__V__', '/dessins.js?v=__V__', '/sons.js?v=__V__', '/musique.js?v=__V__', '/app.js?v=__V__', '/zou.js?v=__V__', '/bataille.js?v=__V__', '/plateau.js?v=__V__', '/mancala.js?v=__V__', '/domino.js?v=__V__', '/flechettes.js?v=__V__', '/bowling.js?v=__V__', '/billard.js?v=__V__', '/manifest.webmanifest', '/icon.svg', '/icon-192.png', '/fonts/sg.woff2', '/fonts/sg-ext.woff2'];
+const FICHIERS = ['/', '/style.css?v=__V__', '/dessins.js?v=__V__', '/sons.js?v=__V__', '/musique.js?v=__V__', '/app.js?v=__V__', '/zou.js?v=__V__', '/bataille.js?v=__V__', '/plateau.js?v=__V__', '/mancala.js?v=__V__', '/domino.js?v=__V__', '/flechettes.js?v=__V__', '/bowling.js?v=__V__', '/billard.js?v=__V__', '/aligne.js?v=__V__', '/mots.js?v=__V__', '/manifest.webmanifest', '/icon.svg', '/icon-192.png', '/fonts/sg.woff2', '/fonts/sg-ext.woff2'];
 self.addEventListener('install', e => e.waitUntil(caches.open(V).then(c => c.addAll(FICHIERS)).then(() => self.skipWaiting())));
 self.addEventListener('activate', e => e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== V && k !== FIXES).map(k => caches.delete(k)))).then(() => self.clients.claim())));
 self.addEventListener('fetch', e => {
