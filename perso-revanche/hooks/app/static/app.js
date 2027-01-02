@@ -275,13 +275,13 @@ function reglageMail({ mail, reglages: m, envois }) {
 }
 
 // Choix avant un défi : gardés sur ce téléphone.
-const opts = garder.lire('revanche-options', { mode: 'classique', cartes: 'EVTKBC', cumul: true, oubli: true, rejoue: false, prise: true, jusqua: true, long: false, double: false, courte: false });
+const opts = garder.lire('revanche-options', { mode: 'classique', cartes: 'EVTKBC', cumul: true, oubli: true, rejoue: false, prise: true, jusqua: true, long: false, double: false, courte: false, points: 20 });
 let carteVue = 'E';
 // Règles au choix : [réglage, titre, explication, résumé si activé, résumé si coupé]
 const REGLES = {
   bataille: [['rejoue', 'Touché, on rejoue', 'Tu tires encore tant que tu touches.', 'touché, on rejoue', 'un tir chacun']],
-  mancala: [['prise', 'Prendre en face', 'Ta dernière graine dans un de tes trous vides prend celles d’en face.', 'avec prises', 'sans prise']],
-  domino: [['jusqua', 'Piocher jusqu’à pouvoir jouer', 'Sinon, un seul domino, puis c’est à l’autre.', 'on pioche jusqu’à pouvoir jouer', 'on pioche un seul domino']],
+  mancala: [['prise', 'Prendre en face', 'Ta dernière bille dans un de tes trous vides prend celles d’en face.', 'avec prises', 'sans prise']],
+  domino: [['points', 'Partie en', { 20: '20 points', 50: '50 points', 100: '100 points', 0: 'Une donne' }], ['jusqua', 'Piocher jusqu’à pouvoir jouer', 'Sinon, un seul domino, puis c’est à l’autre.', 'on pioche jusqu’à pouvoir jouer', 'on pioche un seul domino']],
   flechettes: [['long', 'Partie longue', 'On part de 501 au lieu de 301.', 'en 501', 'en 301'], ['double', 'Finir par un double', 'La dernière fléchette doit tomber dans l’anneau extérieur. C’est bien plus long.', 'on finit par un double', 'on finit comme on veut']],
   bowling: [['courte', 'Partie courte', '5 tours chacun au lieu de 10.', '5 tours', '10 tours']],
 };
@@ -289,21 +289,22 @@ const BUTS = {
   flechettes: 'Trois fléchettes par tour, et il faut arriver pile à zéro. Si tu dépasses, ton tour ne compte pas. Prends la fléchette et lance-la d’un geste vers l’avant : la direction du doigt la place, sa vitesse donne la hauteur.',
   bowling: 'Deux lancers par tour pour faire tomber dix quilles. Fais glisser la boule de côté pour la placer, puis lance-la d’un geste vif vers l’avant. Le curseur « Effet » la fait tourner en fin de piste.',
   billard: 'Rentre tes sept boules, pleines ou rayées, puis la noire. Attention : la noire rentrée trop tôt fait perdre. Après une faute, l’autre place la blanche à son gré. Glisse le doigt sur la table pour viser, puis tire la jauge et lâche.',
-  mancala: 'Sème tes graines une par une, en descendant vers ton grenier. La dernière tombe dedans ? Tu rejoues. Le grenier le plus rempli gagne.',
-  domino: 'Le premier qui a posé tous ses dominos gagne. Si tout est bloqué, c’est celui qui a le moins de points en main.',
+  mancala: 'Tes trous sont à droite, ton grenier en bas. Sème tes billes une par une, en descendant. La dernière tombe dedans ? Tu rejoues. Le grenier le plus rempli gagne.',
+  domino: 'Le premier qui a posé tous ses dominos marque les points restés dans la main de l’autre. Si tout est bloqué, c’est celui qui en a le moins en main. On redonne jusqu’au but.',
 };
 const EFFETS = {
   E: 'Vous échangez toutes vos cartes. Parfait quand l’autre crie Zou.', V: 'Dévoile une carte de l’autre jusqu’à ce qu’elle soit jouée, puis tu rejoues.', T: 'Vos deux mains sont mélangées, puis repartagées à égalité.',
   K: 'Ton bisou s’affiche en grand chez l’autre, qui passe son tour.', B: 'Renvoie un +2, ou tout le cumul, à l’envoyeur.', C: 'Tu choisis une de tes cartes et tu l’offres à l’autre.',
 };
 const cadrage = jeu => `viewBox="${TUILES[jeu].large === 3 ? '0 20 174 108' : jeu === 'mancala' ? '-8 14 174 106' : '-16 24 174 106'}" preserveAspectRatio="xMidYMid slice"`;
+const segments = (cle, t, choix) => `<h3 class="seg-t">${t}</h3><div class="choix seg">${Object.entries(choix).sort((a, b) => (+a[0] || 999) - (+b[0] || 999)).map(([v, n]) => `<button data-option="${cle}" data-val="${v}" aria-pressed="${opts[cle] === +v}">${n}</button>`).join('')}</div>`;
 const interrupteur = (cle, t, d) => `<button class="regle" role="switch" aria-checked="${opts[cle]}" data-regle="${cle}"><span><b>${t}</b><small>${d}</small></span><i></i></button>`;
 function avant(jeu) {
   const z = opts.mode === 'zinzin', p = S.parties[jeu], la = opts.cartes.includes(carteVue);
   const bas = S.defi?.de && S.defi.jeu === jeu ? `<div class="gros sombre envoye"><span>On attend ${esc(S.autre)}…</span><button data-retirer>Annuler</button></div>${S.present ? '' : `<p class="note">${S.autreNotif ? `${esc(S.autre)} va recevoir une notification.` : `${esc(S.autre)} verra ton défi en ouvrant l’appli.`}</p>`}`
     : `<button class="gros sombre" data-defier="${jeu}">Défier ${esc(S.autre)}</button>${p && !p.fini ? '<p class="note">Votre partie en cours sera remplacée.</p>' : ''}`;
   const tete = `<div class="haut"><a class="bouton-rond" href="#" aria-label="Retour">${ic('retour')}</a><h1>${NOMS[jeu]}</h1></div>`;
-  if (jeu !== 'zou') return `<section class="contenu page pre">${tete}<div class="affiche" style="background:${TUILES[jeu].fond}"><svg aria-hidden="true" ${cadrage(jeu)}>${TUILES[jeu].art}</svg></div>${BUTS[jeu] ? `<p class="but">${BUTS[jeu]}</p>` : ''}${REGLES[jeu] ? `<h2>Vos règles</h2>${REGLES[jeu].map(r => interrupteur(...r)).join('')}` : ''}<div class="pied">${bas}</div></section>`;
+  if (jeu !== 'zou') return `<section class="contenu page pre">${tete}<div class="affiche" style="background:${TUILES[jeu].fond}"><svg aria-hidden="true" ${cadrage(jeu)}>${TUILES[jeu].art}</svg></div>${BUTS[jeu] ? `<p class="but">${BUTS[jeu]}</p>` : ''}${REGLES[jeu] ? `<h2>Vos règles</h2>${REGLES[jeu].map(r => typeof r[2] === 'object' ? segments(...r) : interrupteur(...r)).join('')}` : ''}<div class="pied">${bas}</div></section>`;
   return `<section class="contenu page pre">${tete}<div class="choix"><button data-mode="classique" aria-pressed="${!z}">Classique</button><button data-mode="zinzin" aria-pressed="${z}">Zinzin</button></div>
 ${z ? `<h2>Vos cartes en plus</h2><div class="paquet">${Object.keys(ZINZIN).map(k => `<button data-carte="${k}" aria-pressed="${k === carteVue}" aria-label="${esc(ZINZIN[k].n)}" class="${opts.cartes.includes(k) ? '' : 'retiree'}">${face({ k: 'f', v: k })}</button>`).join('')}</div>
 <div class="bloc effet"><div class="ligne"><b>${esc(ZINZIN[carteVue].n)}</b><button data-paquet aria-pressed="${la}">${la ? 'Dans le paquet' : 'Retirée'}</button></div><p>${EFFETS[carteVue]}</p></div>` : ''}
@@ -380,7 +381,7 @@ function feuilleDefi() {
   const f = $('#feuille'), x = S.connecte && S.compte.complet && S.amis.find(x => x.defi && !x.defi.de && !occupe(x.id)), d = x?.defi;
   if (!d) { if (f.open && f.dataset.quoi === 'defi') f.close(); return; }
   if (f.open && f.dataset.id === d.id) return;
-  const o = d.options, t = TUILES[d.jeu], r = d.jeu === 'zou' ? [o.cumul && 'les +2 se cumulent', !o.oubli && 'oublier Zou ne coûte rien'].filter(Boolean).join(', ') : (REGLES[d.jeu] || []).map(g => o[g[0]] ? g[3] : g[4]).join(', ');
+  const o = d.options, t = TUILES[d.jeu], r = d.jeu === 'zou' ? [o.cumul && 'les +2 se cumulent', !o.oubli && 'oublier Zou ne coûte rien'].filter(Boolean).join(', ') : (REGLES[d.jeu] || []).map(g => typeof g[2] === 'object' ? (o[g[0]] ? 'en ' : '') + g[2][o[g[0]]].toLowerCase() : o[g[0]] ? g[3] : g[4]).join(', ');
   f.innerHTML = `<div class="affiche" style="background:${t.fond}"><svg aria-hidden="true" ${cadrage(d.jeu)}>${t.art}</svg></div><h2 id="feuille-titre">${esc(x.nom)} te défie !</h2><p><b>${nomMode(d.jeu, o)}</b>${r ? ` : ${r}.` : '.'}</p><button class="gros sombre" data-accepter="${d.id}" data-de="${x.id}" data-jeu="${d.jeu}">Jouer</button><button class="texte" data-refuser="${d.id}" data-de="${x.id}">Pas maintenant</button>`;
   f.dataset.quoi = 'defi'; f.dataset.id = d.id; if (!f.open) f.showModal();
 }
@@ -436,6 +437,7 @@ document.addEventListener('click', async e => {
   else if (d.mode) { opts.mode = d.mode; garder.ecrire('revanche-options', opts); peindre(); }
   else if (d.carte) { carteVue = d.carte; peindre(); }
   else if ('paquet' in d) { opts.cartes = opts.cartes.includes(carteVue) ? opts.cartes.replace(carteVue, '') : opts.cartes + carteVue; garder.ecrire('revanche-options', opts); peindre(); }
+  else if (d.option) { opts[d.option] = +d.val; garder.ecrire('revanche-options', opts); peindre(); }
   else if (d.regle) { opts[d.regle] = !opts[d.regle]; garder.ecrire('revanche-options', opts); peindre(); }
   else if ('notif' in d) notifications();
   else if ('sortir' in d) { if (abonne) await notifications(); flux?.close(); flux = null; await envoyer('deconnexion', {}); }

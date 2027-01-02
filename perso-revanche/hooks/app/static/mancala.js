@@ -1,7 +1,7 @@
 'use strict';
 // Mancala : les 48 graines existent toute la manche. Un coup est un trajet, joué de la même façon sur les deux téléphones.
 JEUX.mancala = (() => {
-  const TEINTES = ['#f5b53d', '#f5512b', '#cfe8ef', '#f08fab'], PAS = 190;
+  const VERRES = ['ambre', 'rubis', 'azur', 'jade', 'nacre', 'prune'], T = 25, PAS = 190; // T : diamètre d'une bille
   let el, zone, p, manche, vu, trous, geo, suite, taille, passage = 0;
   const pause = ms => new Promise(f => setTimeout(f, calme.matches ? 0 : ms));
 
@@ -15,35 +15,39 @@ JEUX.mancala = (() => {
   const redim = () => { if (p) { taille = ''; poserTout(p); } };
   const demonter = () => { passage++; removeEventListener('resize', redim); el.onclick = null; p = null; };
 
-  // Mes trous descendent à gauche vers mon grenier, en bas. Ceux de l'autre remontent à droite vers le sien.
+  // Mes trous descendent à droite vers mon grenier, en bas. Ceux de l'autre remontent à gauche vers le sien.
   function dessiner() {
     const W = zone.clientWidth, H = zone.clientHeight, g = Math.min(84, H * .15), l = (W - 28 - 20 - 84) / 2, h = (H - 6 - 2 * g - 20 - 8) / 6;
     geo = Array.from({ length: 14 }, (_, k) => k === 6 ? { x: W / 2, y: H - 16 - g / 2, l: W - 48, h: g } : k === 13 ? { x: W / 2, y: 10 + g / 2, l: W - 48, h: g }
-      : k < 6 ? { x: 24 + l / 2, y: 14 + g + h * (k + .5), l, h: h - 8 } : { x: W - 24 - l / 2, y: 14 + g + h * (12 - k + .5), l, h: h - 8 });
+      : k < 6 ? { x: W - 24 - l / 2, y: 14 + g + h * (k + .5), l, h: h - 8 } : { x: 24 + l / 2, y: 14 + g + h * (12 - k + .5), l, h: h - 8 });
     zone.innerHTML = '<div class="planche"></div>' + geo.map((r, k) => `<${k < 6 ? 'button' : 'div'} class="trou" data-trou="${k}" style="left:${r.x - r.l / 2}px;top:${r.y - r.h / 2}px;width:${r.l}px;height:${r.h}px;border-radius:${r.h / 2}px"></${k < 6 ? 'button' : 'div'}>`).join('')
-      + geo.map((r, k) => `<span class="compte${k % 7 === 6 ? ' gr' : ''}" style="left:${k % 7 === 6 ? r.x + r.l / 2 - 38 : W / 2 + (k < 6 ? -22 : 22)}px;top:${r.y}px"></span>`).join('');
+      + geo.map((r, k) => `<span class="compte${k % 7 === 6 ? ' gr' : ''}" style="left:${k % 7 === 6 ? r.x + r.l / 2 - 38 : W / 2 + (k < 6 ? 22 : -22)}px;top:${r.y}px"></span>`).join('');
   }
-  /** La n-ième graine d'un trou : en spirale, serrée quand il y en a beaucoup. */
+  // Où se range la n-ième bille : d'abord côte à côte, puis en tas, calées dans les creux.
+  const RANGS = [[0, 0], [-1, 0], [1, 0], [-.5, .84], [.5, -.84], [.5, .84], [-.5, -.84], [-2, 0], [2, 0], [1.5, .84], [-1.5, -.84], [-1.5, .84], [1.5, -.84]];
   function coin(k, n) {
-    const r = geo[k], gr = k % 7 === 6, a = n * 2.4, d = Math.sqrt(n + .4), m = gr ? 6.5 : 4;
-    const x = Math.cos(a) * d / m * 1.25, y = Math.sin(a) * d / m, f = Math.max(1, Math.hypot(x, y) / .95);
-    return [r.x + (gr ? -24 : 0) + x / f * (r.l / 2 - (gr ? 46 : 14)), r.y + y / f * (r.h / 2 - 13) + 2];
+    const r = geo[k], gr = k % 7 === 6, pas = T * .94, etage = Math.floor(n / (gr ? 27 : 13));
+    let x, y;
+    if (gr) { const m = n % 27, c = m % 9, l = Math.floor(m / 9); x = ((c % 2 ? -1 : 1) * Math.ceil(c / 2) + (l === 0 ? 0 : .5)) * pas; y = [0, -.84, .84][l] * pas; }
+    else [x, y] = RANGS[n % 13].map(v => v * pas);
+    const d = etage * .5 * pas, mx = r.l / 2 - T / 2 - 3, my = r.h / 2 - T / 2 - 2;
+    return [r.x + (gr ? -26 : 0) + Math.max(-mx, Math.min(gr ? mx - 30 : mx, x + d)), r.y + Math.max(-my, Math.min(my, y * Math.min(1, my / (.84 * pas)) - d * .4)) - etage * 2];
   }
-  function mettre(g, k, n, haut = 0) { const [x, y] = coin(k, n); g.at = [x, y]; g.style.transform = `translate(${x - 10}px,${y - 10 - haut}px)`; }
+  function mettre(g, k, n, haut = 0) { const [x, y] = coin(k, n); g.at = [x, y]; g.style.transform = `translate(${x - T / 2}px,${y - T / 2 - haut}px)`; }
   function aller(g, k, n, ms, saut = 26) {
     const [x0, y0] = g.at, [x, y] = coin(k, n); g.at = [x, y];
-    g.style.transform = `translate(${x - 10}px,${y - 10}px)`; g.style.zIndex = 10 + n;
-    if (!calme.matches) g.animate([{ transform: `translate(${x0 - 10}px,${y0 - 10}px)` }, { transform: `translate(${(x0 + x) / 2 - 10}px,${(y0 + y) / 2 - 10 - saut}px) scale(1.25)` }, { transform: `translate(${x - 10}px,${y - 10}px)` }], { duration: ms, easing: 'ease-in-out' });
+    g.style.transform = `translate(${x - T / 2}px,${y - T / 2}px)`; g.style.zIndex = 10 + n;
+    if (!calme.matches) g.animate([{ transform: `translate(${x0 - T / 2}px,${y0 - T / 2}px)` }, { transform: `translate(${(x0 + x) / 2 - T / 2}px,${(y0 + y) / 2 - T / 2 - saut}px) scale(1.25)` }, { transform: `translate(${x - T / 2}px,${y - T / 2}px)` }], { duration: ms, easing: 'ease-in-out' });
   }
-  const graines = n => `${n} graine${n > 1 ? 's' : ''}`;
+  const graines = n => `${n} bille${n > 1 ? 's' : ''}`;
   const compter = () => zone.querySelectorAll('.compte').forEach((c, k) => poserTexte(c, String(trous[k].length)));
 
   function poserTout(q) {
     const t = `${el.clientWidth}x${el.clientHeight}`;
     if (t !== taille) { taille = t; dessiner(); }
-    zone.querySelectorAll('.graine').forEach(g => g.remove());
+    zone.querySelectorAll('.bille').forEach(g => g.remove());
     let n = 0;
-    trous = q.trous.map((nb, k) => Array.from({ length: nb }, (_, i) => { const g = document.createElement('i'); g.className = 'graine'; g.style.background = TEINTES[(n++ * 7 + (n >> 2)) % 4]; zone.append(g); mettre(g, k, i); return g; }));
+    trous = q.trous.map((nb, k) => Array.from({ length: nb }, (_, i) => { const g = document.createElement('i'); g.className = `bille ${VERRES[(n * 5 + (n >> 2)) % 6]}`; g.style.setProperty('--a', `${n++ * 47 % 360}deg`); zone.append(g); mettre(g, k, i); return g; }));
     compter();
   }
 
@@ -91,7 +95,7 @@ JEUX.mancala = (() => {
     const t = el.querySelector('.etat');
     poserTexte(t.querySelector('b'), q.fini ? 'Manche finie' : q.tour ? 'À toi' : S.autre);
     poserTexte(t.querySelector('small'), q.fini ? `${graines(q.trous[6])} à ${q.trous[13]}` : q.tour ? 'Choisis un trou à semer' : S.present ? 'Choisit un trou' : 'Hors ligne, la partie attend');
-    zone.querySelectorAll('button.trou').forEach((b, k) => { b.classList.toggle('libre', q.tour && q.trous[k] > 0); b.setAttribute('aria-label', `Trou ${k + 1}, ${q.trous[k]} graines`); });
+    zone.querySelectorAll('button.trou').forEach((b, k) => { b.classList.toggle('libre', q.tour && q.trous[k] > 0); b.setAttribute('aria-label', `Trou ${k + 1}, ${q.trous[k]} billes`); });
     if (son && !document.hidden) { vibrer(20); Sons.jouer('tour'); }
     majFin(el, q);
   }
