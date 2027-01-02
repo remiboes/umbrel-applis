@@ -4,7 +4,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import urlsplit
 
-import aligne, bataille, billard, bowling, courriel, domino, flechettes, mancala, mots, murs, pousser, zou
+import aligne, bataille, billard, bowling, courriel, des, domino, flechettes, mancala, mots, murs, pions, pousser, reflexes, zou
 from commun import NUL, Erreur
 
 STATIC = Path(__file__).resolve().parent / "static"
@@ -13,7 +13,7 @@ PORT = int(os.environ.get("PORT", "8080"))
 CODE = os.environ.get("APP_PASSWORD", "")
 JOUR = 86400
 COOKIE, SESSION, INVITATION = "revanche", 400 * JOUR, 14 * JOUR
-JEUX = {"zou": zou, "bataille": bataille, "domino": domino, "mancala": mancala, "flechettes": flechettes, "bowling": bowling, "billard": billard, "aligne": aligne, "mots": mots, "murs": murs}
+JEUX = {"zou": zou, "bataille": bataille, "domino": domino, "mancala": mancala, "flechettes": flechettes, "bowling": bowling, "billard": billard, "aligne": aligne, "mots": mots, "murs": murs, "pions": pions, "des": des, "reflexes": reflexes}
 REACTIONS = ("Bien joué", "Aïe !", "Même pas mal", "Dépêche !", "Pardon…", "Mouahaha")
 TYPES = {".html": "text/html; charset=utf-8", ".css": "text/css; charset=utf-8", ".js": "text/javascript; charset=utf-8",
          ".png": "image/png", ".svg": "image/svg+xml", ".woff2": "font/woff2", ".webmanifest": "application/manifest+json",
@@ -385,7 +385,7 @@ def abonner(req):
     return vue(req.j)
 
 
-NOMS = {"zou": "à Zou", "bataille": "à la bataille navale", "domino": "aux dominos", "mancala": "au mancala", "flechettes": "aux fléchettes", "bowling": "au bowling", "billard": "au billard", "aligne": "à Aligne 4", "mots": "au duel de mots", "murs": "à Murs"}
+NOMS = {"zou": "à Zou", "bataille": "à la bataille navale", "domino": "aux dominos", "mancala": "au mancala", "flechettes": "aux fléchettes", "bowling": "au bowling", "billard": "au billard", "aligne": "à Aligne 4", "mots": "au duel de mots", "murs": "à Murs", "pions": "aux pions cachés", "des": "aux dés menteurs", "reflexes": "au duel de réflexes"}
 
 
 def lire_notif(req):

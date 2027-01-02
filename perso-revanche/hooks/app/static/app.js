@@ -182,8 +182,8 @@ let retire = '';
 
 // --- Écrans -----------------------------------------------------------------
 const JEUX = {};
-const NOMS = { zou: 'Zou', bataille: 'Bataille navale', domino: 'Dominos', mancala: 'Mancala', flechettes: 'Fléchettes', bowling: 'Bowling', billard: 'Billard', aligne: 'Aligne 4', mots: 'Duel de mots', murs: 'Murs' };
-const LES = { zou: 'Zou', bataille: 'la bataille navale', domino: 'les dominos', mancala: 'le mancala', flechettes: 'les fléchettes', bowling: 'le bowling', billard: 'le billard', aligne: 'Aligne 4', mots: 'le duel de mots', murs: 'Murs' };
+const NOMS = { zou: 'Zou', bataille: 'Bataille navale', domino: 'Dominos', mancala: 'Mancala', flechettes: 'Fléchettes', bowling: 'Bowling', billard: 'Billard', aligne: 'Aligne 4', mots: 'Duel de mots', murs: 'Murs', pions: 'Pions cachés', des: 'Dés menteurs', reflexes: 'Réflexes' };
+const LES = { zou: 'Zou', bataille: 'la bataille navale', domino: 'les dominos', mancala: 'le mancala', flechettes: 'les fléchettes', bowling: 'le bowling', billard: 'le billard', aligne: 'Aligne 4', mots: 'le duel de mots', murs: 'Murs', pions: 'les pions cachés', des: 'les dés menteurs', reflexes: 'le duel de réflexes' };
 const route = () => decodeURIComponent(location.hash.slice(1));
 const nomMode = (jeu, o) => o.mode === 'zinzin' ? 'Zou zinzin' : o.mode === 'obstacles' ? 'Bowling à obstacles' : NOMS[jeu];
 let peint = '', monte = '';
@@ -308,6 +308,9 @@ const BUTS = {
   aligne: 'Chacun son tour, glisse le doigt sur la grille pour choisir une colonne, puis lâche ton jeton. Le premier qui en aligne quatre gagne, en ligne, en colonne ou en diagonale.',
   mots: 'Un mot est caché, le même pour vous deux, et vous le cherchez en même temps. Le premier qui le trouve le gagne. Vert : la lettre est à sa place. Jaune : elle est ailleurs dans le mot. Les accents ne comptent pas : É s’écrit E.',
   murs: 'Amène ton pion de l’autre côté du plateau avant l’autre. À ton tour, avance d’une case ou pose un mur pour rallonger son chemin. Il doit toujours rester un passage.',
+  pions: 'Avance tes pièces sans que l’autre sache lesquelles sont fortes, et prends son drapeau.',
+  des: 'Chacun cache ses dés et annonce un total. À toi de sentir quand l’autre bluffe.',
+  reflexes: 'Une série de petites épreuves de quelques secondes. Le plus rapide marque le point.',
   domino: 'Le premier qui a posé tous ses dominos marque les points restés dans la main de l’autre. Rien à poser ? La pioche se fait toute seule. Si tout est bloqué, c’est celui qui en a le moins en main. On redonne jusqu’au but.',
 };
 const EFFETS = {
