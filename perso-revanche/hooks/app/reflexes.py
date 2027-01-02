@@ -112,8 +112,10 @@ def _valider(s, coup, h):
     if "ecart" in e:
         if not 0 <= v <= e["ecart"] or f:
             raise Erreur("Ce résultat n'est pas possible.")
-    elif not e["mini"] <= v <= min(DUREE + 200, passe):
+    elif not 0 <= v <= DUREE + 5_000 or v < e["mini"] and s["nom"] == "feu":
         raise Erreur("Ce temps n'est pas possible.")
+    else:
+        v = max(v, e["mini"])  # un coup de chance trop rapide compte quand même, au temps le plus court possible : le téléphone ne reste jamais bloqué
     return {"ok": True, "x": None, "v": v, "f": f, "n": n}
 
 
