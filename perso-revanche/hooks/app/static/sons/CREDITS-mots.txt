@@ -1,0 +1,9 @@
+Bruitages du duel de mots (mots-*.mp3)
+Œuvres : « UI Audio », « Impact Sounds » et « Casino Audio », par Kenney (https://kenney.nl/assets/ui-audio, https://kenney.nl/assets/impact-sounds, https://kenney.nl/assets/casino-audio)
+Licence : CC0 1.0, domaine public (https://creativecommons.org/publicdomain/zero/1.0/)
+Copie utilisée : paquet npm game-sound-effects 0.2.6, dossier public/sounds, dont le README et la LICENSE confirment « Kenney » et « CC0 1.0 »
+(https://registry.npmjs.org/game-sound-effects/-/game-sound-effects-0.2.6.tgz)
+Modifications : début coupé, aigus adoucis, deux sons superposés, hauteur changée, fondu, volume égalisé.
+
+mots-touche-1 à 4  switch10, 15, 17, 19 (un interrupteur) et impactWood_light_001 à 004 (un petit choc sur du bois)
+mots-bloc-1 à 3    impactWood_light_000, 002, 004 et chip-lay-1, 2, 3 (un jeton posé)
