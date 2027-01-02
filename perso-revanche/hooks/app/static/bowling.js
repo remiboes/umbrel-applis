@@ -1,187 +1,472 @@
 'use strict';
-// Bowling. La chute des quilles est calculée d'un bloc, avec seulement + - * / et racine : deux téléphones trouvent donc exactement la même chose.
+// Bowling. La boule et les quilles obéissent à de vraies lois physiques, calculées sur chaque téléphone à partir du même lancer ; three.js dessine la salle.
 JEUX.bowling = (() => {
-  const PISTE = .525, LOIN = 12, RB = .108, MB = 5, MQ = 1.5, PASSE = 1 / 480;
-  const QUILLES = [[0, 0], [-1, 1], [1, 1], [-2, 2], [0, 2], [2, 2], [-3, 3], [-1, 3], [1, 3], [3, 3]].map(([a, b]) => [a * .1525, LOIN + b * .264]);
+  // --- Physique : tout le calcul part des mêmes nombres arrondis et n'emploie que + - * / et racine, puis Rapier « déterministe » : deux téléphones trouvent la même chute ---
+  // Repère en mètres : x vers la droite, y vers le haut, z négatif vers les quilles ; l'origine est au milieu de la ligne de faute.
+  const PISTE = .525, LOIN = 18.29, RB = .108, MB = 6.8, MQ = 1.53, RIGOLE = .235, FOND = .09, QUAI = LOIN + .87, BOUT = QUAI + .85, MUR = PISTE + RIGOLE, PAS = 1 / 240, SAUT = 3, IPS = 240 / SAUT, CG = .147;
+  const QUILLES = [[0, 0], [-1, 1], [1, 1], [-2, 2], [0, 2], [2, 2], [-3, 3], [-1, 3], [1, 3], [3, 3]].map(([a, b]) => [a * .1524, -LOIN - b * .264]);
+  // Profil officiel d'une quille : hauteur et rayon, en mètres.
+  const PROFIL = [[0, .0258], [.004, .0285], [.019, .0359], [.0572, .0496], [.0857, .0573], [.1143, .0605], [.1492, .058], [.1842, .047], [.2191, .0314], [.2381, .025], [.254, .0228], [.2762, .0237], [.2985, .0266], [.3207, .0306], [.3429, .0323]];
+  const TETE = [.3486, .0323]; // le haut de la tête est une boule
+  const grip = d => d < 11.5 ? .04 : d < 13 ? .04 + (d - 11.5) * .12 : .22; // huilée, puis sèche : c'est là que l'effet mord
 
-  /** Un lancer : x de départ, a angle, v vitesse, c courbe. Rend les images du trajet et les quilles tombées. */
-  function simuler({ x, a, v, c }, debout) {
-    const n = Math.sqrt(1 + a * a), b = { x, y: .9, vx: v * a / n, vy: v / n, r: RB, m: MB };
-    const q = debout.map(k => ({ k, x: QUILLES[k][0], y: QUILLES[k][1], x0: QUILLES[k][0], y0: QUILLES[k][1], vx: 0, vy: 0, r: .062, m: MQ, t: 0, dx: 0, dy: 1 }));
-    const images = [], chocs = []; let rigole = false;
-    const choc = (o, p, e) => {
-      const dx = p.x - o.x, dy = p.y - o.y, d2 = dx * dx + dy * dy, s = o.r + p.r;
-      if (d2 >= s * s || d2 === 0) return 0;
-      const d = Math.sqrt(d2), nx = dx / d, ny = dy / d, w = (o.vx - p.vx) * nx + (o.vy - p.vy) * ny, ec = s - d, mt = o.m + p.m;
-      o.x -= nx * ec * p.m / mt; o.y -= ny * ec * p.m / mt; p.x += nx * ec * o.m / mt; p.y += ny * ec * o.m / mt;
-      if (w <= 0) return 0;
-      const j = (1 + e) * w / (1 / o.m + 1 / p.m);
-      o.vx -= j / o.m * nx; o.vy -= j / o.m * ny; p.vx += j / p.m * nx; p.vy += j / p.m * ny;
-      return w;
-    };
-    for (let i = 0; i < 480 * 5; i++) {
-      if (b.y < LOIN + 2) {
-        if (!rigole && b.y > 5) b.vx += c * PASSE; // l'effet prend dans la deuxième moitié de la piste
-        if (b.vy < 2.5) b.vy = 2.5; // une boule ne s'arrête jamais dans les quilles
-        b.x += b.vx * PASSE; b.y += b.vy * PASSE;
-        if (!rigole && (b.x > PISTE || b.x < -PISTE) && b.y < LOIN + .9) { rigole = true; chocs.push([i, 'rigole', 1]); b.x = b.x > 0 ? PISTE + .12 : -PISTE - .12; b.vx = 0; }
-        if (!rigole) for (const p of q) { const w = choc(b, p, .5); if (w > .2) chocs.push([i, 'quille', w]); }
+  /** La boule seule sur la piste : elle glisse, accroche, puis roule. S'arrête juste avant les quilles, ou au fond si elle part en rigole. */
+  function trajet({ x, a, v, c }) {
+    const n = Math.sqrt(1 + a * a), b = { x, y: RB, z: 0, vx: v * a / n, vy: 0, vz: -v / n, wx: -v * .5 / RB, wz: -c * 1.3 / RB }, images = [], dt = PAS;
+    let rigole = 0, i = 0;
+    for (; i < 240 * 6; i++) {
+      if (i % SAUT === 0) { images.push([b.x, b.y, b.z, b.wx, 0, b.wz]); if (rigole ? b.z < -BOUT + .2 : b.z < -LOIN + .75) break; }
+      if (!rigole) {
+        const ux = b.vx + b.wz * RB, uz = b.vz - b.wx * RB, u = Math.sqrt(ux * ux + uz * uz), g = Math.min(grip(-b.z) * 9.81, u / dt / 3.5), fx = u > 1e-9 ? -g * ux / u : 0, fz = u > 1e-9 ? -g * uz / u : 0;
+        b.vx += fx * dt; b.vz += fz * dt; b.wx -= 2.5 * fz / RB * dt; b.wz += 2.5 * fx / RB * dt;
+        if (b.x > PISTE || b.x < -PISTE) { rigole = b.x > 0 ? 1 : -1; rigole *= i / 240 + 1e-6; }
+      } else { // elle tombe, puis se cale au creux
+        const m = (rigole > 0 ? 1 : -1) * (PISTE + RIGOLE / 2), bas = b.z < -QUAI ? RB - .25 : RB - FOND;
+        b.vx += ((m - b.x) * 260 - b.vx * 14) * dt; b.vy = b.y > bas ? b.vy - 9.81 * dt : 0; b.y = Math.max(bas, b.y + b.vy * dt); b.wz *= .98; b.wx = b.vz / RB;
       }
-      let bouge = b.y < LOIN + 2;
-      for (let g = 0; g < q.length; g++) {
-        const p = q[g], s2 = p.vx * p.vx + p.vy * p.vy;
-        if (s2 > 1e-6) {
-          bouge = true; const s = Math.sqrt(s2), f = Math.max(0, 1 - (p.t ? 5 : 3.5) * PASSE / s);
-          if (!p.t && (s > .45 || (p.x - p.x0) * (p.x - p.x0) + (p.y - p.y0) * (p.y - p.y0) > .0012)) { p.t = PASSE; p.dx = p.vx / s; p.dy = p.vy / s; p.r = .08; } // elle bascule : couchée, elle balaie plus large
-          p.vx *= f; p.vy *= f; p.x += p.vx * PASSE; p.y += p.vy * PASSE;
-          if (p.x > .74 || p.x < -.74) { p.x = p.x > 0 ? .74 : -.74; p.vx *= -.45; }
-          if (p.y > LOIN + 1.5) { p.y = LOIN + 1.5; p.vy *= -.25; }
-        }
-        if (p.t && p.t < 1) { p.t = Math.min(1, p.t + PASSE * 3.2); bouge = true; }
-        for (let h = 0; h < g; h++) if (s2 > 1e-6 || q[h].vx || q[h].vy) { const w = choc(q[h], p, .6); if (w > .4) chocs.push([i, 'quille', w * .6]); }
-      }
-      if (i % 8 === 0) images.push([b.x, b.y, ...q.flatMap(p => [p.x, p.y, p.t, p.dx, p.dy])]);
-      if (!bouge) break;
+      b.x += b.vx * dt; b.z += b.vz * dt;
     }
-    return { images, chocs, ids: q.map(p => p.k), tombees: q.filter(p => p.t > 0).map(p => p.k) };
+    return { b, images, rigole: Math.abs(rigole), duree: i / 240 };
   }
 
-  // --- Dessin en perspective ---
-  let el, zone, toile, ctx, W, H, ech, p, manche, vu, suite, passage = 0, place = 0, prise = null, anime = false, rideau = 0;
-  const pause = ms => new Promise(f => setTimeout(f, ms));
-  function proj(x, y) { const s = 1 / (1 + y * .135); return [W / 2 + x * s * W * .74, H * .1 + (H * .93 - H * .1) * (s - .34) / .66, s * W * .74]; }
-  const poly = (f, ...pts) => { ctx.fillStyle = f; ctx.beginPath(); pts.forEach((q, i) => { const [x, y] = proj(...q); i ? ctx.lineTo(x, y) : ctx.moveTo(x, y); }); ctx.fill(); };
-  const QUILLE = typeof Path2D === 'function' ? new Path2D('M-5-30C-9-22-4-16-7-8-12 2-11 16-7 26H7C11 16 12 2 7-8 4-16 9-22 5-30-1-35-3-35-5-30z') : null;
-  function piste() {
-    const f = LOIN + 1.7, b = -.6;
-    poly('#a8300f', [-.8, b], [-.8, f], [.8, f], [.8, b]);
-    poly('#7c2008', [-.76, b], [-.76, f], [-.53, f], [-.53, b]); poly('#7c2008', [.53, b], [.53, f], [.76, f], [.76, b]);
-    poly('#f5b53d', [-PISTE, b], [-PISTE, f], [PISTE, f], [PISTE, b]);
-    for (let k = 0; k < 7; k += 2) poly('#eda82c', [-PISTE + k * .15, b], [-PISTE + k * .15, f], [-PISTE + (k + 1) * .15, f], [-PISTE + (k + 1) * .15, b]);
-    poly('#7a4a06', [-PISTE, 1.3], [-PISTE, 1.36], [PISTE, 1.36], [PISTE, 1.3]);
-    for (let k = -3; k <= 3; k++) { const y = 4.6 - Math.abs(k) * .28; poly('#b8741a', [k * .14 - .022, y], [k * .14, y + .5], [k * .14 + .022, y]); }
-    const [x0, y0, s] = proj(0, f); ctx.fillStyle = '#2e0800'; ctx.fillRect(x0 - s * .8, y0 - s * .62, s * 1.6, s * .62);
-  }
-  function quille(x, y, t, dx, dy, opacite = 1, haut = 0) {
-    const [X, Y, s] = proj(x, y), k = s * .385 / 60, cote = Math.abs(dx);
-    ctx.save(); ctx.globalAlpha = opacite; ctx.translate(X, Y - haut * s);
-    if (t) { ctx.rotate((dx >= 0 ? 1 : -1) * t * Math.PI / 2 * Math.min(1, cote * 1.6 + .15)); ctx.scale(k, k * (1 - t * .5 * (1 - cote))); } else ctx.scale(k, k);
-    ctx.translate(0, -26); ctx.fillStyle = '#fff8f0'; ctx.fill(QUILLE); ctx.fillStyle = '#2b49d1'; ctx.fillRect(-5.600, -17, 11.200, 4); ctx.fillStyle = '#e9d8c6'; ctx.fillRect(-7.600, 22, 15.200, 4); ctx.restore();
-  }
-  function boule(x, y, tour) {
-    const [X, Y, s] = proj(x, y), r = s * RB * 1.15;
-    ctx.fillStyle = '#0004'; ctx.beginPath(); ctx.ellipse(X, Y + r * .15, r * 1.05, r * .4, 0, 0, 7); ctx.fill();
-    ctx.fillStyle = '#2b49d1'; ctx.beginPath(); ctx.arc(X, Y - r * .8, r, 0, 7); ctx.fill();
-    ctx.fillStyle = '#101c5c'; for (const [a, o] of [[0, -.25], [0, .25], [.45, 0]]) { const v = tour + a, c = Math.cos(v); if (c > 0) { ctx.beginPath(); ctx.arc(X + o * r, Y - r * .8 - Math.sin(v) * r * .8, r * .13 * (0.4 + c * .6), 0, 7); ctx.fill(); } }
-  }
-  function repos(q, haut = 0) {
-    ctx.clearRect(0, 0, W, H); piste();
-    for (const k of [...q.debout].reverse()) quille(...QUILLES[k], 0, 0, 1, 1, haut);
-    if (!q.fini) boule(q.tour ? place : 0, .9, 4.5);
-    if (q.tour && prise?.haut) { const [x, y] = proj(place, 1.5), [x2, y2] = proj(place + prise.a * 4.5, 5); ctx.strokeStyle = '#2b49d1aa'; ctx.lineWidth = 5; ctx.lineCap = 'round'; ctx.setLineDash([2, 12]); ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x2, y2); ctx.stroke(); ctx.setLineDash([]); }
-  }
-  /** Rejoue un lancer image par image, puis balaie les quilles couchées. */
-  async function rouler(jet, avant, jeton) {
-    const r = simuler(jet, avant); let c = 0;
-    anime = true; Sons.jouer('roule', Math.min(1.4, LOIN / jet.v));
-    await new Promise(fini => {
-      const t0 = performance.now(), pas = t => {
-        if (jeton !== passage) return fini();
-        const k = Math.min(r.images.length - 1, Math.max(0, (t - t0) / 1000 * 60)), i = Math.floor(k), u = k - i, A = r.images[i], B = r.images[Math.min(i + 1, r.images.length - 1)], m = n => A[n] + (B[n] - A[n]) * u;
-        let fort = 0; while (c < r.chocs.length && r.chocs[c][0] <= k * 8) { if (r.chocs[c][1] === 'rigole') Sons.jouer('rigole'); else fort = Math.max(fort, r.chocs[c][2]); c++; }
-        if (fort) { Sons.jouer('quilles', Math.min(1, fort / 6)); if (fort > 3) vibrer(20); }
-        ctx.clearRect(0, 0, W, H); piste();
-        const objets = r.ids.map((_, n) => { const o = 2 + n * 5; return [m(o + 1), () => quille(m(o), m(o + 1), m(o + 2), B[o + 3], B[o + 4])]; });
-        if (A[1] < LOIN + 1.6) objets.push([m(1), () => boule(m(0), m(1), m(1) * 5)]);
-        objets.sort((a, b) => b[0] - a[0]).forEach(o => o[1]());
-        if (k >= r.images.length - 1) return fini();
-        requestAnimationFrame(pas);
-      };
-      requestAnimationFrame(pas);
+  const COS = (() => { const r3 = Math.sqrt(3) / 2, q = [[1, 0], [r3, .5], [.5, r3]]; return [0, 1, 2, 3].flatMap(t => q.map(([x, z]) => { for (let k = 0; k < t; k++) [x, z] = [-z, x]; return [x, z]; })); })();
+  const coque = (...l) => { const p = []; for (const [h, r] of l) for (const [x, z] of COS) p.push(r * x, h - CG, r * z); return new Float32Array(p); };
+
+  /** La chute des quilles, pas à pas pour ne pas figer l'image. « places » : décalages en millimètres des quilles déjà bousculées. */
+  function chute(R, b, debout, places) {
+    const w = new R.World({ x: 0, y: -9.81, z: 0 }); w.timestep = PAS; w.numSolverIterations = 6;
+    const bloc = (x, y, z, hx, hy, hz, f, e) => w.createCollider(R.ColliderDesc.cuboid(hx, hy, hz).setTranslation(x, y, z).setFriction(f).setRestitution(e));
+    const z0 = -14, zm = (z0 - QUAI) / 2, hz = (z0 + QUAI) / 2, hp = (BOUT - QUAI) / 2 + .1;
+    bloc(0, -.1, zm, PISTE, .1, hz, .3, .15).setRestitutionCombineRule(R.CoefficientCombineRule.Min);
+    for (const s of [-1, 1]) { bloc(s * (PISTE + RIGOLE / 2), -FOND - .1, zm, RIGOLE / 2, .1, hz, .3, .2); bloc(s * (MUR + .1), .6, zm - .5, .1, 1, hz + .5, .25, .5); }
+    bloc(0, -.35, -QUAI - hp, MUR, .1, hp, .9, 0); bloc(0, .6, -BOUT - .1, MUR + .2, 1, .1, .8, .08);
+    const corps = R.ColliderDesc.convexHull(coque(PROFIL[0], PROFIL[2], PROFIL[3], PROFIL[5], PROFIL[6], PROFIL[8])), cou = R.ColliderDesc.convexHull(coque(PROFIL[7], PROFIL[10], PROFIL[13])), tete = R.ColliderDesc.ball(TETE[1]).setTranslation(0, TETE[0] - CG, 0);
+    const q = debout.map(k => {
+      const p = places.find(o => o[0] === k) || [k, 0, 0];
+      const r = w.createRigidBody(R.RigidBodyDesc.dynamic().setTranslation(QUILLES[k][0] + p[1] / 1000, CG, QUILLES[k][1] + p[2] / 1000).setAngularDamping(.15).setLinearDamping(.02).setAdditionalMassProperties(MQ, { x: 0, y: 0, z: 0 }, { x: .0139, y: .0021, z: .0139 }, { x: 0, y: 0, z: 0, w: 1 }));
+      for (const c of [corps, cou, tete]) w.createCollider(c.setDensity(0).setFriction(.25).setRestitution(.6), r);
+      return r;
     });
-    if (jeton !== passage) return;
-    await pause(250);
-    for (let i = 1; i <= 10 && jeton === passage; i++) { // les quilles restées debout se relèvent, les autres disparaissent
-      await new Promise(requestAnimationFrame); ctx.clearRect(0, 0, W, H); piste();
-      const f = r.images.at(-1); r.ids.forEach((k, n) => { const o = 2 + n * 5, bas = r.tombees.includes(k); if (bas) quille(f[o], f[o + 1], f[o + 2], f[o + 3], f[o + 4], 1 - i / 10); else quille(...QUILLES[k], 0, 0, 1); });
+    for (let k = 0; k < 4; k++) w.step(); // le contact avec le sol s'établit, puis les quilles dorment jusqu'au premier choc
+    for (const r of q) { r.setLinvel({ x: 0, y: 0, z: 0 }, false); r.setAngvel({ x: 0, y: 0, z: 0 }, false); r.sleep(); }
+    const i = .4 * MB * RB * RB, boule = w.createRigidBody(R.RigidBodyDesc.dynamic().setTranslation(b.x, b.y, b.z).setLinvel(b.vx, 0, b.vz).setAngvel({ x: b.wx, y: 0, z: b.wz }).setAdditionalMassProperties(MB, { x: 0, y: 0, z: 0 }, { x: i, y: i, z: i }, { x: 0, y: 0, z: 0, w: 1 }));
+    w.createCollider(R.ColliderDesc.ball(RB).setDensity(0).setFriction(.12).setRestitution(.55), boule);
+    const images = [], chocs = [], vit = debout.map(() => [0, 0, 0]); let calme = 0, n = 0, fini = false, pris = false;
+    const image = () => {
+      const t = boule.translation(), o = boule.angvel(), im = [t.x, t.y, t.z, o.x, o.y, o.z]; let bouge = t.z > -QUAI, fort = 0, combien = 0;
+      q.forEach((r, k) => {
+        const p = r.translation(), e = r.rotation(), v = r.linvel(), u = vit[k], dx = v.x - u[0], dy = v.y - u[1], dz = v.z - u[2], d = Math.sqrt(dx * dx + dy * dy + dz * dz);
+        if (d > .35) { combien++; if (d > fort) fort = d; }
+        vit[k] = [v.x, v.y, v.z]; im.push(p.x, p.y, p.z, e.x, e.y, e.z, e.w);
+        // Une quille qui tremble à peine ne tombera plus, et une quille couchée qui roule un peu n'attend pas le râteau.
+        const a = r.angvel(), droit = 1 - 2 * (e.x * e.x + e.z * e.z), agite = v.x * v.x + v.y * v.y + v.z * v.z + .02 * (a.x * a.x + a.y * a.y + a.z * a.z);
+        if (n > 240) r.setAngularDamping(droit > .985 && agite < .06 ? 5 : .15);
+        if (p.z > -QUAI && !(n > 300 && p.y < .03) && agite > (n > 300 && (droit < .7 || droit > .997) ? .06 : .0008)) bouge = true;
+      });
+      if (combien) chocs.push([images.length, fort, combien]);
+      if (!pris && t.z < -QUAI - .45) { pris = true; chocs.push([images.length, 0, 0]); } // la boule tape au fond
+      images.push(im); calme = bouge ? 0 : calme + 1;
+    };
+    image();
+    const droite = r => { const e = r.rotation(), p = r.translation(); return 1 - 2 * (e.x * e.x + e.z * e.z) > .97 && p.y > CG - .02 && p.z > -QUAI && p.z < -LOIN + .6; };
+    return {
+      images, chocs, get fini() { return fini; },
+      avancer() {
+        if (fini) return;
+        w.step(); if (++n % SAUT) return;
+        image();
+        if (calme < 20 && n < 240 * 6) return;
+        fini = true; this.tombees = []; this.places = [];
+        q.forEach((r, k) => { const p = r.translation(), [x, z] = QUILLES[debout[k]]; if (!droite(r)) this.tombees.push(debout[k]); else { const dx = Math.round((p.x - x) * 1000), dz = Math.round((p.z - z) * 1000); if (dx || dz) this.places.push([debout[k], dx, dz]); } });
+        w.free();
+      },
+      jeter() { if (!fini) { fini = true; w.free(); } },
+    };
+  }
+
+  // --- Salle en 3D ---
+  let T, R, biblio, sc = null;
+  const charger = () => biblio ??= Promise.all([import('/lib/three-0.188.0.js'), import('/lib/rapier-0.21.0.js')]).then(async ([t, r]) => { R = r.World ? r : r.default; await R.init(); T = t; }).catch(e => { biblio = null; throw e; });
+  const ORANGE = '#f5512b', JAUNE = '#f5b53d', CREME = '#fff6ec', BLEU = '#2b49d1', BRUN = '#2e0800', VOIE = 1.8, FACE = -LOIN + .62, BAS = 1.06; // FACE et BAS : où pend le panneau au-dessus des quilles
+  const hasard = (() => { let g = 7; return () => (g = (g * 16807) % 2147483647) / 2147483647; })();
+  const borner = (v, a, b) => Math.max(a, Math.min(b, v)), melange = (a, b, u) => a + (b - a) * u, doux = u => u * u * (3 - 2 * u);
+
+  function peindreToile(w, h, f) { const c = document.createElement('canvas'); c.width = w; c.height = h; f(c.getContext('2d'), w, h); const t = new T.CanvasTexture(c); t.colorSpace = T.SRGBColorSpace; t.anisotropy = 8; return t; }
+  const bois = (w, h, lames, teintes, long) => peindreToile(w, h, g => {
+    const l = w / lames;
+    for (let i = 0; i < lames; i++) {
+      let y = -hasard() * long;
+      while (y < h) {
+        const e = long * (.7 + hasard() * .6);
+        g.fillStyle = teintes[Math.floor(hasard() * teintes.length)]; g.fillRect(i * l, y, l + 1, e);
+        for (let k = 0; k < 9; k++) { g.fillStyle = hasard() < .6 ? `rgba(120,60,10,${.03 + hasard() * .06})` : `rgba(255,240,205,${.04 + hasard() * .08})`; g.fillRect(i * l + hasard() * l, y + hasard() * e * .5, .6 + hasard() * 1.6, e * (.3 + hasard() * .6)); }
+        g.fillStyle = 'rgba(90,40,5,.28)'; g.fillRect(i * l, y, l, 1.2); y += e;
+      }
+      g.fillStyle = 'rgba(90,40,5,.3)'; g.fillRect(i * l, 0, 1.2, h);
     }
-    anime = false;
+  });
+  const marbre = (fond, clair, sombre) => peindreToile(1024, 512, (g, w, h) => {
+    g.fillStyle = fond; g.fillRect(0, 0, w, h); g.lineCap = 'round';
+    for (let i = 0; i < 90; i++) {
+      const x = hasard() * w, y = hasard() * h, a = hasard() * 6.3, l = 60 + hasard() * 160;
+      g.strokeStyle = hasard() < .5 ? clair : sombre; g.globalAlpha = .1 + hasard() * .22; g.lineWidth = 3 + hasard() * 26;
+      for (const d of [-w, 0, w]) { g.beginPath(); g.moveTo(x + d, y); g.bezierCurveTo(x + d + Math.cos(a) * l, y + Math.sin(a) * l * .6, x + d + Math.cos(a + 1.2) * l, y + Math.sin(a + 1.2) * l * .6, x + d + Math.cos(a + .5) * l * 1.6, y + Math.sin(a + .5) * l); g.stroke(); }
+    }
+    g.globalAlpha = 1;
+    for (const [x, y, r] of [[232, 222, 15], [280, 222, 15], [256, 292, 18]]) { const t = g.createRadialGradient(x, y + r * .3, r * .2, x, y, r); t.addColorStop(0, '#0a0206'); t.addColorStop(.8, '#1c080c'); t.addColorStop(1, '#3a1a20'); g.fillStyle = clair; g.beginPath(); g.arc(x, y, r + 2.5, 0, 7); g.fill(); g.fillStyle = t; g.beginPath(); g.arc(x, y, r, 0, 7); g.fill(); }
+  });
+  const silhouette = (g, x, y, k, a, f, bande) => { g.save(); g.translate(x, y); g.rotate(a); g.scale(k, k); g.fillStyle = f; g.fill(new Path2D('M-5-30C-9-22-4-16-7-8-12 2-11 16-7 26H7C11 16 12 2 7-8 4-16 9-22 5-30-1-35-3-35-5-30z')); g.fillStyle = bande; g.fillRect(-5.7, -17, 11.4, 3); g.fillRect(-6.3, -12.500, 12.600, 3); g.restore(); };
+  /** Le panneau au-dessus des quilles : de grands aplats, comme le reste de l'appli. */
+  const fresque = () => peindreToile(2048, 1024, (g, w, h) => {
+    const m = w / 7.2, X = x => w / 2 + x * m, Y = y => h - (y - BAS) * m, rond = (x, y, r, f, a = 0, b = 7) => { g.fillStyle = f; g.beginPath(); g.arc(X(x), Y(y), r * m, a, b); g.fill(); };
+    g.fillStyle = ORANGE; g.fillRect(0, 0, w, h);
+    for (const s of [-1, 1]) {
+      rond(s * .98, BAS, .46, JAUNE, Math.PI, 0); rond(s * .98, BAS, .3, ORANGE, Math.PI, 0); rond(s * .98, BAS, .16, CREME, Math.PI, 0);
+      rond(s * 1.95, BAS + .02, .62, BLEU, Math.PI, 0); silhouette(g, X(s * 1.95), Y(BAS + .27), 2.2, s * .3, CREME, ORANGE); silhouette(g, X(s * 1.72), Y(BAS + .23), 1.9, -s * .35, CREME, ORANGE);
+      rond(s * 2.95, BAS, .46, JAUNE, Math.PI, 0); rond(s * 2.95, BAS, .3, ORANGE, Math.PI, 0); rond(s * 2.95, BAS, .16, CREME, Math.PI, 0);
+    }
+    g.fillStyle = BRUN; g.beginPath(); g.roundRect(X(-.36), Y(BAS + .47), .72 * m, .42 * m, .1 * m); g.fill();
+  });
+
+  function batir(toile) {
+    const rendu = new T.WebGLRenderer({ canvas: toile, antialias: true, powerPreference: 'high-performance' });
+    rendu.shadowMap.enabled = true; rendu.shadowMap.type = T.PCFShadowMap;
+    const scene = new T.Scene(), jetables = [rendu], g = o => (jetables.push(o), o), camera = new T.PerspectiveCamera(30, 1, .3, 60);
+    scene.background = new T.Color('#1c0703');
+    const pm = new T.PMREMGenerator(rendu), piece = new T.RoomEnvironment(); scene.environment = g(pm.fromScene(piece, .03).texture); scene.environmentIntensity = .36; piece.dispose?.(); pm.dispose();
+    scene.add(new T.HemisphereLight('#fff3e2', '#a8552a', 1.15));
+    const lampe = new T.DirectionalLight('#fff0dc', 2.3); lampe.position.set(-1.3, 4.2, -LOIN + 3.4); lampe.target.position.set(0, 0, -LOIN - .3); lampe.castShadow = true; lampe.shadow.mapSize.set(1024, 1024); lampe.shadow.radius = 5; lampe.shadow.bias = -.0006; lampe.shadow.normalBias = .01;
+    Object.assign(lampe.shadow.camera, { left: -1.1, right: 1.1, top: 1.5, bottom: -1.3, near: 1, far: 8 }); scene.add(lampe, lampe.target);
+    const mat = o => g(new T.MeshStandardMaterial(o)), plat = o => g(new T.MeshBasicMaterial(o)), poser = (geo, m, x, y, z, parent = scene) => { const o = new T.Mesh(g(geo), m); o.position.set(x, y, z); parent.add(o); return o; }, sol = (l, h) => new T.PlaneGeometry(l, h).rotateX(-Math.PI / 2);
+
+    // La piste : du bois verni, à demi transparent pour laisser voir le reflet des quilles posé dessous.
+    const planches = g(bois(1024, 1024, 39, ['#eec382', '#e9ba76', '#f2cb8f', '#e5b069', '#edbf7b'], 520)); planches.wrapS = planches.wrapT = T.RepeatWrapping; planches.repeat.set(1, 4);
+    const verni = mat({ map: planches, roughness: .28, metalness: 0, transparent: true });
+    verni.onBeforeCompile = s => { s.fragmentShader = s.fragmentShader.replace('#include <opaque_fragment>', 'float rase = 1. - abs(dot(normalize(vViewPosition), normal)); diffuseColor.a = mix(.96, .6, rase * rase * rase);\n#include <opaque_fragment>'); };
+    const mate = mat({ map: planches, roughness: .35 }), long = QUAI;
+    const voie = poser(sol(2 * PISTE, long), verni, 0, 0, -long / 2); voie.receiveShadow = true;
+    const parquet = g(bois(1024, 1024, 24, ['#d99a55', '#d3924c', '#dea260', '#cf8b45'], 400)); parquet.wrapS = parquet.wrapT = T.RepeatWrapping; parquet.repeat.set(4.5, 5);
+    poser(sol(9, 10), mat({ map: parquet, roughness: .4 }), 0, 0, 5);
+    const trait = plat({ color: BRUN }), marques = plat({ color: '#8a2f10' });
+    poser(sol(9, .05), trait, 0, .002, 0);
+    const fleches = []; for (let k = -3; k <= 3; k++) { const x = k * .1345, z = -(4.75 - Math.abs(k) * .3); fleches.push(x - .026, 0, z, x + .026, 0, z, x, 0, z - .2); }
+    const gf = new T.BufferGeometry(); gf.setAttribute('position', new T.Float32BufferAttribute(fleches, 3)); poser(gf, marques, 0, .002, 0);
+    for (const [z, l] of [[-2.05, [-.375, -.295, -.215, -.135, .135, .215, .295, .375]], [.62, [-.4, -.27, -.135, 0, .135, .27, .4]]]) for (const x of l) poser(new T.CircleGeometry(.013, 12).rotateX(-Math.PI / 2), marques, x, .002, z);
+
+    // Rigoles, séparations, et les pistes voisines
+    const creux = mat({ map: g(peindreToile(64, 4, (c, w, h) => { const d = c.createLinearGradient(0, 0, w, 0); [[0, '#6b2a16'], [.25, '#43170b'], [.5, '#2c0d05'], [.75, '#43170b'], [1, '#6b2a16']].forEach(o => d.addColorStop(...o)); c.fillStyle = d; c.fillRect(0, 0, w, h); })), roughness: .55, envMapIntensity: .35, side: T.DoubleSide }), bleu = mat({ color: '#1f38b8', roughness: .5, envMapIntensity: .5 }), sombre = mat({ color: '#1a0804', roughness: 1, envMapIntensity: .15 });
+    const gg = g(new T.CylinderGeometry(RIGOLE / 2, RIGOLE / 2, QUAI, 14, 1, true, -Math.PI / 2, Math.PI).rotateX(Math.PI / 2).scale(1, FOND / (RIGOLE / 2), 1));
+    for (const c of [-VOIE, 0, VOIE]) {
+      for (const s of [-1, 1]) poser(gg, creux, c + s * (PISTE + RIGOLE / 2), 0, -QUAI / 2).rotation.z = 0;
+      if (c) poser(sol(2 * PISTE, long), mate, c, 0, -long / 2);
+      poser(new T.BoxGeometry(2 * MUR, .05, .9), sombre, c, -.275, -QUAI - .45); poser(new T.PlaneGeometry(2 * MUR, 1.3), sombre, c, .4, -BOUT);
+    }
+    for (const c of [-1.5, -.5, .5, 1.5]) {
+      poser(new T.BoxGeometry(VOIE - 2 * MUR, .05, QUAI), bleu, c * VOIE, -.005, -QUAI / 2);
+      poser(new T.BoxGeometry(VOIE - 2 * MUR, 1.08, BOUT + FACE - .02), bleu, c * VOIE, .52, (FACE - .02 - BOUT) / 2);
+    }
+    // Le panneau, sa lumière, et son reflet sous la piste
+    const art = g(fresque()), pan = poser(new T.PlaneGeometry(7.2, 3.6), plat({ map: art }), 0, BAS + 1.8, FACE), flou = g(peindreToile(256, 512, (c, w, h) => { const d = c.createLinearGradient(0, 0, 0, h); [[0, '#5a2a14'], [.05, '#a8501f'], [.09, '#f08a4a'], [.2, '#ef7a48'], [1, '#e8824c']].forEach(o => d.addColorStop(...o)); c.fillStyle = d; c.fillRect(0, 0, w, h); for (const s of [-1, 1]) { const e = c.createRadialGradient(w / 2 + s * 70, h * .1, 2, w / 2 + s * 70, h * .1, 40); e.addColorStop(0, '#ffd27acc'); e.addColorStop(1, '#ffd27a00'); c.fillStyle = e; c.fillRect(0, 0, w, h); } }));
+    poser(new T.PlaneGeometry(4, 12), plat({ map: flou }), 0, -BAS + .25 - 6, FACE);
+    poser(new T.PlaneGeometry(7.2, 6), plat({ color: ORANGE }), 0, BAS + 6.59, FACE);
+    poser(new T.BoxGeometry(7.2, .035, .05), plat({ color: '#fff3d8' }), 0, BAS, FACE + .01); poser(new T.PlaneGeometry(2 * MUR, BAS), plat({ color: '#5a2a14' }), 0, -BAS / 2, -QUAI - .02);
+    const lampes = QUILLES.map(([x, z]) => { const o = poser(new T.CircleGeometry(.034, 20), plat({ color: JAUNE }), x * .62, BAS + .12 + (-LOIN - z) * .36, FACE + .012); return o; });
+
+    // Quilles : profil officiel tourné, deux anneaux rouges au cou
+    const courbe = new T.SplineCurve([...PROFIL.slice(1).map(([h, r]) => new T.Vector2(r, h)), new T.Vector2(.0318, .356), new T.Vector2(.0262, .3672), new T.Vector2(.0155, .3772), new T.Vector2(0, .381)]), pts = courbe.getSpacedPoints(46); pts.unshift(new T.Vector2(0, 0), new T.Vector2(.0258, 0));
+    const gq = g(new T.LatheGeometry(pts, 28)), pos = gq.attributes.position, uv = gq.attributes.uv; for (let i = 0; i < pos.count; i++) uv.setY(i, pos.getY(i) / .381); gq.translate(0, -CG, 0);
+    const habit = g(peindreToile(16, 512, (c, w, h) => { const y = m => h - m / .381 * h; c.fillStyle = '#fffaf2'; c.fillRect(0, 0, w, h); c.fillStyle = '#e02b20'; c.fillRect(0, y(.2775), w, y(.2635) - y(.2775)); c.fillRect(0, y(.2565), w, y(.2425) - y(.2565)); c.fillStyle = '#d8c6b2'; c.fillRect(0, y(.01), w, h); }));
+    const laque = mat({ map: habit, roughness: .24 }), quilles = new T.InstancedMesh(gq, laque, 10), reflets = new T.InstancedMesh(gq, mat({ map: habit, roughness: .6, color: '#d9c4b4' }), 10), voisines = new T.InstancedMesh(gq, laque, 20);
+    quilles.castShadow = true; quilles.receiveShadow = true; quilles.frustumCulled = reflets.frustumCulled = voisines.frustumCulled = false; quilles.instanceMatrix.setUsage(T.DynamicDrawUsage); jetables.push(quilles, reflets, voisines); scene.add(quilles, reflets, voisines);
+    const M = new T.Matrix4(), Q = new T.Quaternion(), V = new T.Vector3(), UN = new T.Vector3(1, 1, 1);
+    [-VOIE, VOIE].forEach((c, n) => QUILLES.forEach(([x, z], k) => voisines.setMatrixAt(n * 10 + k, M.makeTranslation(c + x, CG, z))));
+
+    // Boule, ombre douce, et pointillé de visée
+    const gb = g(new T.SphereGeometry(RB, 48, 32)), peaux = [mat({ map: g(marbre('#d93a17', '#ff9a5c', '#7c1604')), roughness: .12 }), mat({ map: g(marbre('#2440bd', '#6f8cff', '#0d1b6b')), roughness: .12 })];
+    const boule = poser(gb, peaux[0], 0, RB, .25), image = poser(gb, peaux[0], 0, -RB, .25); boule.castShadow = true;
+    const halo = (f, a) => g(peindreToile(128, 128, c => { const d = c.createRadialGradient(64, 64, 4, 64, 64, 62); d.addColorStop(0, `rgba(${f},${a})`); d.addColorStop(.45, `rgba(${f},${a * .6})`); d.addColorStop(1, `rgba(${f},0)`); c.fillStyle = d; c.fillRect(0, 0, 128, 128); }));
+    const mo = plat({ map: halo('30,8,0', .75), transparent: true, depthWrite: false }), ombre = poser(sol(.42, .42), mo, 0, .003, 0); ombre.renderOrder = 2;
+    const points = new T.InstancedMesh(g(new T.CircleGeometry(1, 20).rotateX(-Math.PI / 2)), plat({ color: '#fff', transparent: true, opacity: .8, depthWrite: false }), 14); points.renderOrder = 3; points.frustumCulled = false; scene.add(points); jetables.push(points);
+    // Le râteau qui ramasse les quilles
+    const rateau = new T.Group(); scene.add(rateau); rateau.visible = false;
+    poser(new T.BoxGeometry(2 * MUR - .04, .2, .05), mat({ color: CREME, roughness: .4 }), 0, .12, 0, rateau).castShadow = true; poser(new T.BoxGeometry(2 * MUR - .04, .05, .056), plat({ color: ORANGE }), 0, .12, 0, rateau); for (const s of [-1, 1]) poser(new T.BoxGeometry(.05, 1.2, .05), bleu, s * .66, .8, -.01, rateau);
+    // Confettis
+    const conf = new T.InstancedMesh(g(new T.PlaneGeometry(.045, .028)), plat({ side: T.DoubleSide }), 90); conf.visible = false; conf.frustumCulled = false; scene.add(conf); jetables.push(conf);
+    for (let i = 0; i < 90; i++) conf.setColorAt(i, new T.Color([JAUNE, CREME, BLEU, '#ff7a50', '#ffffff'][i % 5]));
+
+    const s = {
+      rendu, scene, camera, boule, rateau, conf, M, Q, V,
+      /** Place une quille, debout ou non ; « taille » 0 la fait disparaître. Son reflet suit sous la piste. */
+      quille(k, x, y, z, a = 0, b = 0, c = 0, d = 1, taille = 1) {
+        M.compose(V.set(x, y, z), Q.set(a, b, c, d), UN.setScalar(taille)); quilles.setMatrixAt(k, M); UN.setScalar(1);
+        const e = M.elements; for (const i of [1, 5, 9, 13]) e[i] = -e[i]; for (const i of [0, 1, 2]) e[i] = -e[i]; if (z < -QUAI) M.makeScale(0, 0, 0);
+        reflets.setMatrixAt(k, M); quilles.instanceMatrix.needsUpdate = reflets.instanceMatrix.needsUpdate = true;
+      },
+      poserBoule(x, y, z, qui) {
+        boule.position.set(x, y, z); if (qui !== undefined) boule.material = image.material = peaux[qui];
+        const m = Math.abs(x) < PISTE + .02 && z > -QUAI; image.visible = m && z < 0; image.position.set(x, -y, z); image.quaternion.copy(boule.quaternion);
+        ombre.visible = m; ombre.position.set(x, .003, z); mo.opacity = borner((z + LOIN - .6) / .8, 0, 1);
+      },
+      montrerBoule(v) { boule.visible = v; if (!v) ombre.visible = image.visible = false; },
+      tourner(wx, wy, wz, dt) { const w = Math.hypot(wx, wy, wz); if (w > 1e-4) boule.quaternion.premultiply(Q.setFromAxisAngle(V.set(wx / w, wy / w, wz / w), w * dt)); },
+      allumer(l) { lampes.forEach((o, k) => o.material.color.set(l.includes(k) ? '#ffd75e' : '#5c2413')); },
+      pointer(l) { points.visible = !!l; if (l) { for (let i = 0; i < 14; i++) { const q = l[i]; M.makeScale(q ? q[2] : 0, 1, q ? q[2] * 2.4 : 0); if (q) M.setPosition(q[0], .004, q[1]); points.setMatrixAt(i, M); } points.instanceMatrix.needsUpdate = true; } },
+      dessiner() { rendu.render(scene, camera); },
+      jeter() { for (const o of jetables) if (o !== rendu) o.dispose?.(); rendu.dispose(); rendu.forceContextLoss(); },
+    };
+    return s;
+  }
+
+  // --- Cadrage : la boule en bas, les quilles sous la feuille de score, puis la caméra suit ---
+  let el, zone, W, H, dpr, cam = null, poseA, poseB;
+  function cadrer(c) { cam = c; const k = sc.camera; k.position.set(c[0], c[1], c[2]); k.lookAt(c[3], c[4], c[5]); if (k.fov !== c[6]) { k.fov = c[6]; k.updateProjectionMatrix(); } }
+  const entre = (a, b, u) => a.map((v, i) => melange(v, b[i], u));
+  function mesurer() {
+    W = zone.clientWidth; H = zone.clientHeight; if (!W || !H || !sc) return;
+    sc.rendu.setPixelRatio(dpr); sc.rendu.setSize(W, H, false); sc.camera.aspect = W / H; sc.camera.updateProjectionMatrix();
+    const haut = el.querySelector('.feuilles').offsetTop + el.querySelector('.feuilles').offsetHeight, yb = H - el.querySelector('.etat').offsetHeight - 66 - 46, yq = Math.min(yb - 120, haut + Math.max(58, (H - 560) * .2 + 42));
+    const D = 7, zb = .25, large = W * .74; let bas = .3, h = 1, F, p, sens; const loin = D + LOIN;
+    let haute = 7; for (let i = 0; i < 40; i++) { h = (bas + haute) / 2; sens = Math.atan(h / (D - zb)); F = large / (2 * PISTE) * Math.hypot(D - zb, h); for (let n = 0; n < 4; n++) { p = sens - Math.atan((yb - H / 2) / F); F = large / (2 * PISTE) * Math.hypot(D - zb, h) * Math.cos(sens - p); } if (H / 2 + F * Math.tan(Math.atan(h / loin) - p) > yq) bas = h; else haute = h; }
+    poseA = [0, h, D, 0, h - Math.tan(p) * 10, D - 10, 2 * Math.atan(H / 2 / F) * 180 / Math.PI];
+    const l = 1.44, d = 3.3; poseB = [0, 1.72, -LOIN + 2.75, 0, .3, -LOIN - .42, borner(2 * Math.atan(l / 2 / d * H / W) * 180 / Math.PI, 30, 64)];
+  }
+
+  // --- Petites animations, toutes dans la même boucle ; rien ne tourne quand rien ne bouge ---
+  const taches = new Set(); let boucle = 0, avantT = 0, hate = 1, lents = 0, vues = 0;
+  function battre(t) {
+    boucle = 0; if (!sc) { taches.clear(); return; }
+    const dt = Math.min(.05, avantT ? (t - avantT) / 1000 : 1 / 60); if (avantT && t - avantT < 400) { vues++; lents += t - avantT; }
+    avantT = t; for (const f of [...taches]) if (f(dt)) taches.delete(f);
+    sc.dessiner(); if (taches.size) boucle = requestAnimationFrame(battre); else avantT = 0;
+  }
+  const redessiner = () => { if (sc && !boucle) boucle = requestAnimationFrame(battre); };
+  /** f reçoit l'avancement de 0 à 1. La promesse se tient quand c'est fini, ou abandonné. */
+  const animer = (ms, f, jeton = passage) => new Promise(ok => { let t = 0; taches.add(dt => { if (jeton !== passage) { ok(); return true; } t += dt * 1000 * hate; const u = Math.min(1, t / ms); f(u, dt); if (u === 1) { ok(); return true; } }); redessiner(); });
+
+  // --- Partie ---
+  let p, manche, vu, suite, passage = 0, place = 0, effet = 0, prise = null, anime = false, encours = null, essaisMous = 0;
+  const ATTENTE = .25; // où la boule attend, juste derrière la ligne
+  const pause = ms => new Promise(f => setTimeout(f, ms));
+
+  function ranger(debout, places) { for (let k = 0; k < 10; k++) { const d = places.find(o => o[0] === k) || [k, 0, 0]; sc.quille(k, QUILLES[k][0] + d[1] / 1000, CG, QUILLES[k][1] + d[2] / 1000, 0, 0, 0, 1, debout.includes(k) ? 1 : 0); } sc.allumer(debout); }
+  function viser(a = 0) {
+    if (!sc) return;
+    if (!p?.tour || anime || attente) return sc.pointer(null);
+    const { images } = trajet({ x: place, a, v: 7.6, c: effet }), l = []; let z = -.55;
+    for (const i of images) if (i[2] < z && l.length < 14) { const u = l.length / 14; l.push([i[0], i[2], (prise ? .024 : .019) * (1 - u * .55)]); z -= .55 + u * .25; }
+    sc.pointer(l);
+  }
+  function repos(q) {
+    if (!sc) return;
+    sc.rateau.visible = false; ranger(q.debout, q.places || []); cadrer(poseA); sc.montrerBoule(!q.fini);
+    if (!prise) { sc.boule.quaternion.set(-.4, .12, .05, .9).normalize(); sc.poserBoule(q.tour ? place : 0, RB, ATTENTE, q.tour ? 0 : 1); }
+    viser(); redessiner();
+  }
+
+  /** Joue un lancer du début à la fin. « envoi » reçoit le résultat dès que le calcul est fini, bien avant la fin du film. */
+  async function rouler(jet, avant, places, jeton, qui, depart, envoi) {
+    const r = trajet(jet), c = r.rigole ? null : chute(R, r.b, avant, places), n0 = r.images.length - 1, film = i => i < n0 ? r.images[i] : c ? c.images[i - n0] : r.images[n0];
+    const finir = () => { while (c && !c.fini) c.avancer(); rendre(); };
+    let donne = false; const rendre = () => { if (donne) return; donne = true; encours = null; envoi?.(c ? c.tombees : [], c ? c.places : places); };
+    encours = { hater: finir, jeter: () => c?.jeter() };
+    if (!c) rendre();
+    sc.pointer(null); sc.montrerBoule(true); el.classList.add('file'); ranger(avant, places);
+    let T0 = 0, choc = 0, tombe = false, coup = Infinity; const ecart = depart ? [depart[0] - jet.x, depart[1]] : [0, ATTENTE], duree = r.duree, Z0 = poseA, debut = performance.now();
+    Sons.jouer('roule', r.rigole || duree);
+    await new Promise(ok => {
+      taches.add(dt => {
+        if (jeton !== passage) { c?.jeter(); ok(); return true; }
+        if (c && !c.fini) { // un peu de calcul à chaque image, pour garder de l'avance sur le film
+          const t = performance.now(), but = (T0 + .12) * IPS - n0; do { for (let i = 0; i < 6 && !c.fini; i++) c.avancer(); } while (!c.fini && (performance.now() - t < 5 || c.images.length < but)); if (c.fini) rendre();
+        }
+        if (coup === Infinity && c?.chocs.length) coup = (n0 + c.chocs[0][0]) / IPS; // un court ralenti au moment du choc
+        const lent = T0 > coup - .03 ? melange(.38, 1, doux(borner((T0 - coup - .12) / .5, 0, 1))) * (T0 > coup + .7 ? hate : 1) : 1;
+        T0 += dt * lent;
+        const max = n0 + (c ? c.images.length - 1 : 0), k = Math.min(max, T0 * IPS), i = Math.floor(k), u = k - i, A = film(i), B = film(Math.min(max, i + 1)), e = Math.exp(-T0 * 9);
+        sc.tourner(A[3], A[4], A[5], dt * lent); sc.poserBoule(melange(A[0], B[0], u) + ecart[0] * e, melange(A[1], B[1], u), melange(A[2], B[2], u) + ecart[1] * e, qui);
+        if (A.length > 6 && B.length > 6) avant.forEach((q, n) => { const o = 6 + n * 7, s = A[o + 3] * B[o + 3] + A[o + 4] * B[o + 4] + A[o + 5] * B[o + 5] + A[o + 6] * B[o + 6] < 0 ? -1 : 1, v = m => melange(A[o + m], (m > 2 ? s : 1) * B[o + m], u); let [a, b, d, w] = [v(3), v(4), v(5), v(6)]; const l = Math.hypot(a, b, d, w) || 1; sc.quille(q, v(0), v(1), v(2), a / l, b / l, d / l, w / l); });
+        if (r.rigole && !tombe && T0 > r.rigole) { tombe = true; Sons.jouer('rigole'); vibrer(15); }
+        while (c && choc < c.chocs.length && n0 + c.chocs[choc][0] <= k) { const [, f, m] = c.chocs[choc++]; if (!m) Sons.jouer('fond'); else { Sons.jouer('quilles', [Math.min(1, f / 7), m]); if (f > 4) vibrer(18); } }
+        const w = borner(T0 / (duree * (r.rigole ? .95 : .97)), 0, 1), v = w * .78 + doux(w) * .22, m = entre(Z0, poseB, v), bosse = Math.sin(Math.PI * v); m[1] -= bosse * Math.max(0, m[1] - 1.05) * .55; m[0] += A[0] * .35 * bosse; m[3] += A[0] * .5 * bosse; cadrer(m);
+        if (k >= max && (!c || c.fini)) { ok(); return true; }
+      });
+      redessiner();
+    });
+    return { tombees: c ? c.tombees : [], images: c ? c.images.at(-1) : null };
+  }
+
+  /** Le râteau : les quilles debout montent, les autres partent au fond, et le jeu suivant descend. */
+  async function ramasser(fin, avant, tombees, apres, jeton) {
+    const pos = avant.map((q, n) => fin ? fin.slice(6 + n * 7, 13 + n * 7) : null), la = avant.filter(q => !tombees.includes(q));
+    if (!tombees.length && !apres.neuf) return; // tout est resté en place
+    sc.montrerBoule(false); sc.rateau.visible = true; Sons.jouer('rateau');
+    const dessiner = (leve, z) => avant.forEach((q, n) => { const f = pos[n]; if (!f) return; if (la.includes(q)) sc.quille(q, f[0], f[1] + leve, f[2], f[3], f[4], f[5], f[6], leve > 1.03 ? 0 : 1); else { const zz = Math.min(f[2], z - .09), t = borner((-QUAI - zz) / .2, 0, 1); sc.quille(q, f[0], melange(f[1], Math.min(f[1], -.19), t), zz, f[3], f[4], f[5], f[6], zz < -BOUT + .1 && z < -BOUT + .3 ? 0 : 1); } });
+    const Z1 = -LOIN + .45, Z2 = -QUAI - .12;
+    if (!fin) avant.forEach((q, n) => { pos[n] = null; });
+    await animer(420, u => { sc.rateau.position.set(0, (1 - doux(u)) * 1.15, Z1); dessiner(doux(u) * 1.06, Z1); }, jeton);
+    await animer(560, u => { const z = melange(Z1, Z2, doux(u)); sc.rateau.position.z = z; dessiner(1.06, z); }, jeton);
+    if (jeton !== passage) return;
+    avant.forEach((q, n) => { if (!la.includes(q)) sc.quille(q, 0, -2, -BOUT, 0, 0, 0, 1, 0); }); sc.allumer(apres.debout);
+    await animer(620, u => {
+      sc.rateau.position.set(0, doux(borner(u * 1.6, 0, 1)) * 1.15, melange(Z2, Z1, doux(borner(u * 1.6, 0, 1)))); const y = (1 - doux(borner(u * 1.3 - .3, 0, 1))) * 1.06;
+      for (let k = 0; k < 10; k++) { const d = apres.places.find(o => o[0] === k) || [k, 0, 0]; sc.quille(k, QUILLES[k][0] + d[1] / 1000, CG + y, QUILLES[k][1] + d[2] / 1000, 0, 0, 0, 1, apres.debout.includes(k) && y < 1.03 ? 1 : 0); }
+    }, jeton);
+    if (jeton === passage) { sc.rateau.visible = false; Sons.jouer('repose'); }
+  }
+  async function revenir(jeton) { const a = cam; await animer(820, u => cadrer(entre(a, poseA, doux(u))), jeton); }
+
+  function feter(n) {
+    if (calme.matches) return;
+    const l = Array.from({ length: n }, () => [(Math.random() - .5) * 1.1, .5 + Math.random() * .3, -LOIN - .1 + Math.random() * .5, (Math.random() - .5) * 2.4, 1.6 + Math.random() * 2.2, .4 + Math.random() * 1.6, Math.random() * 6, 4 + Math.random() * 9]); let t = 0; const jeton = passage, E = new T.Euler();
+    sc.conf.visible = true; sc.conf.count = n;
+    taches.add(dt => {
+      t += dt; if (jeton !== passage || t > 2.6) { sc.conf.visible = false; return true; }
+      l.forEach((c, i) => { const f = 1 - 1.5 * dt; c[3] *= f; c[4] = (c[4] - 4.2 * dt) * f; c[5] *= f; for (let k = 0; k < 3; k++) c[k] += c[3 + k] * dt; sc.Q.setFromEuler(E.set(c[6] + t * c[7], c[6] * 2 + t * 3, t * c[7] * .6)); sc.M.compose(sc.V.set(c[0], c[1], c[2]), sc.Q, new T.Vector3().setScalar(borner((2.6 - t) * 2, 0, 1))); sc.conf.setMatrixAt(i, sc.M); });
+      sc.conf.instanceMatrix.needsUpdate = true;
+    });
+    redessiner();
   }
 
   function monter(e, partie) {
-    el = e; el.classList.add('plat'); manche = null; p = null; prise = null; anime = false; place = 0; suite = Promise.resolve();
-    vu = partie.evts.at(-1)?.n ?? 0;
-    el.innerHTML = `${entete()}<div class="feuilles"></div><div class="zone"><canvas></canvas></div><div class="etat"><div aria-live="polite"><b></b><small></small></div></div><p class="bulle autre"></p><p class="bulle moi"></p><p class="banniere"></p>${reactions()}${fin()}`;
-    zone = el.querySelector('.zone'); toile = zone.querySelector('canvas'); ctx = toile.getContext('2d');
-    zone.onpointerdown = appui; zone.onpointermove = bouge; zone.onpointerup = lache; zone.onpointercancel = () => { prise = null; if (p && !anime) repos(p); };
-    addEventListener('resize', redim);
+    el = e; el.classList.add('plat'); manche = null; p = null; prise = null; anime = false; place = 0; effet = 0; essaisMous = 0; hate = 1;
+    vu = partie.evts.at(-1)?.n ?? 0; dpr = Math.min(2, devicePixelRatio || 1);
+    el.innerHTML = `<div class="zone"><canvas></canvas><p class="charge">On prépare la piste…</p></div>${entete()}<div class="feuilles"></div><div class="espace"></div><div class="etat"><div aria-live="polite"><b></b><small></small></div><label class="courbe"><span>Effet</span><input type="range" min="-2" max="2" step="1" value="0" aria-label="Effet de la boule"><small></small></label></div><p class="bulle autre"></p><p class="bulle moi"></p><p class="banniere"></p>${reactions()}${fin()}`;
+    zone = el.querySelector('.zone'); const r = el.querySelector('input[type=range]');
+    r.oninput = () => { effet = r.value / 2; r.setAttribute('aria-valuetext', direEffet()); viser(); redessiner(); }; direEffet();
+    zone.onpointerdown = appui; zone.onpointermove = bouge; zone.onpointerup = lache; zone.onpointercancel = reprendre;
+    addEventListener('resize', redim); document.addEventListener('visibilitychange', cache);
+    const jeton = passage;
+    suite = ouvrir(jeton);
   }
-  function taille() { const d = Math.min(3, devicePixelRatio || 1); W = zone.clientWidth; H = zone.clientHeight; toile.width = W * d; toile.height = H * d; toile.style.width = W + 'px'; toile.style.height = H + 'px'; ctx.setTransform(d, 0, 0, d, 0, 0); ech = W * .74 / (1 + .9 * .135); }
-  const redim = () => { if (p) { taille(); if (!anime) repos(p); } };
-  const demonter = () => { passage++; removeEventListener('resize', redim); p = null; };
+  async function ouvrir(jeton) {
+    const mot = zone.querySelector('.charge');
+    for (;;) {
+      try {
+        await charger(); if (jeton !== passage) return;
+        await new Promise(f => setTimeout(f, 0)); sc = batir(zone.querySelector('canvas')); mesurer(); cadrer(poseA); mot.hidden = true; if (p) repos(p); return;
+      } catch (e) {
+        console.warn(e); if (jeton !== passage) return;
+        mot.innerHTML = 'La piste ne s’affiche pas.<button>Réessayer</button>'; await new Promise(f => { mot.querySelector('button').onclick = f; }); mot.textContent = 'On prépare la piste…';
+        if (jeton !== passage) return;
+        const c = zone.querySelector('canvas'), n = document.createElement('canvas'); c.replaceWith(n);
+      }
+    }
+  }
+  const direEffet = () => { const t = ['Fort à gauche', 'À gauche', 'Tout droit', 'À droite', 'Fort à droite'][effet * 2 + 2]; poserTexte(el.querySelector('.courbe small'), t); return t; };
+  const redim = () => { if (p && sc) { const a = poseA; mesurer(); if (!anime || cam === a) { cadrer(poseA); } redessiner(); } };
+  const cache = () => { if (document.hidden) encours?.hater(); };
+  function demonter() {
+    if (encours) S.parties?.bowling?.id === manche ? encours.hater() : encours.jeter();
+    passage++; encours = null; removeEventListener('resize', redim); document.removeEventListener('visibilitychange', cache); cancelAnimationFrame(boucle); boucle = 0; avantT = 0; taches.clear(); sc?.jeter(); sc = null; p = null;
+  }
 
-  // --- Geste : on glisse de côté pour placer la boule, puis vers le haut pour lancer ; un geste courbe donne de l'effet ---
-  function appui(e) { if (!p?.tour || anime || attente) return; zone.setPointerCapture(e.pointerId); prise = { x0: e.clientX, y0: e.clientY, place, pts: [[e.clientX, e.clientY, e.timeStamp]], haut: false, a: 0 }; }
+  // --- Geste : la boule suit le doigt. Un geste vif vers l'avant la lance ; sinon elle revient à sa place ---
+  function auSol(x, y) { const c = zone.getBoundingClientRect(), v = new T.Vector3((x - c.left) / W * 2 - 1, 1 - (y - c.top) / H * 2, .5).unproject(sc.camera).sub(sc.camera.position), k = v.y < -.02 ? -sc.camera.position.y / v.y : 60; return [sc.camera.position.x + v.x * k, sc.camera.position.z + v.z * k]; }
+  function appui(e) {
+    if (anime && sc) { hate = 2.6; return; } // un toucher pendant le rangement l'accélère
+    if (!p?.tour || !sc || attente || prise) return;
+    zone.setPointerCapture(e.pointerId); const [x, z] = auSol(e.clientX, Math.max(e.clientY, H * .5));
+    prise = { id: e.pointerId, x, z, place, yy: Math.max(e.clientY, H * .5), pts: [[e.clientX, e.clientY, e.timeStamp]] }; viser(); redessiner();
+  }
   function bouge(e) {
-    if (!prise) return;
-    const pts = prise.pts; for (const c of e.getCoalescedEvents?.().length ? e.getCoalescedEvents() : [e]) pts.push([c.clientX, c.clientY, c.timeStamp]);
-    const dx = e.clientX - prise.x0, dy = prise.y0 - e.clientY;
-    if (!prise.haut && dy > 24) { prise.haut = pts.length - 1; }
-    if (!prise.haut) place = Math.max(-.4, Math.min(.4, prise.place + dx / ech));
-    else { if (dy < 12) { prise.haut = false; prise.place = place; prise.x0 = e.clientX; prise.y0 = e.clientY; prise.pts = [pts.at(-1)]; } else prise.a = angle(pts.slice(prise.haut)); }
-    repos(p);
+    if (!prise || e.pointerId !== prise.id) return;
+    const l = e.getCoalescedEvents?.() || [], pts = prise.pts; for (const c of l.length ? l : [e]) pts.push([c.clientX, c.clientY, c.timeStamp]); if (pts.length > 240) pts.splice(0, 120);
+    const dx = (e.clientX - pts0()[0]) / (W * .74) * 2 * PISTE, dy = (e.clientY - prise.pts0[1]) / (W * .74) * 2 * PISTE, x = borner(prise.place + dx, -.4, .4), z = ATTENTE + (dy < 0 ? -.5 * (1 - Math.exp(dy * 2.2)) : .16 * (1 - Math.exp(-dy * 4)));
+    const b = sc.boule.position; sc.tourner((z - b.z) / RB, 0, -(x - b.x) / RB, 1); place = x; sc.poserBoule(x, RB, z, 0); const g = lireGeste(); viser(g ? g.a : 0); redessiner();
   }
-  const angle = s => { const [x0, y0] = s[0], [x1, y1] = s.at(-1); return Math.max(-.085, Math.min(.085, (x1 - x0) / Math.max(40, y0 - y1) * .17)); };
-  function lache() {
-    const g = prise; prise = null;
-    if (!g || !p) return;
-    const s = g.haut ? g.pts.slice(g.haut) : [], der = s.at(-1);
-    const rec = s.filter(q => der[2] - q[2] < 130), dh = rec.length > 1 ? rec[0][1] - der[1] : 0, dt = rec.length > 1 ? Math.max(8, der[2] - rec[0][2]) : 1, vit = dh / dt; // pixels par milliseconde
-    if (!g.haut || g.y0 - der[1] < 50 || vit < .25) { if (g.haut) dire('Lance vers le haut, d’un geste vif.'); return repos(p); }
-    const mi = s[s.length >> 1], [x0, y0] = s[0], h = Math.max(30, y0 - der[1]), fleche = s.length > 3 ? (mi[0] - (x0 + (der[0] - x0) * (y0 - mi[1]) / h)) / h : 0; // écart à la ligne droite
-    const net = v => Math.round(v * 1e4) / 1e4;
-    envoyerJet({ x: net(place), a: net(angle(s) + Math.max(-.06, Math.min(.06, fleche * .35))), v: net(Math.max(6.5, Math.min(13, 6 + vit * 3.2))), c: net(Math.max(-2.2, Math.min(2.2, -fleche * 11))) });
+  const pts0 = () => prise.pts0 ??= prise.pts[0];
+  /** Ce que dit la fin du geste : on remonte depuis le dernier point tant que le doigt avançait. */
+  function lireGeste() {
+    const l = prise.pts, n = l.length - 1, d = l[n]; let i = n;
+    while (i > 0 && d[2] - l[i - 1][2] < 260 && l[i - 1][1] >= l[i][1] - 1 && l[i][2] - l[i - 1][2] < 90) i--;
+    const o = l[i], dy = o[1] - d[1]; if (dy < 18) return null;
+    let k = n; while (k > i && d[2] - l[k - 1][2] < 90) k--;
+    const q = l[k], dt = Math.max(8, d[2] - q[2]), vite = Math.max((q[1] - d[1]) / dt, dy / Math.max(16, d[2] - o[2])) * 700 / H; // pixels par milliseconde, sur un écran moyen
+    const t = (d[0] - o[0]) / Math.max(50, dy); // un petit écart du pouce compte peu, un vrai geste de biais compte en plein
+    return { dy, vite, a: borner(t * .06 * Math.abs(t) / (Math.abs(t) + .06), -.045, .045) };
   }
-  function envoyerJet(jet) {
-    const avant = p.debout, { tombees } = simuler(jet, avant), jeton = passage;
-    vibrer(12); vu++; anime = true;
-    poserTexte(el.querySelector('.etat b'), 'C’est parti !'); poserTexte(el.querySelector('.etat small'), '');
-    suite = suite.then(() => rouler(jet, avant, jeton)).then(async () => { for (let i = 0; i < 400 && attente && jeton === passage; i++) await pause(20); if (jeton === passage && p) verdict(p.evts.find(e => e.n === vu)); });
-    jouer('bowling', { ...jet, tombees });
+  function lache(e) {
+    if (!prise || e.pointerId !== prise.id) return;
+    const d = prise.pts.at(-1); if (e.clientX !== d[0] || e.clientY !== d[1]) prise.pts.push([e.clientX, e.clientY, e.timeStamp]); else if (e.timeStamp - d[2] > 90) prise.pts.push([e.clientX, e.clientY, e.timeStamp]);
+    const g = lireGeste(), net = v => Math.round(v * 1e4) / 1e4;
+    if (!g || g.dy < 28 || g.vite < .22) { if (pts0()[1] - e.clientY > 45) { dire('Un geste plus vif, et elle part\u00a0!'); } return reprendre(); }
+    const z = sc.boule.position.z; prise = null;
+    envoyerJet({ x: net(place), a: net(g.a), v: net(6.2 + 4.3 * (1 - Math.exp(-(g.vite - .22) / 1.5))), c: effet }, [place, z]);
   }
+  /** La boule revient sagement derrière la ligne. */
+  function reprendre() {
+    if (!prise) return; prise = null; if (!sc) return;
+    const z = sc.boule.position.z; viser(); animer(200, u => { if (!prise && !anime) { const b = sc.boule.position, n = melange(z, ATTENTE, doux(u)); sc.tourner((n - b.z) / RB, 0, 0, 1); sc.poserBoule(place, RB, n, 0); } });
+  }
+  function envoyerJet(jet, depart) {
+    const avant = p.debout, places = p.places || [], jeton = passage, n = vu + 1; let su = null;
+    vibrer(12); anime = true; hate = 1; etat('C’est parti !', `${Math.round(jet.v * 3.6)} km/h`); el.classList.remove('vise');
+    const envoi = (tombees, l) => { su = tombees; vu = n; jouer('bowling', { ...jet, tombees, places: l }); };
+    suite = suite.then(() => jeton === passage ? rouler(jet, avant, places, jeton, 0, depart, envoi) : null).then(async r => {
+      if (!r || jeton !== passage) return;
+      for (let i = 0; i < 400 && (attente || !p?.evts.some(e => e.n === n)) && jeton === passage; i++) await pause(20);
+      const e = p?.evts.find(e => e.n === n); if (jeton === passage) await conclure(r, avant, e, jeton);
+    });
+  }
+  async function conclure(r, avant, e, jeton) {
+    if (!e || !sc) return;
+    if (r.tombees.join() !== e.tombees.join()) console.warn('bowling : les deux téléphones ne trouvent pas la même chute', r.tombees, e.tombees); // le serveur a raison
+    verdict(e); sc.allumer(avant.filter(k => !e.tombees.includes(k))); await animer(e.quoi === 'strike' ? 900 : 480, () => {}, jeton); if (jeton !== passage) return;
+    const s = p.evts.find(x => x.n === e.n + 1), debout = s ? s.avant : p.debout, places = (s ? s.places : p.places) || [];
+    await ramasser(r.images, avant, e.tombees, { debout, places, neuf: debout.length > avant.length - e.tombees.length }, jeton); if (jeton !== passage) return;
+    if (e === p.evts.at(-1)) feuille(p); el.classList.remove('file'); await revenir(jeton); hate = 1;
+  }
+  const compter = n => !n ? 'Aucune quille' : n === 1 ? 'Une quille' : `${n} quilles`;
   function verdict(e) {
-    if (!e) return;
-    if (e.quoi === 'strike') { banniere('Strike !'); Sons.jouer('zou'); vibrer([30, 40, 80]); }
-    else if (e.quoi === 'spare') { banniere('Spare !'); Sons.jouer('rejoue'); }
-    else { banniere(e.quoi === 'rien' ? 'Raté…' : `${e.tombees.length} quille${e.tombees.length > 1 ? 's' : ''}`); }
+    const n = e.tombees.length;
+    if (e.quoi === 'strike') {
+      let suiteX = 0; if (e === p.evts.at(-1)) for (const v of p.feuilles[e.j ? 0 : 1].flat().reverse()) { if (v !== 10) break; suiteX++; }
+      banniere(['Strike !', 'Strike !', 'Double strike !', 'Triple strike !'][suiteX] || `${suiteX} strikes de suite !`); Sons.jouer('strike'); vibrer([30, 40, 80]); feter(90);
+    } else if (e.quoi === 'spare') { banniere('Spare !'); Sons.jouer('spare'); vibrer([20, 30, 30]); feter(40); }
+    else banniere(compter(n));
+    poserTexte(el.querySelector('.etat b'), e.quoi === 'strike' ? 'Strike !' : e.quoi === 'spare' ? 'Spare !' : compter(n));
   }
 
-  const marque = (c, k) => { const v = c[k]; if (v === undefined) return ''; if (v === 10 && (k === 0 || c[k - 1] === 10 || c[k - 2] !== undefined && c[k - 2] !== 10 && c[k - 1] + c[k - 2] === 10)) return 'X'; if (k && c[k - 1] !== 10 && c[k - 1] + v === 10 && !(k === 2 && c[0] + c[1] === 10)) return '/'; return v || '–'; };
-  function feuille(q) {
-    const h = [0, 1].map(j => `<div class="ligne-f ${j ? 'autre' : 'moi'}"><b>${esc(j ? S.autre : 'Toi')}</b><ol style="--nb:${q.nb}">${Array.from({ length: q.nb }, (_, k) => { const f = q.feuilles[j], c = f[k] || [], t = q.cumuls[j][k], ici = !q.fini && (j ? !q.tour : q.tour) && k === f.length - (f.length && !finiC(f.at(-1), f.length === q.nb) ? 1 : 0); return `<li class="${ici ? 'ici' : ''}"><span>${[0, 1, 2].map(n => marque(c, n)).join('') || '&nbsp;'}</span><em>${t ?? '&nbsp;'}</em></li>`; }).join('')}</ol></div>`).join('');
-    const f = el.querySelector('.feuilles'); if (f.h !== h) f.innerHTML = f.h = h;
-  }
+  // --- Feuille de score ---
   const finiC = (c, der) => der ? c.length === 3 || c.length === 2 && c[0] + c[1] < 10 : c.length === 2 || c[0] === 10;
+  const marque = (c, k) => {
+    const v = c[k]; if (v === undefined) return '';
+    const reste = k === 1 ? c[0] < 10 : k === 2 && c[0] === 10 && c[1] < 10; // ce lancer visait-il les quilles laissées par le précédent ?
+    return reste && c[k - 1] + v === 10 ? '/' : !reste && v === 10 ? 'X' : v || '–';
+  };
+  function feuille(q) {
+    const h = [0, 1].map(j => {
+      const f = q.feuilles[j], actif = !q.fini && (j ? !q.tour : q.tour), ici = actif ? f.length - (f.length && !finiC(f.at(-1), f.length === q.nb) ? 1 : 0) : -1, total = f.flat().reduce((a, b) => a + b, 0), su = q.cumuls[j].at(-1) || 0;
+      return `<div class="carte-f${actif ? ' actif' : ''}"><div class="nom-f"><b>${esc(j ? S.autre : 'Toi')}</b>${actif && ici < q.nb ? `<span>Tour ${ici + 1} sur ${q.nb}</span>` : ''}<strong aria-label="Total">${Math.max(su, provisoire(q, j))}</strong></div><ol>${Array.from({ length: q.nb }, (_, k) => { const c = f[k] || [], der = k === q.nb - 1, t = q.cumuls[j][k], l = der ? [0, 1, 2] : c[0] === 10 ? [1, 0] : [0, 1]; return `<li class="${k === ici ? 'ici' : ''}${der ? ' der' : ''}"><span>${l.map(n => { const m = marque(c, n); return `<i class="${m === 'X' ? 'x' : m === '/' ? 's' : ''}">${m}</i>`; }).join('')}</span><em>${t ?? ''}</em></li>`; }).join('')}</ol></div>`;
+    }).join('');
+    const f = el.querySelector('.feuilles'); if (f.h !== h) { f.h = h; f.innerHTML = h; }
+  }
+  /** Le total montré : les quilles déjà comptées, sans attendre les primes à venir. */
+  const provisoire = (q, j) => { const n = q.cumuls[j].length; return (q.cumuls[j].at(-1) || 0) + q.feuilles[j].slice(n).flat().reduce((a, b) => a + b, 0); };
+  const etat = (a, b) => { const t = el.querySelector('.etat'); poserTexte(t.querySelector('b'), a); poserTexte(t.querySelector('small'), b); };
 
   function maj(q) {
     if (!q || !el) return;
-    const neuve = manche !== q.id, tourne = p && !p.tour && q.tour, n = q.evts.at(-1)?.n ?? 0;
+    const neuve = manche !== q.id, n = q.evts.at(-1)?.n ?? 0, tourne = p && !p.tour && q.tour;
     p = q;
-    if (neuve) { if (manche) passage++; manche = q.id; suite = Promise.resolve(); anime = false; vu = n; place = 0; taille(); return finir(q); }
+    if (neuve) { if (manche) { encours?.jeter(); encours = null; passage++; suite = sc ? Promise.resolve() : ouvrir(passage); } manche = q.id; anime = false; prise = null; hate = 1; vu = n; place = 0; el.classList.remove('file'); finir(q); if (sc) { mesurer(); repos(q); } return; }
     const jeton = passage, neufs = q.evts.filter(e => e.n > vu);
-    vu = n;
-    for (const e of neufs) suite = suite.then(async () => { if (jeton !== passage) return; await rouler(e, e.avant, jeton); if (jeton === passage) { verdict(e); await pause(500); } });
-    suite = suite.then(() => { if (jeton === passage && p === q) finir(q, tourne); });
+    vu = Math.max(vu, n);
+    for (const e of neufs) suite = suite.then(async () => {
+      if (jeton !== passage || !sc) return;
+      anime = true; hate = 1; sc.pointer(null); el.classList.remove('vise'); etat(S.autre, `Lance à ${Math.round(e.v * 3.6)} km/h`); const r = await rouler(e, e.avant, e.places || [], jeton, e.j ? 0 : 1, null, null); if (jeton === passage) await conclure(r, e.avant, e, jeton);
+    });
+    suite = suite.then(() => { if (jeton === passage && p === q && !encours) finir(q, tourne); });
     majEntete(el, q, 'En ligne');
   }
   function finir(q, son) {
-    anime = false; majEntete(el, q, 'En ligne'); feuille(q);
+    anime = false; hate = 1; majEntete(el, q, 'En ligne'); feuille(q); el.classList.remove('file'); el.classList.toggle('vise', !!q.tour);
+    if (sc && vues > 60) { if (lents / vues > 26 && dpr > 1.1) { dpr = Math.max(1, dpr - .35); mesurer(); } vues = lents = 0; } // un téléphone qui peine dessine un peu moins fin
     if (!prise) { if (!q.tour) place = 0; repos(q); }
-    const t = el.querySelector('.etat'), plein = q.debout.length === 10, [a, b] = q.cumuls.map(c => c.at(-1) || 0);
-    poserTexte(t.querySelector('b'), q.fini ? 'Manche finie' : q.tour ? 'À toi' : S.autre);
-    poserTexte(t.querySelector('small'), q.fini ? `${a} à ${b}` : q.tour ? (plein ? 'Place la boule, puis lance vers le haut' : `Encore ${q.debout.length} quille${q.debout.length > 1 ? 's' : ''}`) : S.present ? 'Prépare son lancer' : 'Hors ligne, la partie attend');
+    const [a, b] = [0, 1].map(j => provisoire(q, j)), n = q.debout.length;
+    etat(q.fini ? 'Manche finie' : q.tour ? 'À toi' : S.autre, q.fini ? `${a} à ${b}` : q.tour ? (n === 10 ? 'Place la boule, puis lance-la vers l’avant' : n === 1 ? 'Encore une quille' : `Encore ${n} quilles`) : S.present ? 'Prépare son lancer' : 'Hors ligne, la partie attend');
     if (son && !document.hidden) { vibrer(20); Sons.jouer('tour'); }
     majFin(el, q);
   }
-  return { monter, maj, demonter, couleur: () => '#f5512b', simuler, envoyerJet };
+  return { monter, maj, demonter, precharger: () => { charger().catch(() => {}); }, couleur: () => ORANGE, trajet, chute, envoyerJet, moteur: () => R };
 })();
