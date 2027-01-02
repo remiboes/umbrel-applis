@@ -3,6 +3,7 @@
 JEUX.bowling = (() => {
   // --- Physique : tout le calcul part des mêmes nombres arrondis et n'emploie que + - * / et racine, puis Rapier « déterministe » : deux téléphones trouvent la même chute ---
   // Repère en mètres : x vers la droite, y vers le haut, z négatif vers les quilles ; l'origine est au milieu de la ligne de faute.
+  const borner = (v, a, b) => Math.max(a, Math.min(b, v));
   const PISTE = .525, LOIN = 18.29, RB = .108, MB = 6.8, MQ = 1.53, RIGOLE = .235, FOND = .09, QUAI = LOIN + .87, BOUT = QUAI + .85, MUR = PISTE + RIGOLE, PAS = 1 / 240, SAUT = 3, IPS = 240 / SAUT, CG = .147;
   const QUILLES = [[0, 0], [-1, 1], [1, 1], [-2, 2], [0, 2], [2, 2], [-3, 3], [-1, 3], [1, 3], [3, 3]].map(([a, b]) => [a * .1524, -LOIN - b * .264]);
   // Profil officiel d'une quille : hauteur et rayon, en mètres.
@@ -10,23 +11,55 @@ JEUX.bowling = (() => {
   const TETE = [.3486, .0323]; // le haut de la tête est une boule
   const grip = d => d < 11.5 ? .04 : d < 13 ? .04 + (d - 11.5) * .12 : .22; // huilée, puis sèche : c'est là que l'effet mord
 
-  /** La boule seule sur la piste : elle glisse, accroche, puis roule. S'arrête juste avant les quilles, ou au fond si elle part en rigole. */
-  function trajet({ x, a, v, c }) {
-    const n = Math.sqrt(1 + a * a), b = { x, y: RB, z: 0, vx: v * a / n, vy: 0, vz: -v / n, wx: -v * .5 / RB, wz: -c * 1.3 / RB }, images = [], dt = PAS;
-    let rigole = 0, i = 0;
+  // Mode « Obstacles ». Un parcours par tour : des boudins aux bouts ronds, de [x1, z1] à [x2, z2], de rayon r ; « va » : de combien il glisse de chaque côté, « en » : durée d'un aller-retour en pas de calcul.
+  const mur = (x1, z1, x2, z2, r = .06, va = 0, en = 0) => ({ x1, z1, x2, z2, r, va, en }), plot = (x, z, r = .085) => mur(x, z, x, z, r);
+  const PARCOURS = [
+    ['le plot', [plot(0, -9, .1)]],
+    ['les deux piliers', [plot(-.28, -8.5, .1), plot(.28, -8.5, .1)]],
+    ['le mur', [mur(-.46, -9, .23, -9)]],
+    ['la porte', [mur(-.46, -9, -.12, -9), mur(.38, -9, .46, -9)]],
+    ['la chicane', [mur(-.46, -5, -.21, -5), mur(.21, -13, .46, -13)]],
+    ['le slalom', [plot(0, -6), plot(.27, -9.5), plot(-.27, -9.5), plot(0, -13)]],
+    ['le portillon', [mur(-.24, -9, .24, -9, .06, .22, 600)]],
+    ['l’entonnoir', [mur(-.46, -6, -.24, -10), mur(.46, -6, .24, -10)]],
+    ['le grand virage', [mur(0, -5, 0, -13, .17), mur(.25, -9, .46, -9)]],
+    ['la double porte', [mur(-.13, -6.5, .13, -6.5, .06, .28, 600), mur(-.13, -12, .13, -12, .06, -.28, 600)]],
+  ], COURT = [0, 2, 4, 6, 9];
+  const parcours = (tour, nb) => PARCOURS[nb === 5 ? COURT[tour] ?? 9 : Math.min(tour, 9)];
+  /** Décalage d'un obstacle mobile après n pas : il ralentit au bout de sa course. */
+  const glisse = (o, n) => { if (!o.va) return 0; const u = ((n % o.en) + o.en) % o.en / o.en, t = u < .5 ? 2 * u : 2 - 2 * u; return o.va * (2 * t * t * (3 - 2 * t) - 1); };
+  const REBOND = .35, COURBE = .0125; // courbure de la trajectoire avec tout l'effet, en mode « Obstacles » : la même à toutes les vitesses
+
+  /** La boule seule sur la piste : elle glisse, accroche, puis roule. S'arrête juste avant les quilles, ou au fond si elle part en rigole. « murs » : les obstacles ; « phase » : leur avance au départ, en pas. */
+  function trajet({ x, a, v, c, phase = 0 }, murs = null) {
+    const n = Math.sqrt(1 + a * a), b = { x, y: RB, z: 0, vx: v * a / n, vy: 0, vz: -v / n, wx: -v * .5 / RB, wz: murs ? 0 : -c * 1.3 / RB }, images = [], heurts = [], dt = PAS;
+    let rigole = 0, i = 0, morte = 0, fin = 1e9, dernier = -99;
     for (; i < 240 * 6; i++) {
-      if (i % SAUT === 0) { images.push([b.x, b.y, b.z, b.wx, 0, b.wz]); if (rigole ? b.z < -BOUT + .2 : b.z < -LOIN + .75) break; }
+      if (i % SAUT === 0) { images.push([b.x, b.y, b.z, b.wx, 0, murs && !rigole ? b.wz - c * 9 : b.wz]); if (i >= fin || (rigole ? b.z < -BOUT + .2 : b.z < -LOIN + .75)) break; }
       if (!rigole) {
+        if (murs) {
+          if (morte) { b.vx += (morte * .9 - b.vx) * 2.5 * dt; b.vz -= b.vz * 2.5 * dt; } else b.vx += c * COURBE * b.vz * b.vz * dt;
+          b.wz = -b.vx / RB;
+          for (const o of murs) {
+            const d = glisse(o, phase + i), ex = o.x2 - o.x1, ez = o.z2 - o.z1, px = b.x - o.x1 - d, pz = b.z - o.z1, l = ex * ex + ez * ez, u = l ? borner((px * ex + pz * ez) / l, 0, 1) : 0, dx = px - ex * u, dz = pz - ez * u, q = Math.sqrt(dx * dx + dz * dz), e = o.r + RB - q;
+            if (e <= 0 || q < 1e-6) continue;
+            const nx = dx / q, nz = dz / q, vm = o.va ? (glisse(o, phase + i + 1) - d) / dt : 0, vn = (b.vx - vm) * nx + b.vz * nz;
+            b.x += nx * e; b.z += nz * e;
+            if (vn < 0) { const k = 1 + REBOND; b.vx -= k * vn * nx; b.vz -= k * vn * nz; if (i - dernier > 12 && vn < -.15) { heurts.push([images.length - 1, -vn]); c *= .5; } dernier = i; }
+          }
+          if (!morte && heurts.length && b.vz > -2) morte = b.x < 0 ? -1 : 1; // arrêtée par un obstacle : elle finit doucement dans la rigole
+        }
         const ux = b.vx + b.wz * RB, uz = b.vz - b.wx * RB, u = Math.sqrt(ux * ux + uz * uz), g = Math.min(grip(-b.z) * 9.81, u / dt / 3.5), fx = u > 1e-9 ? -g * ux / u : 0, fz = u > 1e-9 ? -g * uz / u : 0;
         b.vx += fx * dt; b.vz += fz * dt; b.wx -= 2.5 * fz / RB * dt; b.wz += 2.5 * fx / RB * dt;
-        if (b.x > PISTE || b.x < -PISTE) { rigole = b.x > 0 ? 1 : -1; rigole *= i / 240 + 1e-6; }
+        if (b.x > PISTE || b.x < -PISTE) { rigole = b.x > 0 ? 1 : -1; rigole *= i / 240 + 1e-6; if (morte) fin = i + 200; }
       } else { // elle tombe, puis se cale au creux
         const m = (rigole > 0 ? 1 : -1) * (PISTE + RIGOLE / 2), bas = b.z < -QUAI ? RB - .25 : RB - FOND;
         b.vx += ((m - b.x) * 260 - b.vx * 14) * dt; b.vy = b.y > bas ? b.vy - 9.81 * dt : 0; b.y = Math.max(bas, b.y + b.vy * dt); b.wz *= .98; b.wx = b.vz / RB;
       }
       b.x += b.vx * dt; b.z += b.vz * dt;
     }
-    return { b, images, rigole: Math.abs(rigole), duree: i / 240 };
+    if (morte && !rigole) rigole = i / 240;
+    return { b, images, heurts, morte: morte !== 0, rigole: Math.abs(rigole), duree: i / 240 };
   }
 
   const COS = (() => { const r3 = Math.sqrt(3) / 2, q = [[1, 0], [r3, .5], [.5, r3]]; return [0, 1, 2, 3].flatMap(t => q.map(([x, z]) => { for (let k = 0; k < t; k++) [x, z] = [-z, x]; return [x, z]; })); })();
@@ -105,7 +138,7 @@ JEUX.bowling = (() => {
   const charger = () => biblio ??= Promise.all([import('/lib/three-0.188.0.js'), import('/lib/rapier-0.21.0.js')]).then(async ([t, r]) => { R = r.World ? r : r.default; await R.init(); T = t; }).catch(e => { biblio = null; throw e; });
   const ORANGE = '#f5512b', JAUNE = '#f5b53d', CREME = '#fff6ec', BLEU = '#2b49d1', BRUN = '#2e0800', VOIE = 1.8, FACE = -LOIN + .62, BAS = 1.06; // FACE et BAS : où pend le panneau au-dessus des quilles
   const hasard = (() => { let g = 7; return () => (g = (g * 16807) % 2147483647) / 2147483647; })();
-  const borner = (v, a, b) => Math.max(a, Math.min(b, v)), melange = (a, b, u) => a + (b - a) * u, doux = u => u * u * (3 - 2 * u);
+  const melange = (a, b, u) => a + (b - a) * u, doux = u => u * u * (3 - 2 * u);
 
   function peindreToile(w, h, f) { const c = document.createElement('canvas'); c.width = w; c.height = h; f(c.getContext('2d'), w, h); const t = new T.CanvasTexture(c); t.colorSpace = T.SRGBColorSpace; t.anisotropy = 8; return t; }
   const bois = (w, h, lames, teintes, long) => peindreToile(w, h, g => {
@@ -392,7 +425,12 @@ JEUX.bowling = (() => {
     return { x: borner((o[0] - k.centre) / k.metre, -.42, .42), a: borner(.095 * e * Math.abs(e) / (Math.abs(e) + .045), -.06, .06), v: 5.8 + 5 * (1 - Math.exp(-Math.max(0, vite - .15) / 1.7)), c, s, dy, vite };
   }
   /** Le lancer envoyé : la boule finit là où pointe le geste, par un chemin courbe s'il y a de l'effet. */
-  function preparerJet(g) {
+  function preparerJet(g, fort = false) {
+    if (fort) { // mode « Obstacles » : l'effet courbe toute la trajectoire, qui finit quand même où pointe le geste
+      const net = v => Math.round(v * 1e4) / 1e4, v = net(g.v), x = net(g.x), dose = borner((Math.abs(g.s) - .045) / .105, 0, 1) * (g.s < 0 ? -1 : 1); let jet;
+      for (const u of [1, .85, .7, .55, .4, .2, 0]) { const c = net(dose * u); jet = { x, a: net(borner(g.a - c * COURBE * 17.5 / 2, -.17, .17)), v, c }; if (!trajet(jet, []).rigole) break; }
+      return jet;
+    }
     const net = v => Math.round(v * 1e4) / 1e4, v = net(g.v), c = net(g.c * Math.min(1, g.v * g.v / 56)), x = net(g.x), derive = c ? trajet({ x: 0, a: 0, v, c: c * .5 }).b.x * 2 / 17.5 : 0; let jet;
     for (const u of [1, .75, .5, .25, 0]) { jet = { x, a: net(borner(g.a - derive * u, -.055, .055)), v, c }; if (!c || !trajet(jet).rigole) break; }
     return jet;
@@ -509,5 +547,5 @@ JEUX.bowling = (() => {
     if (son && !document.hidden) { vibrer(20); Sons.jouer('tour'); }
     majFin(el, q);
   }
-  return { monter, maj, demonter, precharger: () => { charger().catch(() => {}); Sons.preparer(BRUITS); }, couleur: () => ORANGE, trajet, chute, lireGeste, preparerJet, moteur: () => R };
+  return { monter, maj, demonter, precharger: () => { charger().catch(() => {}); Sons.preparer(BRUITS); }, couleur: () => ORANGE, trajet, chute, parcours, PARCOURS, glisse, lireGeste, preparerJet, moteur: () => R };
 })();
