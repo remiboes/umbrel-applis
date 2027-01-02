@@ -279,7 +279,7 @@ function reglageMail({ mail, reglages: m, envois }) {
 }
 
 // Choix avant un défi : gardés sur ce téléphone.
-const opts = garder.lire('revanche-options', { mode: 'classique', cartes: 'EVTKBC', cumul: true, oubli: true, rejoue: false, prise: true, jusqua: true, long: false, double: false, courte: false, piste: 1, points: 20 });
+const opts = garder.lire('revanche-options', { mode: 'classique', cartes: 'EVTKBC', cumul: true, oubli: true, rejoue: false, prise: true, jusqua: true, long: false, double: false, courte: false, piste: 1, points: 20, manches: 1, ejecter: false });
 let carteVue = 'E';
 // Règles au choix : [réglage, titre, explication, résumé si activé, résumé si coupé]
 const REGLES = {
@@ -287,6 +287,7 @@ const REGLES = {
   mancala: [['prise', 'Prendre en face', 'Ta dernière bille dans un de tes trous vides prend celles d’en face.', 'avec prises', 'sans prise']],
   domino: [['points', 'Partie en', { 20: '20 points', 50: '50 points', 100: '100 points', 0: 'Une donne' }], ['jusqua', 'Piocher jusqu’à pouvoir jouer', 'Sinon, un seul domino, puis c’est à l’autre.', 'on pioche jusqu’à pouvoir jouer', 'on pioche un seul domino']],
   flechettes: [['long', 'Partie longue', 'On part de 501 au lieu de 301.', 'en 501', 'en 301'], ['double', 'Finir par un double', 'La dernière fléchette doit tomber dans l’anneau extérieur ou en plein centre. Après 20 tours chacun, le plus petit reste gagne.', 'on finit par un double', 'on finit comme on veut']],
+  aligne: [['manches', 'Manche en', { 1: '1 victoire', 2: '2 victoires', 3: '3 victoires' }], ['ejecter', 'Éjecter un jeton', 'À ton tour, tu peux aussi faire sortir un de tes jetons par le bas : la colonne descend d’un cran. Si les deux couleurs s’alignent d’un coup, c’est celui qui a joué qui gagne.', 'on peut éjecter un jeton', 'sans éjection']],
   bowling: [['piste', 'Piste', { 1: 'Classique', 2: 'Obstacles' }, 'Obstacles : un parcours différent à chaque tour, à contourner en courbant ton geste.'], ['courte', 'Partie courte', '5 tours chacun au lieu de 10.', '5 tours', '10 tours']],
 };
 const BUTS = {

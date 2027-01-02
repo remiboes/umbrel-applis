@@ -1,0 +1,11 @@
+Bruitages d'Aligne 4 (aligne-*.mp3)
+
+Enregistrements d'origine : Kenney (Kenney Vleugels, www.kenney.nl), licence Creative Commons Zero (CC0 1.0),
+http://creativecommons.org/publicdomain/zero/1.0/
+- « Casino Audio » 1.1, https://kenney.nl/assets/casino-audio : jetons de casino (chips-collide, chips-stack, chips-handle, chip-lay)
+  (copie consultée : https://github.com/santoni-star/dice-poker-tavern, assets/audio/casino, texte de licence relu dans License.txt)
+- « Impact Sounds », https://kenney.nl/assets/impact-sounds : petits chocs légers (generic_light, plate_light, wood_light, wood_medium)
+  (copie consultée : https://github.com/Boyquotes/kenney-impact-sounds-for-godot, licence CC0)
+
+Montage pour Revanche : coups isolés, superposés, transposés, adoucis et coupés.
+- aligne-clac-1 à 4 : un jeton tombe sur un autre dans la grille ; aligne-table-1 à 3 : un jeton tombe sur la table ; aligne-loquet : le fond de la grille s'ouvre
