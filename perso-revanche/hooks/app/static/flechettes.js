@@ -1,112 +1,366 @@
 'use strict';
 JEUX.flechettes = (() => {
+  // Une vraie cible : les rayons sont ceux d'un modèle de compétition, le bord du double (170 mm) valant 1. Les mêmes dans flechettes.py
   const SECTEURS = [20, 1, 18, 4, 13, 6, 10, 15, 2, 17, 3, 19, 7, 16, 8, 11, 14, 9, 12, 5];
-  const DARD = '<svg viewBox="-30 -4 34 60" aria-hidden="true"><path d="M0 0L-9 19" stroke="#8b8e99" stroke-width="2.600" stroke-linecap="round"/><path d="M-7 15L-14.500 31" stroke="#17181c" stroke-width="5.500" stroke-linecap="round"/><path d="M-13 28l8 9-5 12-8-7zM-13 28l-11 1-2 13 8 0z" fill="#2b49d1"/></svg>';
-  let el, zone, p, manche, vu, R, cx, cy, vise = null, boucle = 0, suite, passage = 0, enVol = 0;
-  const pause = ms => new Promise(f => setTimeout(f, ms));
+  const mm = v => v / 170, GROS = 1.2, CENTRE = mm(6.35), BULLE = mm(15.9), TRIPLE = [mm(99), mm(107)], DOUBLE = [mm(162), 1], BORD = mm(225.5);
+  const MUR = -.24, COTES = 2.06, LOIN = 15.3, MAIN = 10.3; // le mur, l'œil et la main, sur l'axe qui va de la cible au joueur
+  let el, zone, p, manche, vu, suite, passage = 0, enVol = 0, tenue = null, T3 = null, sc = null, W = 0, H = 0, R = 1, cx = 0, cy = 0, neuve3D = null;
+  const pause = ms => new Promise(f => setTimeout(f, ms)), borne = (v, a, b) => Math.max(a, Math.min(b, v)), doux = k => k * k * (3 - 2 * k);
+  const sait = () => { try { return localStorage.getItem('revanche-flechettes') === '1'; } catch { return true; } };
+  let charge = null;
+  const charger = () => charge ??= import('/lib/three-0.188.0.js').then(m => { T3 = m; }).catch(e => { charge = null; throw e; });
+  const precharger = () => { charger().catch(() => {}); };
 
+  // --- Le geste : tout vient du doigt, rien ne montre où la fléchette va tomber ---
+  const V0 = 2.1, HAUT = 1.7, COTE = 3.4, HASARD = .022; // vitesse qui arrive au centre (px/ms), effet de la vitesse, effet de la direction, tremblement
+  function place(pts, t) {
+    if (t <= pts[0].t) return pts[0];
+    for (let i = 1; i < pts.length; i++) if (pts[i].t >= t) { const a = pts[i - 1], b = pts[i], k = (t - a.t) / (b.t - a.t || 1); return { x: a.x + (b.x - a.x) * k, y: a.y + (b.y - a.y) * k }; }
+    return pts.at(-1);
+  }
+  /** Vitesse et direction au plus fort du geste, juste avant que le doigt se lève. On mesure sur des durées fixes : 60 ou 120 points par seconde, c'est pareil. */
+  function mesurer(pts, leve) {
+    const f = pts.at(-1).t; let v = 0, fin = 0;
+    if (leve - f > 90) return null; // le doigt s'est arrêté : on repose la fléchette
+    for (let e = f; e >= f - 70; e -= 5) { const a = place(pts, e - 24), b = place(pts, e), y = (a.y - b.y) / 24; if (y > v) { v = y; fin = e; } }
+    if (!v) return null;
+    const a = place(pts, fin - 45), b = place(pts, fin), pente = (b.x - a.x) / (a.y - b.y || 1e-6);
+    return v * Math.hypot(1, pente) < .45 || Math.abs(pente) > 1.7 || a.y - b.y < 12 ? null : { v: v * Math.hypot(1, pente), pente };
+  }
+  /** Le point d'arrivée : de côté selon la direction et l'endroit du lâcher, en hauteur selon la vitesse. dx : écart au milieu, en rayons de cible. */
+  const arrivee = (g, dx, h = () => 0) => [dx + COTE * g.pente + h(), -HAUT * Math.log(g.v / V0) + h()].map(v => Math.round(borne(v, -2.9, 2.9) * 1e4) / 1e4);
+  const hasard = () => HASARD * Math.sqrt(-2 * Math.log(Math.random() || 1e-9)) * Math.cos(Math.random() * 2 * Math.PI);
+  function valeur(x, y) { // comme le serveur, qui a le dernier mot
+    const r = Math.hypot(x, y);
+    if (r <= BULLE) return [25, r <= CENTRE ? 2 : 1];
+    if (r > 1) return [0, 0];
+    return [SECTEURS[(Math.round(Math.atan2(x, -y) * 10 / Math.PI) + 20) % 20], r >= TRIPLE[0] && r <= TRIPLE[1] ? 3 : r >= DOUBLE[0] ? 2 : 1];
+  }
+
+  // --- La page ---
   function monter(e, partie) {
-    el = e; el.classList.add('plat'); manche = null; p = null; vise = null; suite = Promise.resolve(); enVol = 0;
+    el = e; el.classList.add('plat'); manche = null; p = null; tenue = null; suite = Promise.resolve(); enVol = 0;
+    const jeton = ++passage;
     vu = partie.evts.at(-1)?.n ?? 0;
-    el.innerHTML = `${entete()}<div class="restes"><div class="moi"><span>Toi</span><b></b></div><div class="autre"><b></b><span>${esc(S.autre)}</span></div></div><div class="zone"></div><div class="etat"><div aria-live="polite"><b></b><small></small></div><div class="volee" aria-label="Volée"><i></i><i></i><i></i></div></div><p class="bulle autre"></p><p class="bulle moi"></p><p class="banniere"></p>${reactions()}${fin()}`;
+    el.innerHTML = `<div class="zone"><p class="attend">On allume les lumières…</p></div>${entete()}<div class="tableau"><div class="restes"><div class="moi"><span>Toi</span><b></b></div><div class="autre"><span>${esc(S.autre)}</span><b></b></div></div><div class="etat"><div aria-live="polite"><b></b><small></small></div><div class="volee" aria-label="Volée"><i></i><i></i><i></i><b class="somme" aria-label="Total de la volée"></b></div></div></div><div class="geste" hidden><svg viewBox="0 0 60 120" aria-hidden="true"><path d="M14 42L30 24L46 42M14 66L30 48L46 66M14 90L30 72L46 90"/></svg><p></p></div><p class="bulle autre"></p><p class="bulle moi"></p><p class="banniere"></p>${reactions()}${fin()}`;
     zone = el.querySelector('.zone');
-    zone.onpointerdown = appui; zone.onpointermove = bouge; zone.onpointerup = lache; zone.onpointercancel = () => { vise = null; };
+    zone.onpointerdown = appui; zone.onpointermove = bouge; zone.onpointerup = lache; zone.onpointercancel = repose;
     addEventListener('resize', redim);
+    charger().then(() => document.fonts.load('800 40px SG', '0123456789').catch(() => {})).then(() => {
+      if (jeton !== passage) return;
+      batir(); zone.querySelector('.attend').remove();
+      if (p) { planter(p); tendre(); }
+    }).catch(() => { if (jeton === passage) zone.querySelector('.attend').textContent = navigator.onLine ? 'Ce téléphone n’arrive pas à afficher la salle.' : 'Pas de connexion. Reviens dans un instant.'; });
   }
-  const redim = () => { if (p) { cible(); volee(p); } };
-  const demonter = () => { passage++; cancelAnimationFrame(boucle); removeEventListener('resize', redim); p = null; vise = null; };
-
-  function cible() {
-    const W = zone.clientWidth, H = zone.clientHeight; R = Math.min(W / 2 - 30, H / 2 - 28); cx = W / 2; cy = Math.min(H / 2, R + 34);
-    const pt = (r, a) => `${(Math.sin(a) * r).toFixed(2)} ${(-Math.cos(a) * r).toFixed(2)}`, q = Math.PI / 20;
-    const part = (k, r0, r1, f) => { const a = k * 2 * q; return `<path fill="${f}" d="M${pt(r0, a - q)}L${pt(r1, a - q)}A${r1} ${r1} 0 0 1 ${pt(r1, a + q)}L${pt(r0, a + q)}A${r0} ${r0} 0 0 0 ${pt(r0, a - q)}z"/>`; };
-    const d = SECTEURS.map((n, k) => { const c = k % 2; return part(k, 14, 57, c ? '#fff3ee' : '#6d0e2b') + part(k, 57, 66, c ? '#2b49d1' : '#f5512b') + part(k, 66, 91, c ? '#fff3ee' : '#6d0e2b') + part(k, 91, 100, c ? '#2b49d1' : '#f5512b') + `<text x="${(Math.sin(k * 2 * q) * 109).toFixed(1)}" y="${(-Math.cos(k * 2 * q) * 109 + 4.200).toFixed(1)}">${n}</text>`; }).join('');
-    zone.innerHTML = `<svg class="cible" aria-hidden="true" viewBox="-122 -122 244 244" style="left:${cx - R * 1.22}px;top:${cy - R * 1.22}px;width:${R * 2.44}px"><circle cy="4" r="117" fill="#2a0413"/><circle r="117" fill="#4a0a22"/>${d}<circle r="15" fill="#2b49d1"/><circle r="6.500" fill="#f5512b"/></svg><div class="dards"></div><svg class="mire" viewBox="-40 -40 80 80" aria-hidden="true" hidden><circle r="25"/><path d="M0-38v20M0 18v20M-38 0h20M18 0h20"/><circle r="2.500" class="pt"/></svg>`;
+  const redim = () => { if (sc) { mesures(); tendre(); if (sc.main.visible) suivre(); reveiller(); } };
+  function demonter() {
+    passage++; removeEventListener('resize', redim); p = null; tenue = null;
+    if (!sc) return;
+    cancelAnimationFrame(sc.rid); sc.anims.clear();
+    sc.scene.traverse(o => { o.geometry?.dispose(); for (const m of [o.material].flat()) if (m) { for (const t of ['map', 'bumpMap']) m[t]?.dispose(); m.dispose(); } });
+    sc.scene.environment?.dispose(); sc.lampe.shadow.map?.dispose(); sc.rendu.dispose(); sc.rendu.forceContextLoss(); sc.rendu.domElement.remove(); sc = null;
   }
 
-  // --- Viser : la mire flotte au-dessus du doigt et tremble. On lâche pour lancer ---
-  const ou = e => { const r = zone.getBoundingClientRect(); return [(e.clientX - r.left - cx) / R, (e.clientY - r.top - cy) / R]; };
+  // --- La salle ---
+  const toile = (l, h, f) => { const c = document.createElement('canvas'); c.width = l; c.height = h; f(c.getContext('2d'), l, h); return c; };
+  function texture(c, couleur = true) { const t = new T3.CanvasTexture(c); if (couleur) t.colorSpace = T3.SRGBColorSpace; t.anisotropy = 8; return t; }
+  const sisal = () => toile(256, 256, (g, n) => { // des bouts de fibre vus par la tranche
+    g.fillStyle = '#808080'; g.fillRect(0, 0, n, n);
+    for (let i = 0; i < 9000; i++) { const v = Math.random() * 255 | 0; g.fillStyle = `rgba(${v},${v},${v},.3)`; g.fillRect(Math.random() * n, Math.random() * n, 1 + Math.random() * 1.6, 1 + Math.random() * 1.6); }
+  });
+  function faceCible(grain) {
+    return toile(1536, 1536, (g, n) => {
+      const u = n / 2 / BORD, q = Math.PI / 20;
+      g.fillStyle = '#1d0410'; g.fillRect(0, 0, n, n); g.translate(n / 2, n / 2); g.scale(u, u);
+      const part = (k, a, b, f) => { const m = k * 2 * q - Math.PI / 2; g.beginPath(); g.arc(0, 0, b, m - q, m + q); g.arc(0, 0, a, m + q, m - q, true); g.fillStyle = f; g.fill(); };
+      for (let k = 0; k < 20; k++) { const c = k % 2; part(k, BULLE, 1, c ? '#fbe8d6' : '#430a20'); for (const [a, b] of [TRIPLE, DOUBLE]) part(k, a, b, c ? '#2343d0' : '#ee4522'); }
+      for (const [r, f] of [[BULLE, '#2343d0'], [CENTRE, '#ee4522']]) { g.beginPath(); g.arc(0, 0, r, 0, 7); g.fillStyle = f; g.fill(); }
+      g.globalCompositeOperation = 'overlay'; g.globalAlpha = .5; const m = g.createPattern(grain, 'repeat'); m.setTransform(new DOMMatrix().scale(1 / u)); g.fillStyle = m; g.fillRect(-BORD, -BORD, 2 * BORD, 2 * BORD);
+      g.globalCompositeOperation = 'source-over'; g.globalAlpha = 1; g.fillStyle = '#fff3ee'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.font = '800 40px SG, sans-serif';
+      SECTEURS.forEach((v, k) => { g.save(); g.translate(Math.sin(k * 2 * q) * 1.165, -Math.cos(k * 2 * q) * 1.165); g.scale(.0044, .0044); g.fillText(v, 0, 3); g.restore(); });
+    });
+  }
+  const papier = () => toile(512, 512, (g, n) => { // papier peint à rayures
+    g.fillStyle = '#f7c3cf'; g.fillRect(0, 0, n, n);
+    for (let i = 0; i < 8; i += 2) { g.fillStyle = '#efaebd'; g.fillRect(i * 64, 0, 64, n); g.fillStyle = '#fbd9df'; g.fillRect(i * 64 - 2, 0, 3, n); g.fillRect(i * 64 + 63, 0, 3, n); }
+    for (let i = 0; i < 2600; i++) { g.fillStyle = Math.random() < .5 ? '#ffffff12' : '#8c143810'; g.fillRect(Math.random() * n, Math.random() * n, 2, 2 + Math.random() * 7); }
+  });
+  function fondre(...g) { const r = T3.BufferGeometryUtils.mergeGeometries(g); g.forEach(x => x.dispose()); return r; }
+  function modele() { // une fléchette : la pointe à l'origine, le corps le long de +z
+    const tour = pts => new T3.LatheGeometry(pts.map(([z, r]) => new T3.Vector2(mm(r), mm(z))), 18).rotateX(Math.PI / 2);
+    const grip = []; for (let i = 0; i < 9; i++) grip.push([44 + i * 3.4, 3.7], [45.9 + i * 3.4, 3.7], [46.1 + i * 3.4, 3.1], [47.2 + i * 3.4, 3.1]);
+    const aile = new T3.Shape(); [[0, 2], [7, 17], [14, 20.5], [31, 20.5], [36, 15], [36, 2]].forEach(([z, r], i) => aile[i ? 'lineTo' : 'moveTo'](mm(z), mm(r)));
+    const ailes = [0, 1, 2, 3].map(i => new T3.ExtrudeGeometry(aile, { depth: mm(.5), bevelEnabled: false }).translate(0, 0, -mm(.25)).rotateY(-Math.PI / 2).translate(0, 0, mm(107)).rotateZ(i * Math.PI / 2));
+    return {
+      metal: fondre(tour([[0, .05], [6, .8], [32, 1.15], [33, 1.15]]), tour([[32, 1.2], [33, 2.6], [37, 3.5], [43, 3.7], ...grip, [75, 3.7], [79, 3.3], [82, 2.2]])),
+      tige: tour([[81, 2.1], [84, 2.9], [88, 2.9], [90, 2.1], [104, 1.9], [107, 2.4], [141, 2.2], [143, 0]]), ailes: fondre(...ailes),
+    };
+  }
+  function fils() {
+    const l = [CENTRE, BULLE, ...TRIPLE, ...DOUBLE].map(r => new T3.TorusGeometry(r, .0062, 5, r < .2 ? 32 : 96));
+    for (let k = 0; k < 20; k++) { const a = (k + .5) * Math.PI / 10; l.push(new T3.CylinderGeometry(.0055, .0055, 1.03 - BULLE, 5).translate(0, (1.03 + BULLE) / 2, 0).rotateZ(a)); }
+    l.push(new T3.TorusGeometry(1.305, .012, 6, 96));
+    return fondre(...l).translate(0, 0, .004);
+  }
+
+  function batir() {
+    const T = T3, rendu = new T.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+    rendu.setPixelRatio(Math.min(devicePixelRatio || 1, 2)); rendu.toneMapping = T.NeutralToneMapping; rendu.toneMappingExposure = 1;
+    rendu.shadowMap.enabled = true; rendu.shadowMap.type = T.PCFShadowMap; rendu.shadowMap.autoUpdate = false;
+    zone.prepend(rendu.domElement); rendu.domElement.addEventListener('webglcontextrestored', () => { ombres(); });
+    const scene = new T.Scene(), oeil = new T.PerspectiveCamera(20, 1, .3, 60), pm = new T.PMREMGenerator(rendu), piece = new T.RoomEnvironment();
+    scene.environment = pm.fromScene(piece, .04).texture; scene.environmentIntensity = .28; pm.dispose(); piece.dispose();
+    scene.background = new T.Color('#2a0413');
+    const mat = (c, r = .8, m = 0, x = {}) => new T.MeshStandardMaterial({ color: c, roughness: r, metalness: m, ...(x.envMapIntensity ? { envMap: scene.environment } : 0), ...x });
+    const pose = (g, m, x = 0, y = 0, z = 0, projette = true) => { const o = new T.Mesh(g, m); o.position.set(x, y, z); o.castShadow = projette; o.receiveShadow = true; scene.add(o); return o; };
+    // la lampe au-dessus, et un peu de jour
+    const lampe = new T.SpotLight('#fff0dc', 6.4, 0, .31, 1, 0); lampe.position.set(-2.4, 7.2, 10.5); lampe.target.position.set(0, -.35, 0);
+    lampe.castShadow = true; lampe.shadow.mapSize.set(1024, 1024); lampe.shadow.camera.near = 4; lampe.shadow.camera.far = 20; lampe.shadow.radius = 3; lampe.shadow.bias = -.0006; lampe.shadow.normalBias = .01;
+    const jour = new T.DirectionalLight('#ffe3e6', .5); jour.position.set(3, 4, 12);
+    scene.add(lampe, lampe.target, jour, new T.HemisphereLight('#ffe9ec', '#4a0a22', .42));
+    // le mur : papier peint, moulure et lambris
+    const pp = texture(papier()); pp.wrapS = pp.wrapT = T.RepeatWrapping; pp.repeat.set(5, 5);
+    pose(new T.PlaneGeometry(16, 16), mat('#fff', .95, 0, { map: pp }), 0, 4, MUR, false);
+    const laque = mat('#7d1233', .42), fonce = mat('#5f0c27', .5);
+    pose(new T.PlaneGeometry(16, 9), fonce, 0, -6.75, MUR + .03, false);
+    pose(new T.RoundedBoxGeometry(16, .13, .3, 3, .05), laque, 0, -2.2, MUR + .1); pose(new T.RoundedBoxGeometry(16, .3, .12, 2, .03), laque, 0, -2.42, MUR + .06);
+    const pan = new T.RoundedBoxGeometry(1.22, 5, .14, 3, .06), cadre = new T.BoxGeometry(.13, 5.4, .1);
+    for (let i = -3; i < 4; i++) { pose(pan, laque, i * 1.62, -5.3, MUR + .05); pose(cadre, laque, (i + .5) * 1.62, -5.2, MUR + .05); }
+    // on est dans une alcôve : les côtés fuient vers le fond
+    const cote = pp.clone(); cote.repeat.set(6, 5);
+    for (const s of [-1, 1]) {
+      const m = pose(new T.PlaneGeometry(20, 16), mat('#fff', .95, 0, { map: cote }), s * COTES, 4, MUR + 10, false); m.rotation.y = -s * Math.PI / 2;
+      const b = pose(new T.PlaneGeometry(20, 9), fonce, s * (COTES - .02), -6.75, MUR + 10, false); b.rotation.y = -s * Math.PI / 2;
+      pose(new T.RoundedBoxGeometry(.3, .13, 9, 3, .05), laque, s * (COTES - .05), -2.2, MUR + 4.5, false); pose(new T.RoundedBoxGeometry(.12, .3, 9, 2, .03), laque, s * (COTES - .04), -2.42, MUR + 4.5, false);
+      for (let i = 0; i < 4; i++) pose(new T.RoundedBoxGeometry(.14, 5, 1.22, 3, .06), laque, s * (COTES - .03), -5.3, MUR + 1 + i * 1.62, false);
+    }
+    // la cible
+    const grain = sisal(), face = texture(faceCible(grain)), relief = texture(grain, false); relief.wrapS = relief.wrapT = T.RepeatWrapping; relief.repeat.set(5, 5);
+    pose(new T.CylinderGeometry(BORD, BORD, .22, 96, 1, true).rotateX(Math.PI / 2), mat('#17040c', .7), 0, 0, -.11);
+    pose(new T.CircleGeometry(BORD, 96), mat('#fff', .88, 0, { map: face, bumpMap: relief, bumpScale: 1.2 }));
+    pose(new T.TorusGeometry(BORD, .018, 8, 128), mat('#c9ccd6', .3, 1, { envMapIntensity: .6 }));
+    pose(fils(), mat('#dfe2ea', .28, 1, { envMapIntensity: .8 }));
+    // le comptoir, où attendent les fléchettes
+    const comptoir = pose(new T.RoundedBoxGeometry(14, .5, 5, 4, .09), mat('#6a0f2c', .5, 0, { envMapIntensity: .18 }), 0, -2, 11.6, false);
+    const eclat = new T.Mesh(new T.BufferGeometry(), new T.MeshBasicMaterial({ color: '#fff', transparent: true, opacity: 0, depthWrite: false })); eclat.visible = false; scene.add(eclat);
+    const mo = modele(), metal = mat('#b9bcc8', .27, 1, { envMapIntensity: .7 });
+    const jeu = (a, t) => ({ tige: mat(t, .35), ailes: mat(a, .5, 0, { side: T.DoubleSide, emissive: a, emissiveIntensity: .3 }) });
+    sc = { rendu, scene, oeil, lampe, comptoir, eclat, mo, metal, moi: jeu('#f5512b', '#8c1438'), autre: jeu('#2b49d1', '#fff3ee'), anims: new Set(), rid: 0, dernier: 0, plantees: [], repos: [], reste: 0, vue: [0, 0, LOIN] };
+    sc.main = dard(true); sc.main.visible = false; sc.repos = [dard(true), dard(true)];
+    mesures(); rendu.compile(scene, oeil); ombres();
+  }
+  function dard(moi) {
+    const g = new T3.Group(), m = sc[moi ? 'moi' : 'autre'];
+    for (const [geo, mat] of [[sc.mo.metal, sc.metal], [sc.mo.tige, m.tige], [sc.mo.ailes, m.ailes]]) { const o = new T3.Mesh(geo, mat); o.castShadow = o.receiveShadow = true; g.add(o); }
+    g.scale.setScalar(GROS); g.visible = false; sc.scene.add(g); return g;
+  }
+  /** Où tombent la cible et la main sur cet écran. */
+  function mesures() {
+    W = zone.clientWidth; H = zone.clientHeight; if (!W || !H) return;
+    const haut = el.querySelector('.tableau').getBoundingClientRect().bottom - zone.getBoundingClientRect().top, place = H - 64 - haut;
+    R = Math.min(W * .206, place * .235); cx = W / 2; cy = Math.round(haut + BORD * R + 14 + Math.max(0, place - 400) * .2);
+    const plein = 2 * Math.max(cy, H - cy), o = sc.oeil; // l'axe de l'œil passe par la cible, même si elle n'est pas au milieu de l'écran
+    o.fov = 2 * Math.atan(plein / 2 / (R * LOIN)) * 180 / Math.PI; o.aspect = W / plein; o.setViewOffset(W, plein, 0, cy > H - cy ? 0 : plein - H, W, H);
+    sc.rendu.setSize(W, H);
+    const bord = H - 112; sc.comptoir.position.y = -(bord - cy) / (R * LOIN / (LOIN - 9.1)) - .25;
+    sc.repos.forEach((d, i) => { d.position.set(.3 + i * .16, sc.comptoir.position.y + .27, 9.3 + i * .12); orienter(d, [-.5 - i * .12, 0, -1], i * .5); });
+    viserOeil(...sc.vue); ombres();
+  }
+  const repos = () => [W / 2, H - 138 - R * .45 - borne((H - 640) * .2, 0, 40)];
+  const monde = (x, y, z = MAIN) => { const e = R * LOIN / (LOIN - z); return [(x - cx) / e, -(y - cy) / e, z]; };
+  const ecran = (x, y) => { const [vx, vy, vz] = sc.vue, e = R * LOIN / vz; return [cx + (x - vx) * e, cy - (-y - vy) * e]; }; // y vers le bas, comme le serveur
+  function viserOeil(x, y, z) { sc.vue = [x, y, z]; sc.oeil.position.set(x, y, z); }
+  function orienter(d, dir, tour = 0) { const v = new T3.Vector3(...dir).normalize().negate(); d.quaternion.setFromUnitVectors(new T3.Vector3(0, 0, 1), v).multiply(new T3.Quaternion().setFromAxisAngle(new T3.Vector3(0, 0, 1), Math.PI / 4 + tour)); }
+
+  // --- Le temps : on ne redessine que si quelque chose bouge ---
+  function boucle(t) {
+    if (!sc) return; sc.rid = 0;
+    const dt = borne(t - sc.dernier, 1, 50); sc.dernier = t;
+    for (const a of sc.anims) a(t, dt);
+    if (sc.ombres) { sc.rendu.shadowMap.needsUpdate = true; sc.ombres = false; }
+    sc.rendu.render(sc.scene, sc.oeil);
+    if (sc.anims.size) sc.rid = requestAnimationFrame(boucle);
+  }
+  function reveiller() { if (sc && !sc.rid) { sc.dernier = performance.now(); sc.rid = requestAnimationFrame(boucle); } }
+  const ombres = () => { sc.ombres = true; reveiller(); };
+  /** Joue f(k, dt) de 0 à 1, et rend une promesse. */
+  const anime = (ms, f) => new Promise(ok => { const s = sc; let d = 0; const a = (t, dt) => { d ||= t - dt; const k = ms ? borne((t - d) / ms, 0, 1) : 1; f(k, dt); if (k === 1) { s.anims.delete(a); ok(); } }; s.anims.add(a); reveiller(); });
+  function oeilVers(x, y, z, ms) {
+    const [a, b, c] = sc.vue, n = sc.trajet = {}; if (calme.matches) return;
+    return anime(ms, k => { if (sc.trajet !== n) return; const q = doux(k); viserOeil(a + (x - a) * q, b + (y - b) * q, c + (z - c) * q); if (k === 1) tendre(); });
+  }
+
+  // --- La fléchette en main ---
+  const peut = () => sc && p?.tour && !enVol && manche === p.id;
+  function tendre() { // montre la prochaine fléchette, et celles qui restent sur le comptoir
+    if (!sc) return;
+    const oui = !!peut(), loin = sc.vue[2] > LOIN - .1, faites = p && !p.volee.finie && p.volee.j ? p.volee.f.length : 0;
+    if (oui && loin && !tenue && !sc.main.visible) { const [x, y] = repos(); sc.main.visible = true; sc.prise = { x, y: y + 90, l: 0, t: 0 }; suivre(); }
+    if (!oui || !loin) sc.main.visible = false;
+    sc.reste = oui ? 2 - faites : enVol ? sc.reste : 0; // sur le comptoir
+    sc.repos.forEach((d, i) => { d.visible = i < sc.reste; });
+    const g = el.querySelector('.geste'); g.hidden = !oui || !loin || !!tenue || sait(); g.style.setProperty('--y', repos()[1] - R * .55 - 84 + 'px');
+    ombres();
+  }
+  function suivre() {
+    const s = sc; if (s.suit) return;
+    s.suit = (t, dt) => {
+      const r = s.prise, [x0, y0] = repos(), x = tenue ? tenue.x : x0, y = tenue ? tenue.y - 30 : y0, k = 1 - Math.exp(-dt / (tenue ? 14 : 75));
+      const vx = (x - r.x) * k; r.x += vx; r.y += (y - r.y) * k;
+      const l = tenue ? borne(vx / dt * .5 + (r.x - cx) / W * .25, -.7, .7) : 0, h = tenue ? borne((r.y - y0) / 260, -.3, .25) : 0, q = 1 - Math.exp(-dt / 60);
+      r.l += (l - r.l) * q; r.t += (h - r.t) * q;
+      poserMain();
+      if (!s.main.visible || !tenue && Math.abs(r.x - x) + Math.abs(r.y - y) + Math.abs(r.l) * 50 + Math.abs(r.t) * 50 < .3) { s.anims.delete(s.suit); s.suit = null; }
+    };
+    s.anims.add(s.suit); reveiller();
+  }
+  const visee = () => [sc.prise.l, .5 + sc.prise.t, -.87];
+  function poserMain() {
+    const d = visee(), n = Math.hypot(...d), [x, y, z] = monde(sc.prise.x, sc.prise.y), g = mm(56) * GROS / n; // le doigt tient le fût
+    sc.main.position.set(x + d[0] * g, y + d[1] * g, z + d[2] * g); orienter(sc.main, d);
+  }
+  const ou = e => { const r = zone.getBoundingClientRect(); return { x: e.clientX - r.left, y: e.clientY - r.top, t: e.timeStamp }; };
   function appui(e) {
-    if (!p?.tour || enVol || e.button) return;
-    zone.setPointerCapture(e.pointerId);
-    const [x, y] = ou(e); vise = { x, y, t: performance.now(), a: Math.random() * 6, b: Math.random() * 6 };
-    cancelAnimationFrame(boucle); mire();
+    if (!peut() || tenue || e.button) return;
+    const a = ou(e); if (a.y < cy + BORD * R * .8) return;
+    try { zone.setPointerCapture(e.pointerId); } catch {}
+    if (sc.vue[2] < LOIN - .1) oeilVers(0, 0, LOIN, 150);
+    if (p.volee.finie || !p.volee.j) vider();
+    tenue = { id: e.pointerId, x: a.x, y: a.y, pts: [a] };
+    if (!sc.main.visible) { sc.main.visible = true; sc.prise = { x: a.x, y: a.y + 60, l: 0, t: 0 }; }
+    el.querySelector('.geste').hidden = true; vibrer(8); suivre();
   }
-  const bouge = e => { if (vise) [vise.x, vise.y] = ou(e); };
-  function point(t) {
-    const s = (t - vise.t) / 1000, tremble = .035 + .075 * Math.exp(-s * 2.2) + Math.max(0, s - 2.5) * .025; // on se stabilise, puis le bras fatigue
-    return [vise.x + Math.sin(s * 3.1 + vise.a) * tremble + Math.sin(s * 7.3 + vise.b) * tremble * .35, vise.y - 62 / R + Math.cos(s * 2.3 + vise.b) * tremble + Math.sin(s * 6.1 + vise.a) * tremble * .35];
+  function bouge(e) {
+    if (e.pointerId !== tenue?.id) return;
+    const l = e.getCoalescedEvents?.() ?? [];
+    for (const x of l.length ? l : [e]) { const a = ou(x); if (a.t > tenue.pts.at(-1).t) tenue.pts.push(a); }
+    if (tenue.pts.length > 90) tenue.pts.splice(0, 40);
+    ({ x: tenue.x, y: tenue.y } = ou(e));
   }
-  function mire() {
-    const m = zone.querySelector('.mire'); if (!m) return;
-    m.toggleAttribute('hidden', !vise); if (!vise) return;
-    const [x, y] = point(performance.now()); m.style.transform = `translate(${cx + x * R - 40}px,${cy + y * R - 40}px)`;
-    boucle = requestAnimationFrame(mire);
+  function repose(e) { if (e && e.pointerId !== tenue?.id) return; tenue = null; if (sc) { suivre(); tendre(); } }
+  function lache(e) {
+    if (e.pointerId !== tenue?.id) return;
+    const a = ou(e), d = tenue.pts.at(-1); if (a.t > d.t && (a.x !== d.x || a.y !== d.y)) tenue.pts.push(a);
+    const g = mesurer(tenue.pts, a.t), dx = (tenue.pts.at(-1).x - cx) / R;
+    if (!g || !peut()) return repose();
+    lancer(...arrivee(g, dx, hasard), g.v);
   }
-  function lache() {
-    if (!vise) return;
-    const net = v => Math.round(Math.max(-2.9, Math.min(2.9, v)) * 1e4) / 1e4, [x, y] = point(performance.now()).map(net), jeton = passage;
-    vise = null; mire();
-    if (attente) return;
-    vibrer(12); enVol++; vu++;
-    const num = vu;
-    suite = suite.then(() => voler(x, y, true, jeton)).then(async () => { // le verdict arrive pendant le vol, ou juste après
-      for (let i = 0; i < 400 && jeton === passage && !p.evts.some(e => e.n === num) && attente; i++) await pause(20);
-      const e = p?.evts.find(e => e.n === num); if (jeton === passage && e) impact(e);
-      enVol = Math.max(0, enVol - 1);
+  function lancer(x, y, v) {
+    const jeton = passage, num = ++vu, d = dard(true); d.position.copy(sc.main.position); d.quaternion.copy(sc.main.quaternion);
+    d.visible = true; tenue = null; sc.main.visible = false; enVol++; tendre();
+    try { localStorage.setItem('revanche-flechettes', '1'); } catch {}
+    vibrer(12);
+    suite = suite.then(() => voler(x, y, true, jeton, d, v)).then(async () => {
+      for (let i = 0; i < 2000 && jeton === passage && !p.evts.some(e => e.n === num) && attente; i++) await pause(16);
+      if (jeton !== passage) return;
+      enVol = 0; const e = p.evts.find(e => e.n === num);
+      if (e) verdict(e); else { vu = p.evts.at(-1)?.n ?? 0; planter(p); }
+      if (p.tour && p.volee.j) tendre(); // on peut reprendre la suivante sans attendre l'œil
     });
     jouer('flechettes', { x, y });
   }
 
-  function planter(x, y) { const d = document.createElement('div'); d.className = 'dard'; d.innerHTML = DARD; d.style.transform = `translate(${cx + x * R}px,${cy + y * R}px)`; zone.querySelector('.dards').append(d); return d; }
-  async function voler(x, y, moi, jeton) {
+  // --- Le vol ---
+  const melange = (x, y, k) => { const s = Math.sin(x * 127.1 + y * 311.7 + k * 74.7) * 43758.5453; return (s - Math.floor(s)) * 2 - 1; }; // même angle sur les deux téléphones
+  const plantee = (x, y) => [x * .05 + melange(x, y, 1) * .13, -.3 + melange(x, y, 2) * .07, -1];
+  const tiens = (x, y) => Math.hypot(x, y) < BORD - .02;
+  function vider() { sc.plantees.forEach(d => sc.scene.remove(d)); sc.plantees = []; ombres(); }
+  function planter(q) { if (!sc) return; vider(); for (const f of q.volee.f) if (tiens(f.x, f.y)) { const d = dard(q.volee.j); d.position.set(f.x, -f.y, -mm(9)); orienter(d, plantee(f.x, f.y), melange(f.x, f.y, 3)); d.visible = true; sc.plantees.push(d); } }
+  async function voler(x, y, moi, jeton, d, v = V0) {
     if (jeton !== passage) return;
-    if (zone.querySelector('.dards').dataset.vieux) { zone.querySelector('.dards').innerHTML = ''; delete zone.querySelector('.dards').dataset.vieux; }
-    Sons.jouer('lance');
-    const d = planter(x, y), fin = d.style.transform;
-    if (!calme.matches) await d.animate([{ transform: `translate(${cx + x * R * .4 + 30}px,${zone.clientHeight + 90}px) scale(4.500)`, opacity: .9 }, { transform: fin, opacity: 1 }], { duration: 300, easing: 'cubic-bezier(.3,.2,.7,1)' }).finished.catch(() => {});
+    if (!sc) await charger().catch(() => {});
+    if (jeton !== passage || !sc) return;
+    if (sc.premiere) vider();
+    sc.premiere = false;
+    if (!d) { d = dard(false); d.visible = true; const a = melange(x, y, 4); d.position.set(...monde(cx + a * W * .22, H - 150)); orienter(d, [-a * .1, .6, -.8]); }
+    Sons.jouer('lance', v / V0);
+    const A = d.position.clone(), q0 = d.quaternion.clone(), ok = tiens(x, y), large = Math.abs(x) > COTES - .1, B = new T3.Vector3(large ? Math.sign(x) * (COTES - .05) : x, -y, ok ? -mm(9) : large ? MUR + .4 + (Math.abs(x) - COTES) * 2 : MUR + .02), ms = calme.matches ? 0 : borne(300 + 150 * V0 / v, 340, 560);
+    const arc = .25 + 2.4 * (ms / 1000) ** 2, q1 = new T3.Quaternion(), cibleD = plantee(x, y), tour = melange(x, y, 3);
+    if (ok && ms) setTimeout(() => { if (jeton === passage && sc && !tenue) oeilVers(x * .8, -y * .8, LOIN * .5, ms * .62); }, ms * .5);
+    await anime(ms, k => {
+      d.position.lerpVectors(A, B, k); d.position.y += arc * 4 * k * (1 - k);
+      const pente = arc * 4 * (1 - 2 * k), m = doux(borne((k - .6) / .4, 0, 1)), t = [B.x - A.x, B.y - A.y + pente, B.z - A.z], n = Math.hypot(...t), c = Math.hypot(...cibleD);
+      orienter(d, t.map((u, i) => u / n * (1 - m) + cibleD[i] / c * m), tour - (1 - k) * 5);
+      if (k < .25) { q1.copy(d.quaternion); d.quaternion.slerpQuaternions(q0, q1, doux(k * 4)); }
+      sc.ombres = true;
+    });
     if (jeton !== passage) return;
-    if (moi) vibrer(15);
-    d.firstElementChild.animate([{ rotate: '0deg' }, { rotate: '5deg' }, { rotate: '-4deg' }, { rotate: '0deg' }], 200);
+    if (ok) {
+      const [s, m] = valeur(x, y);
+      sc.plantees.push(d); if (moi) vibrer(18); Sons.jouer('plante', m);
+      if (!calme.matches) anime(380, k => { const a = Math.sin(k * 30) * .11 * (1 - k) ** 2; orienter(d, [cibleD[0] + a * .35, cibleD[1] + a, -1], tour); sc.ombres = true; });
+      if (m) eclairer(s, m, x, y);
+      points(x, y, s * m ? `+${s * m}` : 'À côté', 0);
+      sc.retour = setTimeout(() => { if (jeton === passage && sc && !tenue) oeilVers(0, 0, LOIN, 330); }, calme.matches ? 0 : 540);
+    } else {
+      Sons.jouer('mur', y > 1.95); if (moi) vibrer([8, 60, 8]);
+      points(x, y, y > 1.3 && y > Math.abs(x) ? 'Trop court' : y < -1.3 && -y > Math.abs(x) ? 'Trop fort' : 'À côté', 1);
+      const C = d.position.clone(), vx = large ? -Math.sign(x) * 1.6 : x * .25 + melange(x, y, 5) * .6, w = melange(x, y, 6), base = d.quaternion.clone(), axe = new T3.Vector3(1, w * .6, w).normalize();
+      if (calme.matches) sc.scene.remove(d);
+      else anime(900, k => { const t = k * .9; d.position.set(C.x + vx * t, C.y + 1.2 * t - 29 * t * t, C.z + .3 + 3 * t); d.quaternion.copy(base).premultiply(q1.setFromAxisAngle(axe, -t * 13)); sc.ombres = true; if (k === 1) sc.scene.remove(d); });
+    }
   }
-  const libelle = f => !f.m ? 'Raté' : f.s === 25 ? (f.m === 2 ? 'Centre' : 'Bulle') : (f.m === 3 ? 'T' : f.m === 2 ? 'D' : '') + f.s;
-  function impact(e) {
-    const pts = e.s * e.m;
-    Sons.jouer(pts ? 'plante' : 'passe');
-    const t = document.createElement('b'); t.className = 'pts'; t.textContent = pts ? `+${pts}` : 'Raté'; t.style.left = cx + e.x * R + 'px'; t.style.top = cy + e.y * R + 'px'; zone.append(t); setTimeout(() => t.remove(), 900);
+  function eclairer(s, m, x, y) { // la case touchée s'allume un instant
+    const r = Math.hypot(x, y), [a, b] = s === 25 ? (m === 2 ? [0, CENTRE] : [CENTRE, BULLE]) : m === 3 ? TRIPLE : m === 2 ? DOUBLE : r < TRIPLE[0] ? [BULLE, TRIPLE[0]] : [TRIPLE[1], DOUBLE[0]], q = Math.PI / 20;
+    const e = sc.eclat, n = e.tour = {}; e.geometry.dispose(); e.geometry = new T3.RingGeometry(a, b, 24, 1, s === 25 ? 0 : Math.PI / 2 - SECTEURS.indexOf(s) * 2 * q - q, s === 25 ? 2 * Math.PI : 2 * q);
+    e.position.z = .006; e.visible = true; anime(700, k => { if (e.tour !== n) return; e.material.opacity = .7 * (1 - k); e.visible = k < 1; });
+  }
+  function points(x, y, texte, rate) {
+    const t = document.createElement('b'); t.className = 'pts' + (rate ? ' rate' : ''); t.textContent = texte; zone.append(t);
+    const suit = () => { const [a, b] = ecran(x, y); t.style.left = borne(a, 60, W - 60) + 'px'; t.style.top = borne(b, el.querySelector('.tableau').offsetTop + 150, H - 130) + 'px'; }; suit();
+    anime(950, suit).then(() => t.remove());
+  }
+
+  // --- Le compte ---
+  const libelle = f => !f.m ? '0' : f.s === 25 ? (f.m === 2 ? '50' : '25') : (f.m === 3 ? 'T' : f.m === 2 ? 'D' : '') + f.s;
+  function verdict(e) {
     if (e.creve) { banniere(e.j ? 'Dépassé !' : `${S.autre} dépasse`); Sons.jouer('contre'); }
-    else if (e.m === 3 && e.s > 14 || e.s === 25 && e.m === 2) { banniere(e.s === 25 ? 'En plein centre !' : `Triple ${e.s} !`); Sons.jouer('rejoue'); }
+    else if (e.s === 25 && e.m === 2) { banniere('En plein centre !'); Sons.jouer('rejoue'); }
+    else if (e.m > 1 && e.s < 25) { banniere(`${e.m === 3 ? 'Triple' : 'Double'} ${e.s} !`); Sons.jouer('rejoue'); }
     else if (e.k === 3 && e.total >= 60) banniere(`Volée de ${e.total}`);
-    chiffres(e);
+    const r = el.querySelector(e.j ? '.restes .moi b' : '.restes .autre b'); poserTexte(r, String(e.reste)); if (!calme.matches) r.animate([{ scale: 1.18 }, { scale: 1 }], 240);
+    puces(p, e);
   }
-  function chiffres(e) { const r = el.querySelector(e.j ? '.restes .moi b' : '.restes .autre b'); poserTexte(r, String(e.reste)); r.animate([{ scale: 1.2 }, { scale: 1 }], 220); puces(p, e); }
-  function puces(q, e) { const f = q.volee.f.slice(0, e ? e.k : 3); el.querySelectorAll('.volee i').forEach((i, k) => { poserTexte(i, f[k] ? libelle(f[k]) : ''); i.className = f[k] ? 'mis' : ''; }); }
-  function volee(q) { const d = zone.querySelector('.dards'); d.innerHTML = ''; q.volee.f.forEach(f => planter(f.x, f.y)); if (q.volee.finie) d.dataset.vieux = 1; else delete d.dataset.vieux; puces(q); }
+  function puces(q, e) {
+    const f = q.volee.f.slice(0, e ? e.k : 3), creve = e ? e.creve : q.volee.creve;
+    el.querySelectorAll('.volee i').forEach((i, k) => { poserTexte(i, f[k] ? libelle(f[k]) : ''); i.className = f[k] ? 'mis' + (f[k].m > 1 ? ' fort' : '') : ''; });
+    const t = el.querySelector('.somme'); poserTexte(t, f.length ? String(f.reduce((a, x) => a + x.s * x.m, 0)) : ''); t.classList.toggle('creve', !!creve);
+  }
 
   function maj(q) {
     if (!q || !el) return;
     const neuve = manche !== q.id, tourne = p && !p.tour && q.tour, n = q.evts.at(-1)?.n ?? 0;
     p = q;
-    if (neuve) { if (manche) passage++; manche = q.id; suite = Promise.resolve(); enVol = 0; vu = n; cible(); volee(q); return finir(q); }
+    if (neuve) {
+      if (manche) { passage++; clearTimeout(sc?.retour); if (sc) { [...sc.scene.children].filter(o => o.isGroup && o !== sc.main && !sc.repos.includes(o)).forEach(o => sc.scene.remove(o)); viserOeil(0, 0, LOIN); sc.trajet = null; } }
+      manche = q.id; suite = Promise.resolve(); enVol = 0; tenue = null; vu = n; planter(q); return finir(q);
+    }
     const jeton = passage, neufs = q.evts.filter(e => e.n > vu);
-    vu = n;
-    for (const e of neufs) suite = suite.then(async () => { if (jeton !== passage) return; await voler(e.x, e.y, false, jeton); if (jeton === passage) impact(e); await pause(250); });
+    if (n > vu) vu = n;
+    for (const e of neufs) suite = suite.then(async () => {
+      if (jeton !== passage) return;
+      const retard = vu - e.n > 3; // trop de retard (appli en arrière-plan) : on ne rejoue que la fin
+      if (sc && (e.k === 1 || retard)) sc.premiere = true;
+      if (retard) return;
+      await voler(e.x, e.y, e.j, jeton, e.j && sc ? sortie() : null); if (jeton === passage) { verdict(e); await pause(700); }
+    });
     suite = suite.then(() => { if (jeton === passage && p === q) finir(q, tourne); });
     majEntete(el, q, S.present ? 'En ligne' : '');
   }
+  const sortie = () => { const d = dard(true); d.position.set(...monde(...repos())); orienter(d, [0, .5, -.87]); d.visible = true; return d; }; // mon coup, joué depuis un autre écran
   function finir(q, son) {
     majEntete(el, q, 'En ligne');
-    const t = el.querySelector('.etat'), [a, b] = q.restes, d = zone.querySelector('.dards');
-    if (d.children.length !== q.volee.f.length) volee(q);
-    if (q.volee.finie) d.dataset.vieux = 1;
+    const t = el.querySelector('.etat'), [a, b] = q.restes, f = 3 - (q.volee.finie || !q.volee.j ? 0 : q.volee.f.length);
+    if (sc && sc.plantees.length !== q.volee.f.filter(f => tiens(f.x, f.y)).length) planter(q);
     poserTexte(el.querySelector('.restes .moi b'), String(a)); poserTexte(el.querySelector('.restes .autre b'), String(b));
     el.querySelector('.restes .moi').classList.toggle('actif', q.tour); el.querySelector('.restes .autre').classList.toggle('actif', !q.tour && !q.fini);
     puces(q);
     poserTexte(t.querySelector('b'), q.fini ? 'Manche finie' : q.tour ? 'À toi' : S.autre);
-    const f = 3 - (q.volee.finie ? 0 : q.volee.f.length);
-    poserTexte(t.querySelector('small'), q.fini ? '' : q.tour ? (f < 3 ? `Encore ${f} fléchette${f > 1 ? 's' : ''}` : 'Vise, puis lâche') : S.present ? 'Vise la cible' : 'Hors ligne, la partie attend');
+    poserTexte(t.querySelector('small'), q.fini ? '' : q.tour ? `${f} fléchette${f > 1 ? 's' : ''}` : S.present ? 'va lancer' : 'Hors ligne');
+    poserTexte(el.querySelector('.geste p'), 'Lance la fléchette vers la cible');
+    tendre();
     if (son && !document.hidden) { vibrer(20); Sons.jouer('tour'); }
     majFin(el, q);
   }
-  return { monter, maj, demonter, couleur: () => '#f7c3cf' };
+  return { monter, maj, demonter, precharger, couleur: () => '#f7c3cf', mesurer, arrivee };
 })();
