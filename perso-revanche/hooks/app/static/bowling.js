@@ -38,7 +38,7 @@ JEUX.bowling = (() => {
       if (i % SAUT === 0) { images.push([b.x, b.y, b.z, b.wx, 0, murs && !rigole ? b.wz - c * 9 : b.wz]); if (i >= fin || (rigole ? b.z < -BOUT + .2 : b.z < -LOIN + .75)) break; }
       if (!rigole) {
         if (murs) { // l'effet courbe, les obstacles repoussent
-          if (morte) { b.vx += (morte * .9 - b.vx) * 2.5 * dt; b.vz -= b.vz * 2.5 * dt; } else b.vx += c * COURBE * b.vz * b.vz * dt;
+          if (morte) { b.vx += (morte * .9 - b.vx) * 2.5 * dt; b.vz += (.8 - b.vz) * 2.5 * dt; } else b.vx += c * COURBE * b.vz * b.vz * dt;
           b.wz = -b.vx / RB;
           for (let m = 0; m < murs.length; m++) {
             const o = murs[m], d = glisse(o, phase + i), ex = o.x2 - o.x1, ez = o.z2 - o.z1, px = b.x - o.x1 - d, pz = b.z - o.z1, l = ex * ex + ez * ez, u = l ? borner((px * ex + pz * ez) / l, 0, 1) : 0, dx = px - ex * u, dz = pz - ez * u, q = Math.sqrt(dx * dx + dz * dz), e = o.r + RB - q;
@@ -47,7 +47,7 @@ JEUX.bowling = (() => {
             b.x += nx * e; b.z += nz * e;
             if (vn < 0) { const k = 1 + REBOND; b.vx -= k * vn * nx; b.vz -= k * vn * nz; if (i - dernier > 12 && vn < -.15) { heurts.push([images.length - 1, -vn, m]); c *= .5; } dernier = i; }
           }
-          if (!morte && heurts.length && b.vz > -2) morte = b.x < 0 ? -1 : 1; // arrêtée par un obstacle : elle finit doucement dans la rigole
+          if (!morte && heurts.length && b.vz > -3.4) morte = b.x < 0 ? -1 : 1; // arrêtée par un obstacle : elle finit doucement dans la rigole
         }
         const ux = b.vx + b.wz * RB, uz = b.vz - b.wx * RB, u = Math.sqrt(ux * ux + uz * uz), g = Math.min(grip(-b.z) * 9.81, u / dt / 3.5), fx = u > 1e-9 ? -g * ux / u : 0, fz = u > 1e-9 ? -g * uz / u : 0;
         b.vx += fx * dt; b.vz += fz * dt; b.wx -= 2.5 * fz / RB * dt; b.wz += 2.5 * fx / RB * dt;
@@ -58,7 +58,7 @@ JEUX.bowling = (() => {
       }
       b.x += b.vx * dt; b.z += b.vz * dt;
     }
-    if (morte && !rigole) rigole = i / 240;
+    if (murs && !rigole && b.z > -LOIN + .8) rigole = i / 240; // jamais arrivée
     return { b, images, heurts, morte: morte !== 0, rigole: Math.abs(rigole), duree: i / 240 };
   }
 
