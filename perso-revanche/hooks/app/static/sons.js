@@ -73,10 +73,7 @@ const Sons = (() => {
     K: () => { note(420, .3, .13, { type: 'sine', vol: .3, vers: 1500 }); bruit(2600, .42, .06, { vol: .55, q: 2 }); suite([784, 988], .56, .1, .26, { type: 'sine', vol: .16 }); },
     B: () => { suite([1480, 2217, 3322], .32, .004, .55, { type: 'sine', vol: .12 }); bruit(5200, .32, .06, { vol: .35 }); },
     C: () => suite([1047, 1319, 1568, 2093], .32, .09, .35, { type: 'sine', vol: .14 }),
-    graine: (n = 0) => { note(620 + (n * 97) % 260, 0, .07, { type: 'sine', vol: .4, vers: 430 }); bruit(2600, 0, .03, { vol: .3, q: 2 }); },
     grenier: () => suite([784, 1175], 0, .07, .2, { type: 'sine', vol: .24 }),
-    prise: () => { for (let i = 0; i < 6; i++) note(480 + i * 90, i * .035, .08, { type: 'sine', vol: .3 }); },
-    domino: () => { bruit(2100, .24, .05, { vol: .8, q: 1.2 }); note(310, .24, .07, { type: 'triangle', vol: .5, vers: 170 }); },
     passe: () => suite([300, 240], 0, .12, .14, { type: 'sine', vol: .25 }),
     lance: (f = 1) => { const v = Math.min(1.5, Math.max(.6, f)); bruit(900 * v, 0, .2, { vol: 1.1 * v, q: 1.3, vers: 2900 * v, att: .05 }); bruit(3000 * v, .08, .24, { vol: .4 * v, q: 2.500, vers: 1100, att: .05 }); }, // la fléchette fend l'air
     plante: (m = 1) => { // la pointe entre dans le sisal, le fût vibre un instant

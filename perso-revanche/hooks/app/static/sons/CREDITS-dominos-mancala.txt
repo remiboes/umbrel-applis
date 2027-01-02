@@ -1,0 +1,12 @@
+Bruitages des dominos (dom-*) et du mancala (bille-*)
+
+Enregistrements d'origine : Kenney (Kenney Vleugels, www.kenney.nl), licence Creative Commons Zero (CC0 1.0),
+http://creativecommons.org/publicdomain/zero/1.0/
+- « Casino Audio » 1.1, https://kenney.nl/assets/casino-audio : dés sur une table, jetons de casino
+  (copie consultée : https://github.com/ismetcabbar9-oss/kenney-audio-assets, licence CC0 ; texte de licence du paquet relu dans https://github.com/santoni-star/dice-poker-tavern, assets/audio/casino/License.txt)
+- « Impact Sounds », https://kenney.nl/assets/impact-sounds : petits chocs sur du bois
+  (copie consultée : https://github.com/Boyquotes/kenney-impact-sounds-for-godot, licence CC0)
+
+Montage pour Revanche : coups isolés, superposés, légèrement transposés et coupés.
+- dom-clac-1 à 4 : un dé posé sur une table, et un jeton ; dom-melange : des dés remués, et quatre dés posés
+- bille-verre-1 à 5 : deux jetons de casino qui se touchent ; bille-bois-1 à 3 : un petit choc sur du bois, et un jeton
