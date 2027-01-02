@@ -9,10 +9,22 @@ JEUX.flechettes = (() => {
   const sait = () => { try { return localStorage.getItem('revanche-flechettes') === '1'; } catch { return true; } };
   let charge = null;
   const charger = () => charge ??= import('/lib/three-0.188.0.js').then(m => { T3 = m; }).catch(e => { charge = null; throw e; });
-  const precharger = () => { charger().catch(() => {}); };
+  const precharger = () => { charger().catch(() => {}); Sons.preparer(Object.values(BRUITS).flat()); };
+
+  // --- Les vrais bruits, enregistrés (static/sons/CREDITS-flechettes.txt) ---
+  const BRUITS = {
+    vol: ['flechettes-vol1-bd5a14a5.mp3', 'flechettes-vol2-62e9dd30.mp3', 'flechettes-vol3-a2bbf951.mp3'],
+    cible: ['flechettes-cible1-01ea5729.mp3', 'flechettes-cible2-937d17de.mp3', 'flechettes-cible3-ca5ac346.mp3', 'flechettes-cible4-7f107900.mp3', 'flechettes-cible5-b47a32b0.mp3'],
+    mur: ['flechettes-mur1-89b146d6.mp3', 'flechettes-mur2-10868869.mp3'], bois: ['flechettes-bois1-478f8856.mp3', 'flechettes-bois2-762b84ab.mp3'],
+    sol: ['flechettes-sol1-95d20fba.mp3', 'flechettes-sol2-dc2c9c50.mp3', 'flechettes-sol3-48ab3036.mp3'],
+  }, dernierBruit = {};
+  function bruit(nom, vol, o = {}) { // jamais deux fois de suite la même prise
+    const l = BRUITS[nom]; let i = Math.random() * l.length | 0; if (i === dernierBruit[nom]) i = (i + 1) % l.length; dernierBruit[nom] = i;
+    return Sons.echantillon(l[i], { vol: vol * (.9 + Math.random() * .2), vitesse: .96 + Math.random() * .08, ...o });
+  }
 
   // --- Le geste : tout vient du doigt, rien ne montre où la fléchette va tomber ---
-  const V0 = 2.1, HAUT = 1.7, COTE = 3.4, HASARD = .022; // vitesse qui arrive au centre (px/ms), effet de la vitesse, effet de la direction, tremblement
+  const V0 = 2.1, HAUT = 1.35, PLUS = .35, COTE = 3.4, HASARD = .022; // vitesse qui arrive au centre (px/ms), effet de la vitesse (plus fort loin de la normale), effet de la direction, tremblement
   function place(pts, t) {
     if (t <= pts[0].t) return pts[0];
     for (let i = 1; i < pts.length; i++) if (pts[i].t >= t) { const a = pts[i - 1], b = pts[i], k = (t - a.t) / (b.t - a.t || 1); return { x: a.x + (b.x - a.x) * k, y: a.y + (b.y - a.y) * k }; }
@@ -22,13 +34,15 @@ JEUX.flechettes = (() => {
   function mesurer(pts, leve) {
     const f = pts.at(-1).t; let v = 0, fin = 0;
     if (leve - f > 90) return null; // le doigt s'est arrêté : on repose la fléchette
-    for (let e = f; e >= f - 70; e -= 5) { const a = place(pts, e - 24), b = place(pts, e), y = (a.y - b.y) / 24; if (y > v) { v = y; fin = e; } }
+    if (place(pts, f).y - place(pts, f - 40).y > 3) return null; // il est revenu en arrière : on annule
+    for (let e = f; e >= f - 90; e -= 4) { const a = place(pts, e - 24), b = place(pts, e), y = (a.y - b.y) / 24; if (y > v) { v = y; fin = e; } }
     if (!v) return null;
     const a = place(pts, fin - 45), b = place(pts, fin), pente = (b.x - a.x) / (a.y - b.y || 1e-6);
     return v * Math.hypot(1, pente) < .45 || Math.abs(pente) > 1.7 || a.y - b.y < 12 ? null : { v: v * Math.hypot(1, pente), pente };
   }
+  const hauteur = u => HAUT * u + PLUS * u ** 3;
   /** Le point d'arrivée : de côté selon la direction et l'endroit du lâcher, en hauteur selon la vitesse. dx : écart au milieu, en rayons de cible. */
-  const arrivee = (g, dx, h = () => 0) => [dx + COTE * g.pente + h(), -HAUT * Math.log(g.v / V0) + h()].map(v => Math.round(borne(v, -2.9, 2.9) * 1e4) / 1e4);
+  const arrivee = (g, dx, h = () => 0) => [dx + COTE * g.pente + h(), -hauteur(Math.log(g.v / V0)) + h()].map(v => Math.round(borne(v, -2.9, 2.9) * 1e4) / 1e4);
   const hasard = () => HASARD * Math.sqrt(-2 * Math.log(Math.random() || 1e-9)) * Math.cos(Math.random() * 2 * Math.PI);
   function valeur(x, y) { // comme le serveur, qui a le dernier mot
     const r = Math.hypot(x, y);
@@ -37,11 +51,19 @@ JEUX.flechettes = (() => {
     return [SECTEURS[(Math.round(Math.atan2(x, -y) * 10 / Math.PI) + 20) % 20], r >= TRIPLE[0] && r <= TRIPLE[1] ? 3 : r >= DOUBLE[0] ? 2 : 1];
   }
 
+  /** La pointe ne se plante jamais dans un fil : elle glisse juste à côté, dans la même case. Ce qu'on voit est ce qui compte. */
+  function ecarter(x, y) {
+    let r = Math.hypot(x, y), a = Math.atan2(x, -y); const e = mm(1.7), q = Math.PI / 10;
+    for (const b of [CENTRE, BULLE, ...TRIPLE, ...DOUBLE]) if (Math.abs(r - b) < e) { r = r <= b ? b - e : b + e; break; }
+    if (r > BULLE && r < 1) { const k = Math.round(a / q) * q, m = q / 2 - e / r; a = k + borne(a - k, -m, m); }
+    return [Math.sin(a) * r, -Math.cos(a) * r].map(v => Math.round(v * 1e4) / 1e4);
+  }
+
   // --- La page ---
   function monter(e, partie) {
     el = e; el.classList.add('plat'); manche = null; p = null; tenue = null; suite = Promise.resolve(); enVol = 0;
     const jeton = ++passage;
-    vu = partie.evts.at(-1)?.n ?? 0;
+    vu = partie.evts.at(-1)?.n ?? 0; Sons.preparer(Object.values(BRUITS).flat());
     el.innerHTML = `<div class="zone"><p class="attend">On allume les lumières…</p></div>${entete()}<div class="tableau"><div class="restes"><div class="moi"><span>Toi</span><b></b></div><div class="autre"><span>${esc(S.autre)}</span><b></b></div></div><div class="etat"><div aria-live="polite"><b></b><small></small></div><div class="volee" aria-label="Volée"><i></i><i></i><i></i><b class="somme" aria-label="Total de la volée"></b></div></div></div><div class="geste" hidden><svg viewBox="0 0 60 120" aria-hidden="true"><path d="M14 42L30 24L46 42M14 66L30 48L46 66M14 90L30 72L46 90"/></svg><p></p></div><p class="bulle autre"></p><p class="bulle moi"></p><p class="banniere"></p>${reactions()}${fin()}`;
     zone = el.querySelector('.zone');
     zone.onpointerdown = appui; zone.onpointermove = bouge; zone.onpointerup = lache; zone.onpointercancel = repose;
@@ -97,8 +119,8 @@ JEUX.flechettes = (() => {
     };
   }
   function fils() {
-    const l = [CENTRE, BULLE, ...TRIPLE, ...DOUBLE].map(r => new T3.TorusGeometry(r, .0062, 5, r < .2 ? 32 : 96));
-    for (let k = 0; k < 20; k++) { const a = (k + .5) * Math.PI / 10; l.push(new T3.CylinderGeometry(.0055, .0055, 1.03 - BULLE, 5).translate(0, (1.03 + BULLE) / 2, 0).rotateZ(a)); }
+    const l = [CENTRE, BULLE, ...TRIPLE, ...DOUBLE].map(r => new T3.TorusGeometry(r, .0042, 5, r < .2 ? 32 : 96));
+    for (let k = 0; k < 20; k++) { const a = (k + .5) * Math.PI / 10; l.push(new T3.CylinderGeometry(.004, .004, 1.03 - BULLE, 5).translate(0, (1.03 + BULLE) / 2, 0).rotateZ(a)); }
     l.push(new T3.TorusGeometry(1.305, .012, 6, 96));
     return fondre(...l).translate(0, 0, .004);
   }
@@ -205,12 +227,17 @@ JEUX.flechettes = (() => {
   function suivre() {
     const s = sc; if (s.suit) return;
     s.suit = (t, dt) => {
-      const r = s.prise, [x0, y0] = repos(), x = tenue ? tenue.x : x0, y = tenue ? tenue.y - 30 : y0, k = 1 - Math.exp(-dt / (tenue ? 14 : 75));
-      const vx = (x - r.x) * k; r.x += vx; r.y += (y - r.y) * k;
-      const l = tenue ? borne(vx / dt * .5 + (r.x - cx) / W * .25, -.7, .7) : 0, h = tenue ? borne((r.y - y0) / 260, -.3, .25) : 0, q = 1 - Math.exp(-dt / 60);
+      const r = s.prise, [x0, y0] = repos(); let l = 0, h = 0;
+      if (tenue) { // collée au doigt ; l'écart du départ se résorbe sans à-coup, et on devance l'écran d'une image
+        const q = Math.exp(-dt / 80), f = tenue.pts.at(-1), a = place(tenue.pts, t - 30), b = place(tenue.pts, t), vx = (b.x - a.x) / 30, vy = (b.y - a.y) / 30, oy = borne(tenue.oy, -46, -22);
+        tenue.ox *= q; tenue.oy = oy + (tenue.oy - oy) * q;
+        r.x = f.x + vx * 10 + tenue.ox; r.y = f.y + vy * 10 + tenue.oy;
+        l = borne(vx * .42 + (r.x - cx) / W * .22, -.6, .6); h = borne((r.y - y0) / 260 - vy * .05, -.3, .3);
+      } else { const k = 1 - Math.exp(-dt / 75); r.x += (x0 - r.x) * k; r.y += (y0 - r.y) * k; }
+      const q = 1 - Math.exp(-dt / 50);
       r.l += (l - r.l) * q; r.t += (h - r.t) * q;
       poserMain();
-      if (!s.main.visible || !tenue && Math.abs(r.x - x) + Math.abs(r.y - y) + Math.abs(r.l) * 50 + Math.abs(r.t) * 50 < .3) { s.anims.delete(s.suit); s.suit = null; }
+      if (!s.main.visible || !tenue && Math.abs(r.x - x0) + Math.abs(r.y - y0) + Math.abs(r.l) * 50 + Math.abs(r.t) * 50 < .3) { s.anims.delete(s.suit); s.suit = null; }
     };
     s.anims.add(s.suit); reveiller();
   }
@@ -226,8 +253,8 @@ JEUX.flechettes = (() => {
     try { zone.setPointerCapture(e.pointerId); } catch {}
     if (sc.vue[2] < LOIN - .1) oeilVers(0, 0, LOIN, 150);
     if (p.volee.finie || !p.volee.j) vider();
-    tenue = { id: e.pointerId, x: a.x, y: a.y, pts: [a] };
-    if (!sc.main.visible) { sc.main.visible = true; sc.prise = { x: a.x, y: a.y + 60, l: 0, t: 0 }; }
+    if (!sc.main.visible) { sc.main.visible = true; sc.prise = { x: a.x, y: a.y + 30, l: 0, t: 0 }; }
+    tenue = { id: e.pointerId, pts: [a], ox: sc.prise.x - a.x, oy: sc.prise.y - a.y };
     el.querySelector('.geste').hidden = true; vibrer(8); suivre();
   }
   function bouge(e) {
@@ -235,7 +262,6 @@ JEUX.flechettes = (() => {
     const l = e.getCoalescedEvents?.() ?? [];
     for (const x of l.length ? l : [e]) { const a = ou(x); if (a.t > tenue.pts.at(-1).t) tenue.pts.push(a); }
     if (tenue.pts.length > 90) tenue.pts.splice(0, 40);
-    ({ x: tenue.x, y: tenue.y } = ou(e));
   }
   function repose(e) { if (e && e.pointerId !== tenue?.id) return; tenue = null; if (sc) { suivre(); tendre(); } }
   function lache(e) {
@@ -243,14 +269,14 @@ JEUX.flechettes = (() => {
     const a = ou(e), d = tenue.pts.at(-1); if (a.t > d.t && (a.x !== d.x || a.y !== d.y)) tenue.pts.push(a);
     const g = mesurer(tenue.pts, a.t), dx = (tenue.pts.at(-1).x - cx) / R;
     if (!g || !peut()) return repose();
-    lancer(...arrivee(g, dx, hasard), g.v);
+    lancer(...ecarter(...arrivee(g, dx, hasard)), g);
   }
-  function lancer(x, y, v) {
+  function lancer(x, y, g) {
     const jeton = passage, num = ++vu, d = dard(true); d.position.copy(sc.main.position); d.quaternion.copy(sc.main.quaternion);
     d.visible = true; tenue = null; sc.main.visible = false; enVol++; tendre();
-    try { localStorage.setItem('revanche-flechettes', '1'); } catch {}
-    vibrer(12);
-    suite = suite.then(() => voler(x, y, true, jeton, d, v)).then(async () => {
+    if (!sait()) try { localStorage.setItem('revanche-flechettes', '1'); } catch {}
+    vibrer(10);
+    suite = suite.then(() => voler(x, y, true, jeton, d, g)).then(async () => {
       for (let i = 0; i < 2000 && jeton === passage && !p.evts.some(e => e.n === num) && attente; i++) await pause(16);
       if (jeton !== passage) return;
       enVol = 0; const e = p.evts.find(e => e.n === num);
@@ -264,38 +290,44 @@ JEUX.flechettes = (() => {
   const melange = (x, y, k) => { const s = Math.sin(x * 127.1 + y * 311.7 + k * 74.7) * 43758.5453; return (s - Math.floor(s)) * 2 - 1; }; // même angle sur les deux téléphones
   const plantee = (x, y) => [x * .05 + melange(x, y, 1) * .13, -.3 + melange(x, y, 2) * .07, -1];
   const tiens = (x, y) => Math.hypot(x, y) < BORD - .02;
+  /** Plante d : le point (x, y) est celui où la pointe entre dans la cible, à sa surface. Le reste de la pointe est derrière, dans le sisal. */
+  function enfoncer(d, x, y, dir, tour) { const n = mm(9) / Math.hypot(...dir); d.position.set(x + dir[0] * n, -y + dir[1] * n, dir[2] * n); orienter(d, dir, tour); }
   function vider() { sc.plantees.forEach(d => sc.scene.remove(d)); sc.plantees = []; ombres(); }
-  function planter(q) { if (!sc) return; vider(); for (const f of q.volee.f) if (tiens(f.x, f.y)) { const d = dard(q.volee.j); d.position.set(f.x, -f.y, -mm(9)); orienter(d, plantee(f.x, f.y), melange(f.x, f.y, 3)); d.visible = true; sc.plantees.push(d); } }
-  async function voler(x, y, moi, jeton, d, v = V0) {
+  function planter(q) { if (!sc) return; vider(); for (const f of q.volee.f) if (tiens(f.x, f.y)) { const d = dard(q.volee.j), [x, y] = ecarter(f.x, f.y); enfoncer(d, x, y, plantee(x, y), melange(x, y, 3)); d.visible = true; sc.plantees.push(d); } }
+  async function voler(x, y, moi, jeton, d, g = { v: V0, pente: 0 }) {
+    [x, y] = ecarter(x, y); const v = g.v;
     if (jeton !== passage) return;
     if (!sc) await charger().catch(() => {});
     if (jeton !== passage || !sc) return;
     if (sc.premiere) vider();
     sc.premiere = false;
     if (!d) { d = dard(false); d.visible = true; const a = melange(x, y, 4); d.position.set(...monde(cx + a * W * .22, H - 150)); orienter(d, [-a * .1, .6, -.8]); }
-    Sons.jouer('lance', v / V0);
-    const A = d.position.clone(), q0 = d.quaternion.clone(), ok = tiens(x, y), large = Math.abs(x) > COTES - .1, B = new T3.Vector3(large ? Math.sign(x) * (COTES - .05) : x, -y, ok ? -mm(9) : large ? MUR + .4 + (Math.abs(x) - COTES) * 2 : MUR + .02), ms = calme.matches ? 0 : borne(300 + 150 * V0 / v, 340, 560);
-    const arc = .25 + 2.4 * (ms / 1000) ** 2, q1 = new T3.Quaternion(), cibleD = plantee(x, y), tour = melange(x, y, 3);
+    if (!bruit('vol', borne(.3 * v / V0, .14, .6), { vitesse: borne(.82 + .18 * v / V0, .85, 1.2) })) Sons.jouer('lance', v / V0);
+    const A = d.position.clone(), ok = tiens(x, y), large = Math.abs(x) > COTES - .1, ms = calme.matches ? 0 : borne(200 + 330 / v, 280, 560);
+    const cibleD = plantee(x, y), c = Math.hypot(...cibleD), fond = mm(9) / c, tour = melange(x, y, 3), dir0 = new T3.Vector3(0, 0, -1).applyQuaternion(d.quaternion).toArray();
+    const B = ok ? new T3.Vector3(x + cibleD[0] * fond, -y + cibleD[1] * fond, cibleD[2] * fond) : new T3.Vector3(large ? Math.sign(x) * (COTES - .05) : x, -y, large ? MUR + .4 + (Math.abs(x) - COTES) * 2 : MUR + .02);
+    // elle part à la vitesse du doigt et dans sa direction, cet élan s'éteint vite, puis la pesanteur la fait piquer vers le point d'arrivée
+    const e = R * LOIN / (LOIN - A.z), fuite = (A.z - B.z) / (LOIN - A.z), ny = v / Math.hypot(1, g.pente), hx = B.x - A.x, hy = B.y - A.y, arc = .5 + 4 * (ms / 1000) ** 2;
+    const ex = borne(ny * g.pente * ms / e + A.x * fuite - hx, -2, 2), ey = borne(ny * ms / e + A.y * fuite - hy - arc, -.4, 4.5), P = k => [A.x + hx * k + ex * k * (1 - k) ** 3, A.y + hy * k + arc * k * (1 - k) + ey * k * (1 - k) ** 3, A.z + (B.z - A.z) * k];
     if (ok && ms) setTimeout(() => { if (jeton === passage && sc && !tenue) oeilVers(x * .8, -y * .8, LOIN * .5, ms * .62); }, ms * .5);
     await anime(ms, k => {
-      d.position.lerpVectors(A, B, k); d.position.y += arc * 4 * k * (1 - k);
-      const pente = arc * 4 * (1 - 2 * k), m = doux(borne((k - .6) / .4, 0, 1)), t = [B.x - A.x, B.y - A.y + pente, B.z - A.z], n = Math.hypot(...t), c = Math.hypot(...cibleD);
-      orienter(d, t.map((u, i) => u / n * (1 - m) + cibleD[i] / c * m), tour - (1 - k) * 5);
-      if (k < .25) { q1.copy(d.quaternion); d.quaternion.slerpQuaternions(q0, q1, doux(k * 4)); }
+      const l = P(k), t = P(k + .01).map((w, i) => w - l[i]), n = Math.hypot(...t), a = doux(borne(k / .35, 0, 1)), m = doux(borne((k - .6) / .4, 0, 1)); d.position.set(...l);
+      orienter(d, t.map((w, i) => (dir0[i] * (1 - a) + w / n * a) * (1 - m) + cibleD[i] / c * m), (tour + 2 * Math.PI) * k);
       sc.ombres = true;
     });
     if (jeton !== passage) return;
     if (ok) {
       const [s, m] = valeur(x, y);
-      sc.plantees.push(d); if (moi) vibrer(18); Sons.jouer('plante', m);
-      if (!calme.matches) anime(380, k => { const a = Math.sin(k * 30) * .11 * (1 - k) ** 2; orienter(d, [cibleD[0] + a * .35, cibleD[1] + a, -1], tour); sc.ombres = true; });
+      sc.plantees.push(d); if (moi) vibrer(m > 1 ? [18, 40, 18] : 20);
+      if (bruit('cible', borne(.55 + .25 * v / V0, .6, 1), { vitesse: .96 + Math.random() * .08 + (m > 1 ? .04 : 0) })) { if (m > 1) bruit('sol', .07, { vitesse: 1.5 }); } else Sons.jouer('plante', m); // près du fil, il tinte un peu
+      if (!calme.matches) anime(380, k => { const a = Math.sin(k * 30) * .11 * (1 - k) ** 2; enfoncer(d, x, y, [cibleD[0] + a * .35, cibleD[1] + a, -1], tour); sc.ombres = true; });
       if (m) eclairer(s, m, x, y);
-      points(x, y, s * m ? `+${s * m}` : 'À côté', 0);
+      points(x, y, !m ? 'À côté' : s === 25 ? (m === 2 ? 'Centre : 50 points' : 'Bulle : 25 points') : m > 1 ? `${m === 3 ? 'Triple' : 'Double'} ${s} : ${s * m} points` : `+${s}`, m > 1 || s === 25 ? 'grand' : '');
       sc.retour = setTimeout(() => { if (jeton === passage && sc && !tenue) oeilVers(0, 0, LOIN, 330); }, calme.matches ? 0 : 540);
     } else {
-      Sons.jouer('mur', y > 1.95); if (moi) vibrer([8, 60, 8]);
-      points(x, y, y > 1.3 && y > Math.abs(x) ? 'Trop court' : y < -1.3 && -y > Math.abs(x) ? 'Trop fort' : 'À côté', 1);
-      const C = d.position.clone(), vx = large ? -Math.sign(x) * 1.6 : x * .25 + melange(x, y, 5) * .6, w = melange(x, y, 6), base = d.quaternion.clone(), axe = new T3.Vector3(1, w * .6, w).normalize();
+      const bois = y > 1.95; if (bruit(bois ? 'bois' : 'mur', .8)) { bruit('sol', .3, { quand: .47 }); bruit('sol', .16, { quand: .56, vitesse: 1.12 }); } else Sons.jouer('mur', bois); if (moi) vibrer([8, 60, 8]);
+      points(x, y, y > 1.3 && y > Math.abs(x) ? 'Trop court' : y < -1.3 && -y > Math.abs(x) ? 'Trop fort' : 'À côté', 'rate');
+      const C = d.position.clone(), q1 = new T3.Quaternion(), vx = large ? -Math.sign(x) * 1.6 : x * .25 + melange(x, y, 5) * .6, w = melange(x, y, 6), base = d.quaternion.clone(), axe = new T3.Vector3(1, w * .6, w).normalize();
       if (calme.matches) sc.scene.remove(d);
       else anime(900, k => { const t = k * .9; d.position.set(C.x + vx * t, C.y + 1.2 * t - 29 * t * t, C.z + .3 + 3 * t); d.quaternion.copy(base).premultiply(q1.setFromAxisAngle(axe, -t * 13)); sc.ombres = true; if (k === 1) sc.scene.remove(d); });
     }
@@ -305,18 +337,18 @@ JEUX.flechettes = (() => {
     const e = sc.eclat, n = e.tour = {}; e.geometry.dispose(); e.geometry = new T3.RingGeometry(a, b, 24, 1, s === 25 ? 0 : Math.PI / 2 - SECTEURS.indexOf(s) * 2 * q - q, s === 25 ? 2 * Math.PI : 2 * q);
     e.position.z = .006; e.visible = true; anime(700, k => { if (e.tour !== n) return; e.material.opacity = .7 * (1 - k); e.visible = k < 1; });
   }
-  function points(x, y, texte, rate) {
-    const t = document.createElement('b'); t.className = 'pts' + (rate ? ' rate' : ''); t.textContent = texte; zone.append(t);
-    const suit = () => { const [a, b] = ecran(x, y); t.style.left = borne(a, 60, W - 60) + 'px'; t.style.top = borne(b, el.querySelector('.tableau').offsetTop + 150, H - 130) + 'px'; }; suit();
-    anime(950, suit).then(() => t.remove());
+  function points(x, y, texte, genre) {
+    const t = document.createElement('b'); t.className = 'pts ' + genre; t.textContent = texte; zone.append(t); const bord = t.offsetWidth / 2 + 10;
+    const suit = () => { const [a, b] = ecran(x, y); t.style.left = borne(a, bord, W - bord) + 'px'; t.style.top = borne(b, el.querySelector('.tableau').offsetTop + 150, H - 130) + 'px'; }; suit();
+    anime(genre === 'grand' ? 1400 : 950, suit).then(() => t.remove());
   }
 
   // --- Le compte ---
   const libelle = f => !f.m ? '0' : f.s === 25 ? (f.m === 2 ? '50' : '25') : (f.m === 3 ? 'T' : f.m === 2 ? 'D' : '') + f.s;
   function verdict(e) {
     if (e.creve) { banniere(e.j ? 'Dépassé !' : `${S.autre} dépasse`); Sons.jouer('contre'); }
-    else if (e.s === 25 && e.m === 2) { banniere('En plein centre !'); Sons.jouer('rejoue'); }
-    else if (e.m > 1 && e.s < 25) { banniere(`${e.m === 3 ? 'Triple' : 'Double'} ${e.s} !`); Sons.jouer('rejoue'); }
+    else if (e.limite) banniere('20 tours : le plus petit reste gagne');
+    else if (e.m === 3 || e.m === 2 && e.s === 25) Sons.jouer('rejoue');
     else if (e.k === 3 && e.total >= 60) banniere(`Volée de ${e.total}`);
     const r = el.querySelector(e.j ? '.restes .moi b' : '.restes .autre b'); poserTexte(r, String(e.reste)); if (!calme.matches) r.animate([{ scale: 1.18 }, { scale: 1 }], 240);
     puces(p, e);
@@ -345,11 +377,12 @@ JEUX.flechettes = (() => {
       await voler(e.x, e.y, e.j, jeton, e.j && sc ? sortie() : null); if (jeton === passage) { verdict(e); await pause(700); }
     });
     suite = suite.then(() => { if (jeton === passage && p === q) finir(q, tourne); });
-    majEntete(el, q, S.present ? 'En ligne' : '');
+    majEntete(el, q, tourN(q));
   }
   const sortie = () => { const d = dard(true); d.position.set(...monde(...repos())); orienter(d, [0, .5, -.87]); d.visible = true; return d; }; // mon coup, joué depuis un autre écran
+  const tourN = q => q.max ? `Tour ${q.tours} sur ${q.max}` : 'En ligne';
   function finir(q, son) {
-    majEntete(el, q, 'En ligne');
+    majEntete(el, q, tourN(q));
     const t = el.querySelector('.etat'), [a, b] = q.restes, f = 3 - (q.volee.finie || !q.volee.j ? 0 : q.volee.f.length);
     if (sc && sc.plantees.length !== q.volee.f.filter(f => tiens(f.x, f.y)).length) planter(q);
     poserTexte(el.querySelector('.restes .moi b'), String(a)); poserTexte(el.querySelector('.restes .autre b'), String(b));
@@ -362,5 +395,5 @@ JEUX.flechettes = (() => {
     if (son && !document.hidden) { vibrer(20); Sons.jouer('tour'); }
     majFin(el, q);
   }
-  return { monter, maj, demonter, precharger, couleur: () => '#f7c3cf', mesurer, arrivee };
+  return { monter, maj, demonter, precharger, couleur: () => '#f7c3cf', mesurer, arrivee, valeur, ecarter, scene: () => sc };
 })();
