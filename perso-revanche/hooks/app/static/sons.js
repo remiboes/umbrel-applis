@@ -119,7 +119,23 @@ const Sons = (() => {
   };
   const arrivee = () => Math.max(0, tir + .3 - ctx.currentTime); // l'obus met un instant à tomber
 
+  // --- Bruitages enregistrés, dans /sons/ : chargés à l'ouverture du jeu, gardés ensuite ---
+  const bruts = new Map(), prets = new Map();
+  function preparer(fichiers) { for (const f of fichiers) if (!bruts.has(f)) bruts.set(f, fetch('/sons/' + f).then(r => r.ok ? r.arrayBuffer() : Promise.reject()).catch(() => { bruts.delete(f); })); }
+  async function decoder(f) { const b = await bruts.get(f); if (b && ctx && !prets.has(f)) { prets.set(f, null); try { prets.set(f, await ctx.decodeAudioData(b.slice(0))); } catch { prets.delete(f); } } }
+  /** Joue un enregistrement. vol : force ; vitesse : hauteur ; quand : retard en secondes ; pan : de -1 à 1 ; duree : coupe avant la fin. Rend false s'il n'est pas prêt. */
+  function echantillon(f, { vol = 1, vitesse = 1, quand = 0, pan = 0, duree } = {}) {
+    if (muet || ctx?.state !== 'running' || document.hidden) return false;
+    const b = prets.get(f); if (!b) { preparer([f]); decoder(f); return false; }
+    const s = ctx.createBufferSource(), g = ctx.createGain(), p = ctx.createStereoPanner(), t = ctx.currentTime + quand;
+    s.buffer = b; s.playbackRate.value = vitesse; g.gain.value = vol; p.pan.value = pan; s.connect(g); g.connect(p); p.connect(sortie); s.start(t);
+    if (duree) { g.gain.setValueAtTime(vol, t + duree * .7); g.gain.linearRampToValueAtTime(0, t + duree); s.stop(t + duree + .02); }
+    return true;
+  }
+  setInterval(() => { if (ctx?.state === 'running') for (const f of bruts.keys()) if (!prets.has(f)) decoder(f); }, 400);
+
   return {
+    preparer, echantillon,
     ouvrir, contexte: () => ctx, sortie: () => sortie, souffle: () => souffle,
     get muet() { return muet; },
     regler(m) { muet = m; try { localStorage.setItem('revanche-muet', m ? '1' : '0'); } catch {} if (!m) { ouvrir(); ctx?.resume().then(sons.zou).catch(() => {}); } },
