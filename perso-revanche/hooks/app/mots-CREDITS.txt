@@ -1,0 +1,14 @@
+Listes de mots du duel de mots
+
+static/lib/mots-5-*.js, mots-6-*.js, mots-7-*.js : les mots acceptés comme essais
+  Source : « Dictionnaires français », toutes variantes, version 7.0, par les contributeurs de Dicollecte et Olivier R.
+  https://grammalecte.net/home.php?prj=fr (copie utilisée : paquet hunspell-fr-comprehensive 1:7.0-1 d'Ubuntu, fichiers fr.dic et fr.aff)
+  Copyright 2007-2018 Dicollecte contributors, https://grammalecte.net/members.php?prj=fr
+  Licence : Mozilla Public License 2.0, https://mozilla.org/MPL/2.0/ (ces trois fichiers restent sous cette licence)
+  Modifications : toutes les formes (pluriels, féminins, verbes conjugués) ont été écrites, sans accents, en gardant les mots de 5, 6 et 7 lettres sans majuscule, trait d'union ni apostrophe.
+
+mots-solutions.txt : les mots à deviner
+  Choisis et relus à la main parmi les mots acceptés, en partant des plus fréquents.
+  Fréquences : FrequencyWords, par Hermit Dave, d'après OpenSubtitles 2018, https://github.com/hermitdave/FrequencyWords (content/2018/fr)
+  Licence des données de FrequencyWords : CC BY-SA 4.0, https://creativecommons.org/licenses/by-sa/4.0/
+  La liste mots-solutions.txt est donc partagée, elle aussi, sous licence CC BY-SA 4.0.

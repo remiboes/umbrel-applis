@@ -191,7 +191,10 @@ def presences():
 def commencer(partie, premier):
     partie["num"] += 1
     partie["id"], partie["pret"] = secrets.token_hex(6), [False, False]
-    partie["etat"] = JEUX[partie["jeu"]].nouvelle(partie["options"], premier)
+    avant, jeu = partie.get("etat"), JEUX[partie["jeu"]]
+    partie["etat"] = jeu.nouvelle(partie["options"], premier)
+    if avant and hasattr(jeu, "heriter"):
+        jeu.heriter(partie["etat"], avant)
 
 
 def finir(paire, partie):
@@ -262,7 +265,7 @@ def repondre_defi(req):
         if req.data.get("oui") is True:
             if d["de"] == j:
                 raise Erreur("C'est à l'autre d'accepter.", 409)
-            p["parties"][d["jeu"]] = q = {"jeu": d["jeu"], "options": d["options"], "score": [0, 0], "num": 0}
+            p["parties"][d["jeu"]] = q = {"jeu": d["jeu"], "options": d["options"], "score": [0, 0], "num": 0, "etat": p["parties"].get(d["jeu"], {}).get("etat")}
             commencer(q, secrets.randbelow(2))
         p["defi"] = None
         prevenir(p["a"], p["b"])
