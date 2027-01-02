@@ -1,5 +1,6 @@
 """Zou : les règles. L'état est un simple dictionnaire ; les joueurs sont 0 et 1."""
 import random
+import time
 
 from commun import Erreur, noter
 
@@ -7,6 +8,8 @@ COULEURS = "hsml"  # cœur, soleil, lune, feuille
 ZINZIN = "EVTKBC"  # échange, coup d'œil, tornade, bisou, bouclier, cadeau
 REGLES = {"cumul": True, "oubli": True}
 hasard = random.SystemRandom()
+SURSIS = 4.5  # secondes laissées pour dire « Zou ! » ou « Contre ! » avant une pioche automatique
+DEBUT = 3.5  # le temps de distribuer
 
 
 def options(d):
@@ -37,6 +40,7 @@ def nouvelle(opt, premier):
     s["pile"] = [d.pop(i)]
     s["col"] = s["pile"][0]["k"]
     s["mains"], s["pioche"] = [d[:7], d[7:14]], d[14:]
+    s["sursis"] = time.time() + DEBUT
     return s
 
 
@@ -75,6 +79,43 @@ def _prendre(s, j, i):
 
 def _passer(s, j):
     s["tour"], s["tiree"] = 1 - j, None
+
+
+def _bloque(s):
+    """Celui dont c'est le tour n'a rien à poser : il ne peut que piocher."""
+    return s["fini"] is None and s["tiree"] is None and not any(jouable(s, c) for c in s["mains"][s["tour"]])
+
+
+def _piocher(s, j, auto=False):
+    """Pioche une carte, ou toute l'addition. Rend le nombre de cartes prises."""
+    n, avant = s["due"] or 1, [len(s["pioche"]), len(s["pile"])]
+    force, s["due"] = bool(s["due"]), 0
+    prises = _donner(s, j, n)
+    if not force and prises and jouable(s, prises[0]):
+        s["tiree"] = prises[0]["i"]  # il peut la poser tout de suite, ou la garder
+    else:
+        _passer(s, j)
+    # « ids » et « avant » permettent aux téléphones de montrer plusieurs pioches l'une après l'autre ; un numéro ne dit rien de la carte
+    noter(s, j, "pioche", nb=n if force else len(prises), ids=[c["i"] for c in prises], avant=avant, **({"force": True} if force else {}), **({"auto": True} if auto else {}))
+    return len(prises)
+
+
+def _enchainer(s, opt):
+    """Quand il n'y a rien à poser, la pioche se fait ici, dans le coup de l'autre : pas besoin que le téléphone soit ouvert.
+
+    Une seule exception : si quelqu'un a une dernière carte sans avoir dit « Zou ! », piocher tout de suite volerait un « Contre ! »
+    (le tour reviendrait aussitôt à celui qui a oublié, ou la main du bloqué repasserait à deux). On attend alors SURSIS secondes.
+    Un « Zou ! » ou un « Contre ! » met fin à l'attente ; sinon le premier téléphone qui voit le délai passé envoie « auto ».
+    C'est l'heure du serveur qui compte, et un « auto » en avance ou en double ne fait rien."""
+    vides = 0
+    while _bloque(s) and vides < 2:  # deux pioches vides de suite : toutes les cartes sont en main, on n'insiste pas
+        if not s["n"] or contrable(s, 0, opt) or contrable(s, 1, opt):
+            s["sursis"] = s.get("sursis") or time.time() + SURSIS
+            if time.time() < s["sursis"]:
+                return
+        s["sursis"] = None
+        vides = 0 if _piocher(s, s["tour"], auto=True) else vides + 1
+    s["sursis"] = None
 
 
 def _poser(s, j, coup):
@@ -129,9 +170,15 @@ def _poser(s, j, coup):
 
 def jouer(s, j, coup, opt):
     s["opt_cumul"] = opt["cumul"]
-    t, autre = coup.get("t"), 1 - j
     if s["fini"] is not None:
         raise Erreur("La manche est finie.", 409)
+    if coup.get("t") != "auto":  # « auto » : le délai est passé, ou une partie d'avant la pioche automatique attendait
+        _coup(s, j, coup, opt)
+    _enchainer(s, opt)
+
+
+def _coup(s, j, coup, opt):
+    t, autre = coup.get("t"), 1 - j
     if t == "zou":
         if len(s["mains"][j]) > 2 or s["dit"][j] or (len(s["mains"][j]) == 2 and s["tour"] != j):
             raise Erreur("Zou se dit quand il te reste une ou deux cartes.", 409)
@@ -140,26 +187,17 @@ def jouer(s, j, coup, opt):
     if t == "contre":
         if not contrable(s, autre, opt):
             raise Erreur("Trop tard !", 409)
-        _donner(s, autre, 2)
-        return noter(s, j, "contre")
+        return noter(s, j, "contre", ids=[c["i"] for c in _donner(s, autre, 2)])
     if s["tour"] != j:
         raise Erreur("Ce n'est pas ton tour.", 409)
     if t == "pose":
         _poser(s, j, coup)
-    elif t == "pioche" and s["tiree"] is None:
-        if s["due"]:
-            n, s["due"] = s["due"], 0
-            _donner(s, j, n)
-            _passer(s, j)
-            return noter(s, j, "pioche", nb=n, force=True)
-        if any(jouable(s, c) for c in s["mains"][j]):
+        s["sursis"] = None
+    elif t == "pioche" and s["tiree"] is None:  # sans attendre la fin du délai, ou pour encaisser une addition qu'on pourrait renvoyer
+        if not s["due"] and not _bloque(s):
             raise Erreur("Tu peux jouer une de tes cartes.", 409)
-        p = _donner(s, j, 1)
-        if p and jouable(s, p[0]):
-            s["tiree"] = p[0]["i"]  # il peut la poser tout de suite, ou la garder
-        else:
-            _passer(s, j)
-        noter(s, j, "pioche", nb=len(p))
+        _piocher(s, j)
+        s["sursis"] = None
     elif t == "passe" and s["tiree"] is not None:
         _passer(s, j)
         noter(s, j, "passe")
@@ -176,7 +214,8 @@ def vue(s, j, opt):
     """Ce que le joueur j a le droit de voir."""
     a, fini = 1 - j, s["fini"] is not None
     s["opt_cumul"] = opt["cumul"]
-    return {"main": [{**c, "ok": s["tour"] == j and not fini and jouable(s, c), "vue": c["i"] in s["vues"][j]} for c in s["mains"][j]],
+    auto = max(0, round((s.get("sursis") or 0) - time.time(), 2)) if _bloque(s) else None  # secondes avant la pioche automatique
+    return {"auto": auto, "main": [{**c, "ok": s["tour"] == j and not fini and jouable(s, c), "vue": c["i"] in s["vues"][j]} for c in s["mains"][j]],
             "autre": [c if fini or c["i"] in s["vues"][a] else {"i": c["i"]} for c in s["mains"][a]],
             "pile": s["pile"][-3:], "tas": len(s["pile"]), "talon": len(s["pioche"]), "col": s["col"], "tour": s["tour"] == j, "due": s["due"], "tiree": s["tiree"] if s["tour"] == j else None,
             "dit": s["dit"][j], "contre": not fini and contrable(s, a, opt), "danger": not fini and contrable(s, j, opt),
