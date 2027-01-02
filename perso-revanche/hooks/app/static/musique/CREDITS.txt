@@ -26,6 +26,10 @@ bowling     Scott Joplin, « The Easy Winners », 1901. Piano droit et contrebas
             Partition : Mutopia Project, Tom Harke, CC0 1.0.
 billard     Scott Joplin, « Solace », 1909. Piano à queue.
             Partition : Mutopia Project, Magnus Lewis-Smith, CC0 1.0.
+aligne      Wolfgang Amadeus Mozart (1756-1791), Sonate en la majeur K. 331, thème et première variation. Clarinette, cordes pincées, contrebasse.
+            Partition : Mutopia Project, Stelios Samelis, CC0 1.0.
+mots        Johann Sebastian Bach (1685-1750), Prélude en do majeur BWV 846, Le Clavier bien tempéré, livre I. Harpe, vibraphone, contrebasse.
+            Partition : Mutopia Project, Tobias Erbsland, CC0 1.0.
 
 Partitions : https://github.com/MutopiaProject/MutopiaProject et https://www.mutopiaproject.org
 
@@ -33,7 +37,7 @@ INSTRUMENTS ÉCHANTILLONNÉS
 --------------------------
 Versilian Community Sample Library (Versilian Studios), CC0 1.0 : marimba, vibraphone, xylophone, harpe, harmonica, flûte à bec,
   piano droit, tambour sur cadre. https://github.com/sgossner/VCSL
-VSCO 2 Community Edition (Versilian Studios), CC0 1.0 : cordes pincées, basson. https://github.com/sgossner/VSCO-2-CE
+VSCO 2 Community Edition (Versilian Studios), CC0 1.0 : cordes pincées, basson, clarinette. https://github.com/sgossner/VSCO-2-CE
 Contrebasse Otto Rubner de 1958, jouée par D. Smolken, CC0 1.0. https://github.com/sfzinstruments/dsmolken.double-bass
 Guitare classique espagnole, FreePats, CC0 1.0. https://github.com/freepats/spanish-classical-guitar
 Salamander Grand Piano V3, Alexander Holm, Creative Commons Attribution 3.0 (https://creativecommons.org/licenses/by/3.0/) :

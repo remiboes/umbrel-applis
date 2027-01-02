@@ -11,6 +11,8 @@ const Musique = (() => {
     flechettes: ['flechettes-f627a135', 115.04],
     bowling: ['bowling-df8fd667', 117.03],
     billard: ['billard-c8b70d28', 128.73],
+    aligne: ['aligne-b5d933b6', 121.43],
+    mots: ['mots-b6394fd9', 123.58],
   };
   // Chaque fichier contient un peu de la fin avant le début, et un peu du début après la fin. La boucle tourne entre les deux :
   // même si le téléphone décale le son de quelques millièmes en le décodant, le raccord ne s'entend pas.
