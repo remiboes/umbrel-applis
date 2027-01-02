@@ -4,8 +4,8 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import urlsplit
 
-import bataille, courriel, pousser, zou
-from commun import Erreur
+import bataille, courriel, domino, mancala, pousser, zou
+from commun import NUL, Erreur
 
 STATIC = Path(__file__).resolve().parent / "static"
 FICHIER = Path(os.environ.get("DATA_DIR", "data")) / "revanche.json"
@@ -13,7 +13,7 @@ PORT = int(os.environ.get("PORT", "8080"))
 CODE = os.environ.get("APP_PASSWORD", "")
 JOUR = 86400
 COOKIE, SESSION, INVITATION = "revanche", 400 * JOUR, 14 * JOUR
-JEUX = {"zou": zou, "bataille": bataille}
+JEUX = {"zou": zou, "bataille": bataille, "domino": domino, "mancala": mancala}
 REACTIONS = ("Bien joué", "Aïe !", "Même pas mal", "Dépêche !", "Pardon…", "Mouahaha")
 TYPES = {".html": "text/html; charset=utf-8", ".css": "text/css; charset=utf-8", ".js": "text/javascript; charset=utf-8",
          ".png": "image/png", ".svg": "image/svg+xml", ".woff2": "font/woff2", ".webmanifest": "application/manifest+json"}
@@ -194,6 +194,8 @@ def commencer(partie, premier):
 
 def finir(paire, partie):
     g = partie["etat"]["fini"]
+    if g == NUL:
+        return
     partie["score"][g] += 1
     paire["victoires"].setdefault(partie["jeu"], [0, 0])[g] += 1
     paire["duels"] = (paire["duels"] + [{"jeu": partie["jeu"], "g": g, "t": int(time.time()), "mode": partie["options"].get("mode", "")}])[-2000:]
@@ -201,7 +203,7 @@ def finir(paire, partie):
 
 def vue_partie(p, j):
     a, f = 1 - j, p["etat"]["fini"]
-    return {"id": p["id"], "jeu": p["jeu"], "options": p["options"], "score": [p["score"][j], p["score"][a]], "fini": None if f is None else "moi" if f == j else "autre",
+    return {"id": p["id"], "jeu": p["jeu"], "options": p["options"], "score": [p["score"][j], p["score"][a]], "fini": None if f is None else "nul" if f == NUL else "moi" if f == j else "autre",
             "pret": [p["pret"][j], p["pret"][a]], **JEUX[p["jeu"]].vue(p["etat"], j, p["options"])}
 
 
@@ -293,7 +295,8 @@ def revanche(req):
         if q and q["id"] == req.data.get("id") and q["etat"]["fini"] is not None:
             q["pret"][j] = True
             if all(q["pret"]):
-                commencer(q, 1 - q["etat"]["fini"])  # le perdant commence
+                f = q["etat"]["fini"]
+                commencer(q, secrets.randbelow(2) if f == NUL else 1 - f)  # le perdant commence
             prevenir(p["a"], p["b"])
     return vue(req.j)
 
@@ -334,7 +337,7 @@ def abonner(req):
     return vue(req.j)
 
 
-NOMS = {"zou": "à Zou", "bataille": "à la bataille navale"}
+NOMS = {"zou": "à Zou", "bataille": "à la bataille navale", "domino": "aux dominos", "mancala": "au mancala"}
 
 
 def lire_notif(req):

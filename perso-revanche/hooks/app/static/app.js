@@ -139,14 +139,14 @@ function majFin(el, p) {
   const f = el.querySelector('.fin');
   if (!p.fini) { f.hidden = true; clearTimeout(f.t); f.t = 0; return; }
   f.classList.toggle('gagne', p.fini === 'moi');
-  f.children[0].textContent = p.fini === 'moi' ? 'Bien joué !' : 'Aïe…';
-  f.children[1].textContent = p.fini === 'moi' ? 'Tu gagnes la manche' : `${S.autre} gagne la manche`;
+  f.children[0].textContent = p.fini === 'nul' ? 'Personne ne lâche' : p.fini === 'moi' ? 'Bien joué !' : 'Aïe…';
+  f.children[1].textContent = p.fini === 'nul' ? 'Égalité !' : p.fini === 'moi' ? 'Tu gagnes la manche' : `${S.autre} gagne la manche`;
   f.children[2].textContent = `${p.score[0]} à ${p.score[1]}`;
   const b = f.children[3];
   b.dataset.revanche = p.jeu;
   b.disabled = p.pret[0];
   b.textContent = p.pret[0] ? `On attend ${S.autre}…` : p.pret[1] ? 'Accepter la revanche' : 'Revanche';
-  if (f.hidden && !f.t) f.t = setTimeout(() => { f.hidden = false; Sons.jouer(p.fini === 'moi' ? 'victoire' : 'defaite'); }, 1300);
+  if (f.hidden && !f.t) f.t = setTimeout(() => { f.hidden = false; Sons.jouer(p.fini === 'nul' ? 'depart' : p.fini === 'moi' ? 'victoire' : 'defaite'); }, 1300);
 }
 
 // --- Ce qui change entre deux états -----------------------------------------
@@ -172,9 +172,10 @@ let retire = '';
 
 // --- Écrans -----------------------------------------------------------------
 const JEUX = {};
-const NOMS = { zou: 'Zou', bataille: 'Bataille navale' };
+const NOMS = { zou: 'Zou', bataille: 'Bataille navale', domino: 'Dominos', mancala: 'Mancala' };
+const LES = { zou: 'Zou', bataille: 'la bataille navale', domino: 'les dominos', mancala: 'le mancala' };
 const route = () => decodeURIComponent(location.hash.slice(1));
-const nomMode = o => o.mode === 'zinzin' ? 'Zou zinzin' : o.mode ? 'Zou' : 'Bataille navale';
+const nomMode = (jeu, o) => o.mode === 'zinzin' ? 'Zou zinzin' : NOMS[jeu];
 let peint = '', monte = '';
 
 function afficher(html) { if (html !== peint) { const y = scrollY; $('#vue').innerHTML = peint = html; scrollTo(0, y); } }
@@ -227,7 +228,7 @@ function accueil() {
   let action;
   if (!S.autre) action = '<button class="gros" data-inviter>Inviter quelqu’un à jouer</button>';
   else if (S.defi?.de) action = `<div class="gros envoye"><span>Défi envoyé à ${esc(S.autre)}</span><button data-retirer>Annuler</button></div>`;
-  else if (encours) action = `<a class="gros" href="#jeu/${encours.jeu}">Reprendre ${encours.jeu === 'zou' ? 'Zou' : 'la bataille navale'}, ${encours.score.join(' à ')}</a>`;
+  else if (encours) action = `<a class="gros" href="#jeu/${encours.jeu}">Reprendre ${LES[encours.jeu]}, ${encours.score.join(' à ')}</a>`;
   else action = `<a class="gros" href="#pre/zou">Lancer un Zou</a>`;
   return `<section class="face"><h1>Revanche</h1><div class="duo"><div>${rond(S.moi, 'moi')}Toi</div>${S.autre ? `<div>${esc(S.autre)}${rond(S.autre, 'autre', S.present)}</div>` : ''}</div>
 <div class="total" aria-label="${a} victoires à ${b}"><span>${a}</span><span>${b}</span></div>${action}</section>
@@ -243,7 +244,7 @@ function duels() {
   if (!S.duels.length) return `<section class="contenu page"><h1>Duels</h1>${bandeAmis()}<p class="vide">Vos manches apparaîtront ici dès la première partie.</p></section>`;
   return `<section class="contenu page"><h1>Duels</h1>${bandeAmis()}<p class="serie ${n > 0 ? 'moi' : 'autre'}"><b>${Math.abs(n)}</b><span>${Math.abs(n) > 1 ? 'victoires d’affilée' : 'dernière victoire'}<br>pour ${n > 0 ? 'toi' : esc(S.autre)}</span></p>
 ${Object.entries(S.victoires).map(([k, [a, b]]) => `<div class="barre"><div><b>${NOMS[k]}</b><span>${a} à ${b}</span></div><div class="jauge"><i style="width:${100 * a / (a + b)}%"></i></div></div>`).join('')}
-<h2>Dernières manches</h2><ul class="liste">${S.duels.map(d => `<li><span class="pion ${d.g ? 'moi' : 'autre'}"></span><span>${d.g ? 'Toi' : esc(S.autre)}</span><span>${d.jeu === 'zou' ? nomMode(d) : NOMS[d.jeu]}</span><time>${quand(d.t)}</time></li>`).join('')}</ul></section>`;
+<h2>Dernières manches</h2><ul class="liste">${S.duels.map(d => `<li><span class="pion ${d.g ? 'moi' : 'autre'}"></span><span>${d.g ? 'Toi' : esc(S.autre)}</span><span>${nomMode(d.jeu, d)}</span><time>${quand(d.t)}</time></li>`).join('')}</ul></section>`;
 }
 
 const champ = (nom, titre, attrs, v = '') => `<label for="c-${nom}">${titre}</label><input id="c-${nom}" name="${nom}" ${attrs} value="${esc(v)}">`;
@@ -269,19 +270,30 @@ function reglageMail({ mail, reglages: m, envois }) {
 }
 
 // Choix avant un défi : gardés sur ce téléphone.
-const opts = garder.lire('revanche-options', { mode: 'classique', cartes: 'EVTKBC', cumul: true, oubli: true, rejoue: false });
+const opts = garder.lire('revanche-options', { mode: 'classique', cartes: 'EVTKBC', cumul: true, oubli: true, rejoue: false, prise: true, jusqua: true });
 let carteVue = 'E';
+// Règles au choix : [réglage, titre, explication, résumé si activé, résumé si coupé]
+const REGLES = {
+  bataille: [['rejoue', 'Touché, on rejoue', 'Tu tires encore tant que tu touches.', 'touché, on rejoue', 'un tir chacun']],
+  mancala: [['prise', 'Prendre en face', 'Ta dernière graine dans un de tes trous vides prend celles d’en face.', 'avec prises', 'sans prise']],
+  domino: [['jusqua', 'Piocher jusqu’à pouvoir jouer', 'Sinon, un seul domino, puis c’est à l’autre.', 'on pioche jusqu’à pouvoir jouer', 'on pioche un seul domino']],
+};
+const BUTS = {
+  mancala: 'Sème tes graines une par une, en descendant vers ton grenier. La dernière tombe dedans ? Tu rejoues. Le grenier le plus rempli gagne.',
+  domino: 'Le premier qui a posé tous ses dominos gagne. Si tout est bloqué, c’est celui qui a le moins de points en main.',
+};
 const EFFETS = {
   E: 'Vous échangez toutes vos cartes. Parfait quand l’autre crie Zou.', V: 'Dévoile une carte de l’autre jusqu’à ce qu’elle soit jouée, puis tu rejoues.', T: 'Vos deux mains sont mélangées, puis repartagées à égalité.',
   K: 'Ton bisou s’affiche en grand chez l’autre, qui passe son tour.', B: 'Renvoie un +2, ou tout le cumul, à l’envoyeur.', C: 'Tu choisis une de tes cartes et tu l’offres à l’autre.',
 };
+const cadrage = jeu => `viewBox="${TUILES[jeu].large === 3 ? '0 20 174 108' : jeu === 'mancala' ? '-8 14 174 106' : '-16 24 174 106'}" preserveAspectRatio="xMidYMid slice"`;
 const interrupteur = (cle, t, d) => `<button class="regle" role="switch" aria-checked="${opts[cle]}" data-regle="${cle}"><span><b>${t}</b><small>${d}</small></span><i></i></button>`;
 function avant(jeu) {
   const z = opts.mode === 'zinzin', p = S.parties[jeu], la = opts.cartes.includes(carteVue);
   const bas = S.defi?.de && S.defi.jeu === jeu ? `<div class="gros sombre envoye"><span>On attend ${esc(S.autre)}…</span><button data-retirer>Annuler</button></div>${S.present ? '' : `<p class="note">${S.autreNotif ? `${esc(S.autre)} va recevoir une notification.` : `${esc(S.autre)} verra ton défi en ouvrant l’appli.`}</p>`}`
     : `<button class="gros sombre" data-defier="${jeu}">Défier ${esc(S.autre)}</button>${p && !p.fini ? '<p class="note">Votre partie en cours sera remplacée.</p>' : ''}`;
   const tete = `<div class="haut"><a class="bouton-rond" href="#" aria-label="Retour">${ic('retour')}</a><h1>${NOMS[jeu]}</h1></div>`;
-  if (jeu === 'bataille') return `<section class="contenu page pre">${tete}<div class="affiche" style="background:${TUILES.bataille.fond}"><svg aria-hidden="true" viewBox="0 20 174 108" preserveAspectRatio="xMidYMid slice">${TUILES.bataille.art}</svg></div><h2>Vos règles</h2>${interrupteur('rejoue', 'Touché, on rejoue', 'Tu tires encore tant que tu touches.')}<div class="pied">${bas}</div></section>`;
+  if (jeu !== 'zou') return `<section class="contenu page pre">${tete}<div class="affiche" style="background:${TUILES[jeu].fond}"><svg aria-hidden="true" ${cadrage(jeu)}>${TUILES[jeu].art}</svg></div>${BUTS[jeu] ? `<p class="but">${BUTS[jeu]}</p>` : ''}${REGLES[jeu] ? `<h2>Vos règles</h2>${REGLES[jeu].map(r => interrupteur(...r)).join('')}` : ''}<div class="pied">${bas}</div></section>`;
   return `<section class="contenu page pre">${tete}<div class="choix"><button data-mode="classique" aria-pressed="${!z}">Classique</button><button data-mode="zinzin" aria-pressed="${z}">Zinzin</button></div>
 ${z ? `<h2>Vos cartes en plus</h2><div class="paquet">${Object.keys(ZINZIN).map(k => `<button data-carte="${k}" aria-pressed="${k === carteVue}" aria-label="${esc(ZINZIN[k].n)}" class="${opts.cartes.includes(k) ? '' : 'retiree'}">${face({ k: 'f', v: k })}</button>`).join('')}</div>
 <div class="bloc effet"><div class="ligne"><b>${esc(ZINZIN[carteVue].n)}</b><button data-paquet aria-pressed="${la}">${la ? 'Dans le paquet' : 'Retirée'}</button></div><p>${EFFETS[carteVue]}</p></div>` : ''}
@@ -358,8 +370,8 @@ function feuilleDefi() {
   const f = $('#feuille'), x = S.connecte && S.compte.complet && S.amis.find(x => x.defi && !x.defi.de && !occupe(x.id)), d = x?.defi;
   if (!d) { if (f.open && f.dataset.quoi === 'defi') f.close(); return; }
   if (f.open && f.dataset.id === d.id) return;
-  const o = d.options, t = TUILES[d.jeu], r = d.jeu === 'zou' ? [o.cumul && 'les +2 se cumulent', !o.oubli && 'oublier Zou ne coûte rien'].filter(Boolean).join(', ') : o.rejoue ? 'touché, on rejoue' : 'un tir chacun';
-  f.innerHTML = `<div class="affiche" style="background:${t.fond}"><svg aria-hidden="true" viewBox="0 20 174 108" preserveAspectRatio="xMidYMid slice">${t.art}</svg></div><h2 id="feuille-titre">${esc(x.nom)} te défie !</h2><p><b>${nomMode(o)}</b>${r ? ` : ${r}.` : '.'}</p><button class="gros sombre" data-accepter="${d.id}" data-de="${x.id}" data-jeu="${d.jeu}">Jouer</button><button class="texte" data-refuser="${d.id}" data-de="${x.id}">Pas maintenant</button>`;
+  const o = d.options, t = TUILES[d.jeu], r = d.jeu === 'zou' ? [o.cumul && 'les +2 se cumulent', !o.oubli && 'oublier Zou ne coûte rien'].filter(Boolean).join(', ') : (REGLES[d.jeu] || []).map(g => o[g[0]] ? g[3] : g[4]).join(', ');
+  f.innerHTML = `<div class="affiche" style="background:${t.fond}"><svg aria-hidden="true" ${cadrage(d.jeu)}>${t.art}</svg></div><h2 id="feuille-titre">${esc(x.nom)} te défie !</h2><p><b>${nomMode(d.jeu, o)}</b>${r ? ` : ${r}.` : '.'}</p><button class="gros sombre" data-accepter="${d.id}" data-de="${x.id}" data-jeu="${d.jeu}">Jouer</button><button class="texte" data-refuser="${d.id}" data-de="${x.id}">Pas maintenant</button>`;
   f.dataset.quoi = 'defi'; f.dataset.id = d.id; if (!f.open) f.showModal();
 }
 $('#feuille').addEventListener('close', () => { delete $('#feuille').dataset.id; });

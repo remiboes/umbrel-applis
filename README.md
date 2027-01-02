@@ -4,7 +4,7 @@ Boutique communautaire Umbrel. Pour l'utiliser : App Store > Community App Store
 
 - **Étagère** (`perso-etagere`) : films, séries et livres, avec des comptes, des listes partagées, la recherche sur TMDB, Google Books et Open Library, et les e-mails de vérification. Clés et service d'e-mail se règlent dans l'appli. Désinstaller l'appli efface ses données.
 - **ADE** (`perso-ade`) : emploi du temps de la fac à partir d'un lien d'agenda ICS, avec le cours du moment, la semaine et les examens. Le lien se colle dans l'appli et reste sur le serveur.
-- **Revanche** (`perso-revanche`) : mini-jeux à deux, en direct, chacun sur son téléphone. Pour l'instant Zou (jeu de cartes, avec un mode zinzin) et la bataille navale. Le serveur garde les parties et vérifie chaque coup.
+- **Revanche** (`perso-revanche`) : mini-jeux à deux, en direct, chacun sur son téléphone. Pour l'instant Zou (jeu de cartes, avec un mode zinzin), la bataille navale, le mancala et les dominos. Le serveur garde les parties et vérifie chaque coup.
 
 Pour publier une mise à jour : modifier le code dans le dossier `hooks/app/` de l'appli (umbrelOS recopie `hooks/` à chaque mise à jour), puis augmenter `version` dans `umbrel-app.yml`.
 

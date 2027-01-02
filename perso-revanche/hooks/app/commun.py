@@ -1,3 +1,6 @@
+NUL = 2  # « fini » vaut le numéro du gagnant, ou NUL pour une égalité
+
+
 class Erreur(Exception):
     """Refus expliqué à l'utilisateur."""
     def __init__(self, message, code=400):
