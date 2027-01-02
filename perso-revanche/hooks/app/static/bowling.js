@@ -22,7 +22,7 @@ JEUX.bowling = (() => {
     ['le slalom', [plot(0, -6), plot(.27, -9.5), plot(-.27, -9.5), plot(0, -13)]],
     ['le portillon', [mur(-.24, -9, .24, -9, .06, .22, 600)]],
     ['l’entonnoir', [mur(-.46, -6, -.25, -10), mur(.46, -6, .25, -10)]],
-    ['le grand virage', [mur(0, -5, 0, -13, .17), mur(.25, -9, .46, -9)]],
+    ['le grand virage', [mur(0, -5, 0, -13, .17)]],
     ['la double porte', [mur(-.13, -6.5, .13, -6.5, .06, .28, 600), mur(-.13, -12, .13, -12, .06, -.28, 600)]],
   ], COURT = [0, 2, 4, 6, 9];
   const parcours = (tour, nb) => PARCOURS[nb === 5 ? COURT[tour] ?? 9 : Math.min(tour, 9)];
